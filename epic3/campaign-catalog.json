@@ -488,6 +488,44 @@
       "datesSourceRow": 30
     },
     {
+      "id": "epic3-rochester",
+      "name": "Rochester",
+      "buyingGroup": "EPIC3",
+      "current": true,
+      "region": "North",
+      "history": {
+        "2023": null,
+        "2024": null,
+        "2025": null,
+        "2026": null
+      },
+      "budget2027": null,
+      "households": null,
+      "referenceStart": "",
+      "referenceEnd": "",
+      "budgetSourceRow": null,
+      "datesSourceRow": null
+    },
+    {
+      "id": "epic3-buffalo-east",
+      "name": "Buffalo East",
+      "buyingGroup": "EPIC3",
+      "current": true,
+      "region": "North",
+      "history": {
+        "2023": null,
+        "2024": null,
+        "2025": null,
+        "2026": null
+      },
+      "budget2027": null,
+      "households": null,
+      "referenceStart": "",
+      "referenceEnd": "",
+      "budgetSourceRow": null,
+      "datesSourceRow": null
+    },
+    {
       "id": "epic3-charlotte",
       "name": "Charlotte",
       "buyingGroup": "EPIC3",
