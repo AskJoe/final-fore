@@ -49,6 +49,8 @@ function buttons(){
  $('campaign-main').inert=false;
  if(draft){
   $('campaign-calendar').href=calendarUrl();
+  $('campaign-checklist').hidden=!draft.id;
+  $('campaign-checklist').href=checklistUrl();
   $('order-list').href=ordersUrl();$('order-history').href=ordersUrl(null,'historical');
   document.querySelectorAll('a.market-order').forEach(link=>{link.href=ordersUrl(link.closest('[data-market]').dataset.market,null,link.dataset.section);});
  }
@@ -59,6 +61,7 @@ function campaignScope(){
  return params;
 }
 function calendarUrl(){return '/campaign/calendar?'+campaignScope();}
+function checklistUrl(){return '/campaign/checklist?'+campaignScope();}
 function ordersUrl(marketId,view,section){
  const params=campaignScope();
  if(marketId)params.set('marketId',marketId);
@@ -399,10 +402,11 @@ async function followCampaignLink(event){
  event.preventDefault();cacheCampaignView();await flushCampaign();
  if(dirty&&!cacheRecovery()){message('Unable to save this draft. Keep this page open and try Save draft again.');return;}
  location.href=!draft?link.href:marketId?ordersUrl(marketId,null,link.dataset.section):link.id==='campaign-calendar'?calendarUrl():
-  link.id==='order-list'?ordersUrl():link.id==='order-history'?ordersUrl(null,'historical'):link.href;
+  link.id==='campaign-checklist'?checklistUrl():link.id==='order-list'?ordersUrl():link.id==='order-history'?ordersUrl(null,'historical'):link.href;
 }
 document.querySelector('.workbook-nav').addEventListener('click',followCampaignLink);
 $('campaign-calendar').addEventListener('click',followCampaignLink);
+$('campaign-checklist').addEventListener('click',followCampaignLink);
 $('campaign-order-links').addEventListener('click',followCampaignLink);
 $('market-rows').addEventListener('click',event=>{
  if(event.target.closest('a.market-order'))void followCampaignLink(event);

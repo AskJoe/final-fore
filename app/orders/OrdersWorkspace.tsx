@@ -365,6 +365,7 @@ export default function OrdersWorkspace({ initialOrderId, initialClientId, initi
       <a href={planUrl} aria-current={!calendar ? 'page' : undefined} onClick={guardLeave}>Campaign plan</a>
       {calendar ? <button type="button" aria-label="Deadline Calendar" aria-current="page" onClick={closeEditor}>Calendar</button> :
         <a href={'/campaign/calendar?' + calendarParams} onClick={guardLeave}>Calendar</a>}
+      {campaignId && <a href={'/campaign/checklist?' + calendarParams} onClick={guardLeave}>Checklist</a>}
     </nav>
     {error && <div className="ow-feedback" role="alert">{error}</div>}
     {notice && <div className="ow-feedback ow-success" role="status">{notice}</div>}
