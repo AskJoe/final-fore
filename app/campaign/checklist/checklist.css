@@ -20,13 +20,28 @@
 .ff-check-totals dd { margin:0; font-size:21px; font-weight:700; white-space:nowrap; font-variant-numeric:tabular-nums; }
 .ff-check-board { border:1px solid var(--ff-line); border-radius:6px; background:var(--ff-paper); overflow:hidden; }
 .ff-check-filters,.ff-check-stages,.ff-check-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
-.ff-check-filters { padding:9px; border-bottom:1px solid var(--ff-soft); }
-.ff-check-filters input,.ff-check-filters select,.ff-checklist button,.ff-check-dialog :is(button,select) {
+.ff-check-filters { padding:5px 9px; border-bottom:1px solid var(--ff-soft); gap:4px 10px; }
+.ff-checklist button,.ff-check-dialog :is(button,select) {
   font:inherit; color:inherit; min-height:30px; border:1px solid #cbd8e6; border-radius:4px; background:white; padding:4px 7px;
 }
 .ff-checklist button:hover:not(:disabled),.ff-check-dialog button:hover:not(:disabled) { background:#edf3fa; cursor:pointer; }
 .ff-checklist :is(button,input,select,textarea,a,[tabindex]):focus-visible,.ff-check-dialog :is(button,select,a):focus-visible { outline:2px solid #2558a1; outline-offset:2px; }
-.ff-check-filters span { margin-left:auto; color:var(--ff-muted); font-size:12px; }
+.ff-check-search {
+  display:inline-flex; flex:0 1 auto; align-items:center; gap:4px; min-width:0;
+  color:var(--ff-muted); border-bottom:1px solid var(--ff-line);
+}
+.ff-check-search svg { width:16px; height:16px; flex:none; }
+.research-app .ff-check-filters input[type=search],
+.research-app .ff-check-filters select {
+  flex:0 0 auto; min-height:29px; font-size:12px; border:0; background:transparent; padding:3px 1px;
+}
+.research-app .ff-check-filters input[type=search] { width:clamp(95px,14vw,170px); }
+.research-app .ff-check-filters select { width:auto; max-width:140px; color:var(--ff-ink); cursor:pointer; }
+.research-app .ff-check-filters .ff-check-clear {
+  border:0; background:transparent; min-height:29px; padding:3px 2px; color:var(--ff-blue); font-size:12px;
+}
+.research-app .ff-check-filters .ff-check-clear:hover { text-decoration:underline; }
+.ff-check-filters > span { margin-left:auto; color:var(--ff-muted); white-space:nowrap; font-size:12px; }
 .ff-check-stages { flex-wrap:nowrap; overflow:auto; padding:6px 8px; border-bottom:1px solid var(--ff-line); scrollbar-width:thin; }
 .ff-check-stages button { background:transparent; border-color:transparent; white-space:nowrap; font-size:12px; font-weight:600; }
 .ff-check-stages button[aria-pressed=true],.ff-check-dialog button[aria-pressed=true] { background:#edf3fa; border-color:#cfdeee; color:var(--ff-blue); }
@@ -55,8 +70,8 @@
 .ff-check-market > th small { color:var(--ff-muted); font-size:11px; }
 .ff-check-cell { text-align:center; }
 .ff-check-control { display:inline-flex; justify-content:center; align-items:center; }
-.ff-check-control input { accent-color:var(--ff-green); width:18px; height:18px; cursor:pointer; margin:0; }
-.ff-check-control[data-state=manual] input,.ff-check-control[data-state=na] input { accent-color:var(--ff-manual); }
+.research-app .ff-check-control input[type=checkbox] { accent-color:var(--ff-green); width:18px; height:18px; cursor:pointer; margin:0; }
+.research-app .ff-check-control:is([data-state=manual],[data-state=na]) input[type=checkbox] { accent-color:var(--ff-manual); }
 .ff-check-control[data-state=manual] input:not(:checked) { outline:1px solid var(--ff-manual); outline-offset:1px; border-radius:3px; }
 .ff-check-control button { opacity:0; border:0; padding:0; width:22px; min-height:25px; background:transparent; color:var(--ff-blue); }
 .ff-check-control:is(:hover,:focus-within) button,.ff-check-control:is([data-state=manual],[data-state=na]) button { opacity:1; }
@@ -104,6 +119,6 @@
   .ff-check-totals > div:nth-child(3) { border-left:0; }
   .ff-check-totals > div:nth-child(n+3) { border-top:1px solid var(--ff-line); }
   .ff-check-totals dd { font-size:17px; }
-  .ff-check-filters input { width:100%; }
+  .ff-check-filters { gap:3px 8px; }
   .ff-check-legend > :last-child { margin-left:0; }
 }

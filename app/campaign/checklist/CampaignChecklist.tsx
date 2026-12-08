@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   automaticItems, campaignChecklistUrl, checklistCampaignParams, checklistGroups, checklistItems,
   checklistKey, checklistValue, overviewItems, subjectItems,
@@ -45,23 +45,23 @@ function MarketNotes({market,entry,pending,apply}: {
   </form>;
 }
 
-function Cell({market,item,entry,disabled,apply,onDetails}: {
-  market:ChecklistMarketView; item:ChecklistItem; entry?:ChecklistEntry;
-  disabled:boolean; apply:Apply; onDetails:()=>void;
+const Cell = memo(function Cell({marketId,marketName,item,checked,mode,revision,saving,apply,onDetails}: {
+  marketId:string; marketName:string; item:ChecklistItem; checked:boolean;
+  mode:ReturnType<typeof checklistValue>['mode']; revision:number;
+  saving:boolean; apply:Apply; onDetails:(target:Target)=>void;
 }) {
-  const status = checklistValue(market.automatic[item],entry?.value);
-  const label = market.name + ' — ' + checklistItems[item][1];
-  const description = status.mode==='na' ? 'N/A' : status.mode==='automatic' ? 'Automatic check' :
-    status.mode==='manual' ? 'Manual choice' : 'Open';
+  const label = marketName + ' — ' + checklistItems[item][1];
+  const description = mode==='na' ? 'N/A' : mode==='automatic' ? 'Automatic check' :
+    mode==='manual' ? 'Manual choice' : 'Open';
   return <td className="ff-check-cell">
-    <span className="ff-check-control" data-state={status.mode}>
-      <input aria-label={label} title={description} type="checkbox" checked={status.checked} disabled={disabled}
-        ref={element=>{if(element)element.indeterminate=status.mode==='na';}}
-        onChange={event=>void apply({marketId:market.id,subject:'',item,value:event.target.checked?'done':'open',revision:entry?.revision ?? 0})}/>
-      <button type="button" onClick={onDetails} aria-label={'Status details for ' + label}>⋯</button>
+    <span className="ff-check-control" data-state={mode}>
+      <input aria-label={label} title={description} type="checkbox" checked={checked} disabled={saving}
+        ref={element=>{if(element)element.indeterminate=mode==='na';}}
+        onChange={event=>void apply({marketId,subject:'',item,value:event.target.checked?'done':'open',revision})}/>
+      <button type="button" onClick={()=>onDetails({marketId,item,subject:''})} aria-label={'Status details for ' + label}>⋯</button>
     </span>
   </td>;
-}
+});
 
 function ChecklistDetails({target,market,subject,entry,proof,busy,error,notice,apply,onChange,onClose}: {
   target:Target; market:ChecklistMarketView; subject?:ChecklistSubject; entry?:ChecklistEntry; proof?:ChecklistEvidence;
@@ -111,15 +111,15 @@ export default function CampaignChecklist({campaignId,planUrl}:{campaignId:strin
   const [target,setTarget] = useState<Target | null>(null);
   const [notice,setNotice] = useState('');
   const [error,setError] = useState('');
-  const [busy,setBusy] = useState(false);
-  const [pendingChoice,setPendingChoice] = useState<ChecklistChange>();
-  const pending = useRef(false);
+  const [pendingChoices,setPendingChoices] = useState(() => new Map<string,ChecklistChange>());
+  const pending = useRef(new Set<string>());
+  const refreshAfterSave = useRef(false);
   const loading = useRef(false);
   const generation = useRef(0);
   const endpoint = '/api/campaign/checklist?' + new URLSearchParams({campaignId});
 
   const refresh=useCallback(async (reportError=true)=>{
-    if (pending.current) return;
+    if (pending.current.size) return;
     const request=++generation.current;
     loading.current=true;
     try {
@@ -147,13 +147,13 @@ export default function CampaignChecklist({campaignId,planUrl}:{campaignId:strin
     };
   },[refresh]);
 
-  const apply:Apply=async change=>{
-    if (pending.current) return false;
-    pending.current=true;
+  const apply=useCallback<Apply>(async change=>{
+    const key=checklistKey(change);
+    if (pending.current.has(key)) return false;
+    pending.current.add(key);
     loading.current=false;
     ++generation.current;
-    setBusy(true);
-    if (change.item !== 'notes') setPendingChoice(change);
+    setPendingChoices(previous=>new Map(previous).set(key,change));
     setNotice('');
     setError('');
     let conflicted=false;
@@ -170,20 +170,30 @@ export default function CampaignChecklist({campaignId,planUrl}:{campaignId:strin
       setError(errorMessage(error));
       return false;
     } finally {
-      pending.current=false;
-      setPendingChoice(undefined);
-      setBusy(false);
-      if (conflicted) void refresh(false);
+      pending.current.delete(key);
+      setPendingChoices(previous=>{
+        const next=new Map(previous);
+        next.delete(key);
+        return next;
+      });
+      if (conflicted) refreshAfterSave.current=true;
+      if (refreshAfterSave.current && !pending.current.size) {
+        refreshAfterSave.current=false;
+        void refresh(false);
+      }
     }
-  };
+  },[endpoint,refresh]);
 
   const entries=useMemo(()=>new Map(snapshot?.entries.map(entry=>[checklistKey(entry),entry])),[snapshot]);
   const findEntry=(marketId:string,item:ChecklistChange['item'],subject='')=>{
     const key=checklistKey({marketId,item,subject});
     const previous=entries.get(key);
-    if (!pendingChoice || checklistKey(pendingChoice)!==key) return previous;
-    return {...pendingChoice,updatedAt:previous?.updatedAt ?? '',updatedBy:previous?.updatedBy ?? ''};
+    const choice=pendingChoices.get(key);
+    if (!choice || item==='notes') return previous;
+    return {...choice,updatedAt:previous?.updatedAt ?? '',updatedBy:previous?.updatedBy ?? ''};
   };
+  const isSaving=(marketId:string,item:ChecklistChange['item'],subject='')=>
+    pendingChoices.has(checklistKey({marketId,item,subject}));
   const markets=snapshot?.markets ?? [];
   const columns=stage==='overview'?overviewItems:allItems.filter(item=>checklistItems[item][0]===stage);
   const groups=checklistGroups.map(([id,label])=>({id,label,count:columns.filter(item=>checklistItems[item][0]===id).length})).filter(group=>group.count);
@@ -226,7 +236,12 @@ export default function CampaignChecklist({campaignId,planUrl}:{campaignId:strin
       </dl>
       <div className="ff-check-board">
         <div className="ff-check-filters">
-          <input type="search" aria-label="Find a market" placeholder="Find a market" value={query} onChange={event=>setQuery(event.target.value)}/>
+          <div className="ff-check-search">
+            <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6">
+              <circle cx="8.5" cy="8.5" r="4.8"/><path d="m12 12 4 4"/>
+            </svg>
+            <input type="search" aria-label="Find a market" placeholder="Find market" value={query} onChange={event=>setQuery(event.target.value)}/>
+          </div>
           <select aria-label="Filter by region" value={region} onChange={event=>setRegion(event.target.value)}>
             <option value="">All regions</option>
             {[...new Set(markets.map(market=>market.region).filter(Boolean))].map(region=><option key={region}>{region}</option>)}
@@ -235,7 +250,8 @@ export default function CampaignChecklist({campaignId,planUrl}:{campaignId:strin
             <option value="">All statuses</option><option value="open">Open items</option>
             <option value="research">Research to verify</option><option value="manual">Manual changes</option>
           </select>
-          <button type="button" onClick={()=>{setQuery('');setRegion('');setStatus('');}}>Clear filters</button>
+          {(query || region || status) && <button type="button" className="ff-check-clear"
+            onClick={()=>{setQuery('');setRegion('');setStatus('');}}>Clear filters</button>}
           <span role="status">{visible.length} of {markets.length} markets</span>
         </div>
         <div className="ff-check-stages" role="group" aria-label="Checklist stage">
@@ -264,8 +280,13 @@ export default function CampaignChecklist({campaignId,planUrl}:{campaignId:strin
                     <span>{market.name}</span><small>{flight(market.start,market.end)}</small>
                   </button></th>
                   <td>{market.region || 'Unassigned'}</td>
-                  {columns.map(item=><Cell key={item} market={market} item={item} entry={findEntry(market.id,item)} disabled={busy}
-                    apply={apply} onDetails={()=>setTarget({marketId:market.id,item,subject:''})}/>)}
+                  {columns.map(item=>{
+                    const entry=findEntry(market.id,item);
+                    const {checked,mode}=checklistValue(market.automatic[item],entry?.value);
+                    return <Cell key={item} marketId={market.id} marketName={market.name} item={item}
+                      checked={checked} mode={mode} revision={entry?.revision ?? 0} saving={isSaving(market.id,item)}
+                      apply={apply} onDetails={setTarget}/>;
+                  })}
                 </tr>
                 {open && <tr className="ff-check-expansion" id={'ff-detail-'+market.id}><td colSpan={columns.length+2}>
                   <div className="ff-check-market-detail">
@@ -274,7 +295,7 @@ export default function CampaignChecklist({campaignId,planUrl}:{campaignId:strin
                         {research&&<a href={research.href}>Open the research files</a>}
                         {order&&<a href={order.href}>Open the market order</a>}
                       </div>
-                      <MarketNotes market={market} entry={findEntry(market.id,'notes')} pending={busy} apply={apply}/>
+                      <MarketNotes market={market} entry={findEntry(market.id,'notes')} pending={isSaving(market.id,'notes')} apply={apply}/>
                     </section>
                     {(['rep','station'] as const).map(kind=>{
                       const subjects=market.subjects.filter(subject=>subject.kind===kind);
@@ -295,12 +316,12 @@ export default function CampaignChecklist({campaignId,planUrl}:{campaignId:strin
           <span><i data-state="automatic" aria-hidden="true"/> Automatic check</span>
           <span><i data-state="manual" aria-hidden="true"/> Manual choice</span>
           <span><i data-state="na" aria-hidden="true"/> N/A</span>
-          <span role="status">{busy?'Saving…':notice || 'Edits are shared with the team'}</span>
+          <span role="status">{pendingChoices.size?'Saving…':notice || 'Edits are shared with the team'}</span>
         </div>
       </div>
     </section>}
     {target && targetMarket && <ChecklistDetails target={target} market={targetMarket} subject={subject}
-      entry={findEntry(target.marketId,target.item,target.subject)} proof={proof} busy={busy} error={error} notice={notice} apply={apply}
+      entry={findEntry(target.marketId,target.item,target.subject)} proof={proof} busy={isSaving(target.marketId,target.item,target.subject)} error={error} notice={notice} apply={apply}
       onChange={item=>setTarget({...target,item})} onClose={()=>setTarget(null)}/>}
   </>;
 }
