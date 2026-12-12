@@ -45,7 +45,7 @@ export type OrderLine = {
   cpm?: number | null;
   reportedCpm?: number | null;
   calculatedCpm?: number | null;
-  workbook?: {vendor:string;weekly:string;terms:string;fixedCPM:number|null;internalNotes:string;comparison?:string;target?:string;sourceLink?:string;referenceCPM?:string};
+  workbook?: {approved?:{amount:number;spots:number;impressions:number|null;schedule:string;impsLabel:string;placement:string;weekly:string};vendor:string;weekly:string;terms:string;fixedCPM:number|null;internalNotes:string;comparison?:string;target?:string;sourceLink?:string;referenceCPM?:string};
   source?: OrderSource;
 };
 export type OrderDocument = {
@@ -258,7 +258,18 @@ export function cleanOrderDocument(raw: unknown, scope: { marketIds: string[]; w
       }
       if(references.sourceLink)check(/^https:\/\/(docs\.google\.com|drive\.google\.com|my\.finalforemedia\.com)\//.test(references.sourceLink)||
         references.sourceLink.startsWith('/api/research/files/download?'),'Invalid worksheet reference.');
-      workbook={...references,vendor:cleanText(w.vendor,'vendor',200),weekly:matches?weekly:'',terms:cleanText(w.terms,'pricing terms',2000),
+      let approved:NonNullable<OrderLine['workbook']>['approved'];
+      if(w.approved!==undefined){
+        const a=w.approved;
+        check(object(a),'Invalid approved worksheet row.');
+        const amount=integer(a.amount,'approved amount',100_000_000_000);
+        const spots=integer(a.spots,'approved spots',1_000_000_000);
+        check(amount!==null&&spots!==null,'Missing approved row totals.');
+        approved={amount,spots,impressions:integer(a.impressions,'approved impressions',1_000_000_000),
+          schedule:exactSourceText(a.schedule,'approved schedule',2000),impsLabel:cleanText(a.impsLabel,'impression status',100),
+          placement:cleanText(a.placement,'approved placement',600),weekly:cleanText(a.weekly,'approved weekly spots',500)};
+      }
+      workbook={...references,...(approved&&{approved}),vendor:cleanText(w.vendor,'vendor',200),weekly:matches?weekly:'',terms:cleanText(w.terms,'pricing terms',2000),
         fixedCPM:w.fixedCPM,internalNotes:exactSourceText(w.internalNotes,'internal notes',5000)};
     }
     const source = cleanSource(line.source);

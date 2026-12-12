@@ -9,6 +9,7 @@ export function verify(s:Sheet,o:OrderDetail){
    throw Error('Austin order identity mismatch.');
 }
 function iso(date:string){
+ if(!date)return date;
  if(/^\d{4}-\d\d-\d\d$/.test(date))return date;
  return new Date(date+' UTC').toISOString().slice(0,10);
 }
@@ -47,11 +48,11 @@ export function toLine(l:OrderLine,m:Market):Line{
  const priorCents=prior?Math.round(+prior[2]*100):null;
  return {id:l.id,group:l.media,vendor:digital?l.station:w?.vendor||l.station,placement,
   amount:due??0,gross:net?0:due??0,net:net?media??0:Math.round((due??0)*85/100),fee:fee??0,
-  spots,rate,weeks:weekly,schedule:digital?l.format:weekly?(match&&weekly===old.weeks?old.schedule:weekly.split(' ').join(' + ')+' = '+spots):'Schedule pending',
+  spots,rate,weeks:weekly,schedule:digital?l.format:match&&weekly===old.weeks&&old.spots===spots?old.schedule:weekly?weekly.split(' ').join(' + ')+' = '+spots:'Schedule pending',
   simple:!digital&&!l.noCharge&&l.amount===null&&spots>0&&rate>0,
   price:digital&&!l.noCharge&&l.quantity===null&&l.rate===null&&(!net||l.feeBasisPoints===1500&&l.inclusiveCapCents!=null),
   days:l.days,start:match&&iso(old.start)===l.start?old.start:l.start,end:match&&iso(old.end)===l.end?old.end:l.end,
-  imps:l.impressions??undefined,impsLabel:'Pending',fixedCPM:w?.fixedCPM??undefined,
+  imps:l.impressions??undefined,impsLabel:unchanged?w?.approved?.impsLabel||'Pending':'Pending',fixedCPM:w?.fixedCPM??undefined,
   terms:w?.terms??l.source?.label??'',link:match?old.link:undefined,
   cpm:unchanged?old.cpm:cpm===null?'Pending':money(cpm),
   vs:unchanged?old.vs:prior&&priorCents!==null&&cpm!==null?(cpm===priorCents?'Same':cpm>priorCents?'Higher':'Lower')+' · $'+prior[2]:'',

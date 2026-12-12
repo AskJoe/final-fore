@@ -22,13 +22,20 @@ export function hostedMarket(plan:Plan,o:Draft):Market{
  const m:Market={id:market,sharedWith:row.sharedBudgetMarketId,title:marketTitle(market),order:o.id,region:row.region,revision:o.revision,
   unified:true,edits:{},lines:[],budget,reserve,available:budget-reserve,totals:{},summary:undefined,
   flight:[o.document.start,o.document.end].filter(Boolean).join(' through ')};
- const initial=o.history?.filter(h=>h.type==='saved').sort((a,b)=>a.revision-b.revision)
+ const initial=o.document.lines.some(l=>l.workbook?.approved)?undefined:o.history?.filter(h=>h.type==='saved').sort((a,b)=>a.revision-b.revision)
   .map(h=>h.detail?.after as OrderDetail['document']|undefined).find(doc=>doc?.lines.some(l=>l.workbook?.referenceCPM));
  m.lines=(initial?.lines??[]).map(l=>{
   const base=toLine(l,m);
   return {...base,vs:l.workbook?.comparison??'',target:l.workbook?.target??'',link:l.workbook?.sourceLink,
     cpm:l.workbook?.referenceCPM||base.cpm};
  });
+ // Compare edits against the imported row, even when no order history was fetched.
+ for(const line of o.document.lines){
+  const w=line.workbook,a=w?.approved;
+  if(!w||!a||a.placement!==toLine(line,m).placement)continue;
+  m.lines.push({...toLine(line,m),amount:a.amount,spots:a.spots,imps:a.impressions??undefined,
+   weeks:a.weekly,schedule:a.schedule,vs:w.comparison??'',target:w.target??'',link:w.sourceLink,cpm:w.referenceCPM??''});
+ }
  return {...m,lines:o.document.lines.map(l=>toLine(l,m))};
 }
 function marketTitle(id:string){

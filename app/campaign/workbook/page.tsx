@@ -29,8 +29,8 @@ export default async function Page({searchParams}:{searchParams:Promise<{market?
   if(market!==undefined&&!tabs.some(t=>t.id===market))notFound();
   const drafts=new Map(rows.map(row=>[row.marketIds[0],row]));
   const austin=drafts.get(pilotMarket);
-  // Only the imported order has historical worksheet comparisons.
-  const history=austin?await db.from('ff_order_events').select('revision,type,detail')
+  // Older Austin revisions store their references in the initial import event.
+  const history=austin&&!austin.document.lines.some((l:{workbook?:{approved?:unknown}})=>l.workbook?.approved)?await db.from('ff_order_events').select('revision,type,detail')
    .eq('order_id',austin.id).eq('type','saved').order('revision').limit(4).throwOnError():null;
   const markets=tabs.map(tab=>{
    const order=drafts.get(tab.id);
