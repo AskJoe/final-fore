@@ -188,7 +188,7 @@ function OrderSpreadsheet({ clientId,lines, markets, marketIds, digital, shared,
   const amount = lines.reduce((sum, line) => sum + (bookedAmount(line) ?? 0), 0);
   const impressions = lines.reduce((sum, line) => sum + (line.impressions ?? 0), 0);
   const spots = lines.reduce((sum, line) => sum + (line.quantity ?? 0), 0);
-  const groups = orderVendorGroups(lines.map((line, index) => ({line, index})), item => item.line);
+  const groups = orderVendorGroups(lines.map((line, index) => ({line, index})), item => item.line, {useWorkbookVendor:true});
   return <section className="ow-placement-sheet" aria-label={name + ' placements'}>
     <div className="ow-sheet-toolbar">
       <h3>{name} placements</h3>
@@ -324,7 +324,7 @@ function OrderPaper({ document, baseline, markets, marketIds, workflow, editingD
       const columnCount=(digital?10:11)+(marketIds.length>1?1:0)+3;
       const lines = document.lines.map((line, index) => ({ line, index })).filter(({ line }) => (line.media === 'Digital') === digital);
       const total = lines.reduce((sum, { line }) => sum + (bookedAmount(line) ?? 0), 0);
-      const groups = orderVendorGroups(lines, item => item.line);
+      const groups = orderVendorGroups(lines, item => item.line, {useWorkbookVendor:true});
       return <section className="ow-schedule" key={String(digital)} aria-label={digital ? 'Digital schedule' : 'Broadcast schedule'}>
         <h4>{digital ? 'Digital ads' : 'Broadcast ads'}</h4>
         {editingDigital !== undefined && <p className="ow-placement-access">{sectionReadOnly ? 'View only' : 'Editing'}</p>}
@@ -809,6 +809,9 @@ export function OrderEditor({ selection, client, markets, canEdit, busy, fromCal
         {(['broadcast','digital'] as const).map(tab => <button type="button" key={tab} aria-pressed={section===tab}
           onClick={() => { if (tab!==section) {setSelected(null);setSection(tab);} }}>{tab==='broadcast'?'Broadcast':'Digital'}</button>)}
       </div>}
+      {marketOrder && digitalSection && order && selection.clientId==='epic3' && <a className="ow-link"
+        href={'/campaign/digital-performance?id='+encodeURIComponent(order.id)}
+        target="_blank" rel="noopener">Digital performance ↗</a>}
       {priorDigitalYear && <button type="button" className="ow-link" disabled={busy || loadingPriorDigital}
         onClick={() => void usePriorDigital()}>{loadingPriorDigital ? 'Loading prior placements…' : `Use ${priorDigitalYear} Digital placements`}</button>}
       {selection.workflow === 'broadcast' && <div className="ow-order-views" role="group" aria-label="Order view">

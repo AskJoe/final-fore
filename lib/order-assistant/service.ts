@@ -1,3 +1,4 @@
+import { loadBuyPerformance, loadDigitalPerformance, type PerformancePeriod } from '../orders/digital-performance';
 import { createHmac,randomUUID } from 'node:crypto';
 import { canonicalDigest as digest } from './digest';
 import { projectDocument,projectLine,projectResearchPage } from './projection';
@@ -115,6 +116,15 @@ export class MarketOrderAssistant {
     check(result.rows.every(row=>row.marketId===order.marketIds[0]),'Research returned an unexpected market.');
     return result;
   }
+  async digitalPerformance(contextId: string, period: PerformancePeriod = {}, sourceChannel?: string) {
+    const { context, order } = await this.scoped(contextId);
+    check(!period.from || !period.through || period.from <= period.through, 'Choose an end date on or after the start date.');
+    const scope = {clientId: context.clientId, marketId: context.marketId, orderYear: order.year};
+    if (!sourceChannel) return loadDigitalPerformance(this.runtime.admin, scope, period);
+    const {data} = await this.runtime.share.directory();
+    const marketIds = data.clients.find(client => client.id === scope.clientId)?.marketIds ?? [];
+    return loadBuyPerformance(this.runtime.admin, scope, period, sourceChannel, marketIds);
+  }
   async compareMarket(contextId:string) {
     const {context,order}=await this.scoped(contextId);
     const scope={clientId:order.clientId,marketId:context.marketId,year:order.year};
@@ -130,7 +140,7 @@ export class MarketOrderAssistant {
     const [after,latestOrder]=await Promise.all([this.versions(context.marketId),this.runtime.orders.readOrder(order.id)]);
     if(digest(before)!==digest(after))throw new Conflict('Research changed while comparing the market. Try again.');
     if(latestOrder?.revision!==order.revision)throw new Conflict('The order changed while comparing the market. Try again.');
-    const group=(lines:OrderLine[])=>orderVendorGroups(lines,line=>line).map(({vendor,rep,items})=>({
+    const group=(lines:OrderLine[])=>orderVendorGroups(lines,line=>line,{useWorkbookVendor:true}).map(({vendor,rep,items})=>({
       vendor,rep,placements:items.map(line=>({id:line.id,station:line.station,channel:line.media,
         program:line.program,format:line.format,flight:[line.start,line.end].filter(Boolean).join(' – '),
         priorFlight:line.priorFlight,rate:line.rate,spots:line.quantity,
@@ -138,7 +148,8 @@ export class MarketOrderAssistant {
     }));
     const placementLines=order.document.lines;
     return {marketId:context.marketId,marketName:String(MARKETS[context.marketId]?.name??context.marketId),orderYear:order.year,
-      scope:'whole_market',sample:archive && sample?.lines.length ? {year:archive.year,groups:group(sample.lines),placementCount:sample.lines.length} : null,
+      scope:'whole_market',archiveAvailability:archive?'available':'unconfigured',
+      sample:archive && sample?.lines.length ? {year:archive.year,groups:group(sample.lines),placementCount:sample.lines.length} : null,
       currentOrder:{revision:order.revision,groups:group(placementLines),placementCount:placementLines.length},
       research,sources:after,checkedAt:new Date().toISOString()};
   }
@@ -152,7 +163,8 @@ export class MarketOrderAssistant {
     const result=await this.research(order,view);
     const after=await this.versions(context.marketId);
     if(digest(before)!==digest(after))throw new Conflict('Research changed while loading. Read it again.');
-    return {...projectResearchPage(result),view,sources:after,checkedAt:new Date().toISOString(),
+    return {...projectResearchPage(result),...('availability' in result && {availability:result.availability}),
+      view,sources:after,checkedAt:new Date().toISOString(),
       nextPage:result.page<result.pageCount?result.page+1:null};
   }
   async rows(contextId:string,sheet:string,ids:string[]){

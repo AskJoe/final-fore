@@ -115,6 +115,7 @@ export default function Workbook({live,initialMarket,initial,campaign,name,year,
    {query&&<div>{!matches.length&&'No matches'}{matches.map(t=><button key={t.id} onClick={()=>choose(t)}>{t.title} · {t.region}</button>)}</div>}</div>
    <div className="wb-edit"><span role="status">{!valid?'Check rates, amounts or weekly counts':status}</span>
     {m.unified&&!draft&&<a href={'/campaign/orders?'+scope+'&id='+m.order+'&marketId='+m.id}>Open saved order</a>}
+    {live&&m.unified&&!draft&&<a href={'/campaign/digital-performance?id='+encodeURIComponent(m.order)+'&back=workbook'}>Digital performance</a>}
     {removed.length>0&&<button disabled={busy} onClick={()=>restore(removed[removed.length-1])}>Undo removal</button>}
     {draft?<><button disabled={busy} onClick={()=>{setDraft(null);setRemoved([]);setStatus('')}}>Cancel</button><button className="primary" disabled={busy||!valid} onClick={commit}>{busy?'Saving…':'Save changes'}</button></>:<button className="primary" onClick={()=>setDraft(m.edits)}>Edit order</button>}
    </div>
