@@ -5,7 +5,7 @@ import {headers} from 'next/headers';
 import {pilotMarket,pilotCampaign,hostedMarket,campaignTabs} from './hosted';
 import {ordersAdmin} from '@/lib/orders/runtime';
 import {requireMember} from '@/lib/access';
-import {database,hosted,pilotOrderId} from './local';
+import {database,hosted} from './local';
 import {model,type Sheet} from './model';
 import {AccessError} from '@/lib/access';
 import {notFound,redirect} from 'next/navigation';
@@ -18,13 +18,27 @@ export default async function Page({searchParams}:{searchParams:Promise<{market?
  const {market}=await searchParams;
  if(hosted((await headers()).get('host'))){
   const {supabase}=await requireMember().catch(error=>{if(error instanceof AccessError)redirect(loginPath(error));throw error});
-  if(market!==undefined&&market!==pilotMarket)notFound();
-  const {data}=await supabase.from('ff_records').select('payload').eq('id','campaign:'+pilotCampaign).single().throwOnError();
-  const order=await orderStore(ordersAdmin()).readOrder(await pilotOrderId());
-  if(!order||!data)notFound();
-  const plan=data.payload;
-  return <><AppSidebar current="campaign"/><Workbook initialMarket={pilotMarket} initial={[hostedMarket(plan,order)]}
-   navigation={campaignTabs(plan)} campaign={pilotCampaign} name={plan.name} year={plan.year} client={plan.clientId} appReserve={plan.weatherReserve}/></>;
+  const db=ordersAdmin();
+  const [{data},{data:rows}]=await Promise.all([
+   supabase.from('ff_records').select('payload').eq('id','campaign:'+pilotCampaign).single().throwOnError(),
+   db.from('ff_order_drafts').select('id,clientId:client_id,year,workflow,marketIds:market_ids,originKey:origin_key,revision,document')
+    .eq('client_id','epic3').eq('workflow','broadcast').eq('year',2027).like('origin_key','broadcast|epic3|2027|market|%').throwOnError()
+  ]);
+  if(!data||!rows)notFound();
+  const plan=data.payload,tabs=campaignTabs(plan);
+  if(market!==undefined&&!tabs.some(t=>t.id===market))notFound();
+  const drafts=new Map(rows.map(row=>[row.marketIds[0],row]));
+  const austin=drafts.get(pilotMarket);
+  // Only the imported order has historical worksheet comparisons.
+  const history=austin?await db.from('ff_order_events').select('revision,type,detail')
+   .eq('order_id',austin.id).eq('type','saved').order('revision').limit(4).throwOnError():null;
+  const markets=tabs.map(tab=>{
+   const order=drafts.get(tab.id);
+   if(!order)throw Error('Missing saved order for '+tab.title);
+   return hostedMarket(plan,{...order,history:tab.id===pilotMarket?history?.data??[]:[]});
+  });
+  return <><AppSidebar current="campaign"/><Workbook initialMarket={typeof market==='string'?market:pilotMarket} initial={markets}
+   live campaign={pilotCampaign} name={plan.name} year={plan.year} client={plan.clientId} appReserve={plan.weatherReserve}/></>;
  }
  const db=await database().catch(error=>{if(error instanceof AccessError)redirect(loginPath(error));throw error});
  const {data,error}=await db.from('ff_local_market_sheets').select('*').order('position');

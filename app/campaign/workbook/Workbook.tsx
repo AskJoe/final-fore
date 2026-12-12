@@ -1,6 +1,6 @@
 'use client';
 import CampaignHeader from '@/app/campaign/CampaignHeader';
-import {useEffect,useState,useRef,Fragment} from 'react';
+import {useEffect,useState,useMemo,Fragment} from 'react';
 import {type Market,type Edit,type Edits,duplicate,linesFor,validate,media,money} from './model';
 import AddPlacement from './AddPlacement';
 import {save} from './actions';
@@ -24,7 +24,7 @@ function Totals({market,group,items}:{market:Market;group:string;items:ReturnTyp
 }
 
 type Tab=Pick<Market,'id'|'title'|'region'>;
-export default function Workbook({navigation,initialMarket,initial,campaign,name,year,client,appReserve}:{navigation?:Tab[];initialMarket?:string;initial:Market[];campaign:string;name:string;year:number;client:string;appReserve:number}){
+export default function Workbook({live,initialMarket,initial,campaign,name,year,client,appReserve}:{live?:boolean;initialMarket?:string;initial:Market[];campaign:string;name:string;year:number;client:string;appReserve:number}){
  const [markets,setMarkets]=useState(initial);
  const [id,setId]=useState(initialMarket??initial[0].id);
  const [draft,setDraft]=useState<Edits|null>(null);
@@ -33,16 +33,18 @@ export default function Workbook({navigation,initialMarket,initial,campaign,name
  const [busy,setBusy]=useState(false),[status,setStatus]=useState('');
  const [query,search]=useState('');
  const m=markets.find(x=>x.id===id)!;
- const tabs=useRef<HTMLDivElement>(null);
+
  const edits=draft??m.edits;
  const hidden=Object.entries(edits).filter(([,edit])=>edit.removed);
  const valid=validate(m,edits);
  const lines=linesFor(m,edits);
- const placed=total(lines),left=m.available-placed;
- const allTabs=navigation??markets;
- const [region,showRegion]=useState(m.region);
- const regionMarkets=allTabs.filter(x=>x.region===(navigation?region:m.region));
- const campaignPlaced=markets.reduce((s,x)=>s+(x===m?placed:total(linesFor(x,x.edits))),0);
+ const placed=total(lines);
+ const totals=useMemo(()=>new Map(markets.map(x=>[x.id,total(linesFor(x,x.edits))])),[markets]);
+ const pool=markets.filter(x=>(x.sharedWith??x.id)===(m.sharedWith??m.id));
+ const available=sum(pool,'available');
+ const left=available-placed-pool.reduce((n,x)=>n+(x===m?0:totals.get(x.id)!),0);
+ const allTabs=markets;
+ const campaignPlaced=markets.reduce((s,x)=>s+(x===m?placed:totals.get(x.id)!),0);
  const matches=allTabs.filter(t=>t.title.toLowerCase().includes(query.trim().toLowerCase()));
  const scope=new URLSearchParams({campaignId:campaign,year:String(year),clientId:client,workflow:'broadcast'});
  useEffect(()=>{
@@ -54,7 +56,6 @@ export default function Workbook({navigation,initialMarket,initial,campaign,name
   }catch{}
   if(initial.some(x=>x.id===selected))setId(selected!);
  },[initial,campaign]);
- useEffect(()=>{tabs.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'})},[id]);
  useEffect(()=>{
   if(!draft)return;
   const guard=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=true};
@@ -63,9 +64,7 @@ export default function Workbook({navigation,initialMarket,initial,campaign,name
  },[draft]);
  function choose(x:Tab){
   if(busy||draft){setStatus('Save or cancel this edit before switching markets.');return}
-  if(navigation&&x.id!==m.id){
-   location.assign('/campaign/orders?'+scope+'&marketId='+encodeURIComponent(x.id));return;
-  }
+  setAdding('');
   try{sessionStorage.setItem('workbook-market:'+campaign,x.id)}catch{}
   setId(x.id);search('');setStatus('');setRemoved([]);
   const u=new URL(location.href);u.searchParams.set('market',x.id);history.replaceState(null,'',u);
@@ -90,7 +89,7 @@ export default function Workbook({navigation,initialMarket,initial,campaign,name
    const result=await save(campaign,m.id,m.revision,draft);
    if(typeof result==='string'&&result){setStatus(result);return}
    setMarkets(markets.map(x=>x===m?(typeof result==='object'?result:{...m,revision:m.revision+1,edits:draft}):x));
-   setRemoved([]);setDraft(null);setStatus(navigation?'Saved to the market order':m.unified?'Saved to the local market order':'Saved to local Supabase');
+   setRemoved([]);setDraft(null);setStatus(live?'Saved to the market order':m.unified?'Saved to the local market order':'Saved to local Supabase');
   }catch{setStatus('Unable to save. Your edits are still here.')}
   finally{setBusy(false)}
  }
@@ -98,19 +97,22 @@ export default function Workbook({navigation,initialMarket,initial,campaign,name
   return <input aria-label={(field==='rate'?'Rate':'Total')+' row '+key} type="number" min=".01" step=".01" disabled={busy} defaultValue={(value/100).toFixed(2)} onChange={e=>patch(key,{[field]:e.target.validity.valid?Math.round(+e.target.value*100):0})}/>;
  }
  return <main className="wb" data-region={m.region}>
-  <CampaignHeader title={name} scope={scope} current="orders" local={!navigation}/>
-  <section className="wb-summary" aria-label={navigation?'Market totals':'Campaign totals'}>
-   {([[navigation?'Market budget':'Campaign budget',sum(markets,'budget')],['Weather held out',sum(markets,'reserve')],['Available for media',sum(markets,'available')],['Placed incl. fees',campaignPlaced],['Remaining',sum(markets,'available')-campaignPlaced]] as const).map(([label,value])=><div key={label}><span>{label}</span><strong className={label==='Remaining'?(value?'warn':'ok'):''}>{money(value)}</strong></div>)}
+  <CampaignHeader title={name} scope={scope} current="orders" local={!live}/>
+  <section className="wb-summary" aria-label="Campaign totals">
+   {([['Campaign budget',sum(markets,'budget')],['Weather held out',sum(markets,'reserve')],['Available for media',sum(markets,'available')],['Placed incl. fees',campaignPlaced],['Remaining',sum(markets,'available')-campaignPlaced]] as const).map(([label,value])=><div key={label}><span>{label}</span><strong className={label==='Remaining'?(value?'warn':'ok'):''}>{money(value)}</strong></div>)}
   </section>
-  <div className="wb-nav">
-   {regions.map(region=>{const group=allTabs.filter(x=>x.region===region);if(!group.length)return null;return <button key={region} data-region={region} aria-pressed={region===regionMarkets[0]?.region} onClick={()=>navigation?showRegion(region):choose(group[0])}><i/>{region} <span>{group.length}</span></button>})}
+  <nav className="wb-markets" aria-label="Campaign markets">
+   {[...new Set([...regions,...allTabs.map(t=>t.region)])].map(region=>{
+    const group=allTabs.filter(t=>t.region===region).sort((a,b)=>a.title.localeCompare(b.title));
+    return group.length?<div key={region} data-region={region}>
+     <strong>{region} <small>{group.length}</small></strong>
+     <div>{group.map(t=><button key={t.id} onClick={()=>choose(t)} aria-pressed={id===t.id}>{t.title}</button>)}</div>
+    </div>:null;
+   })}
+  </nav>
+  <div className="wb-head"><div><h2>{m.title}</h2><span>{m.flight} · {lines.length} placements · Revision {m.revision}</span></div>
    <div className="wb-find"><input type="search" aria-label="Find a market" placeholder="Find a market" value={query} onChange={e=>search(e.target.value)} onKeyDown={e=>{if(e.key==='Escape')search('');if(e.key==='Enter'&&matches.length)choose(matches[0])}}/>
    {query&&<div>{!matches.length&&'No matches'}{matches.map(t=><button key={t.id} onClick={()=>choose(t)}>{t.title} · {t.region}</button>)}</div>}</div>
-  </div>
-  <div className="wb-strip"><button aria-label="Previous tabs" onClick={()=>tabs.current?.scrollBy({left:-480,behavior:'smooth'})}>‹</button>
-  <div ref={tabs}>{regionMarkets.map(t=><button key={t.id} onClick={()=>choose(t)} aria-pressed={id===t.id}>{t.title}</button>)}</div>
-  <button aria-label="Next tabs" onClick={()=>tabs.current?.scrollBy({left:480,behavior:'smooth'})}>›</button></div>
-  <div className="wb-head"><div><h2>{m.title}</h2><span>{m.flight} · {lines.length} placements · Revision {m.revision}</span></div>
    <div className="wb-edit"><span role="status">{!valid?'Check rates, amounts or weekly counts':status}</span>
     {m.unified&&!draft&&<a href={'/campaign/orders?'+scope+'&id='+m.order+'&marketId='+m.id}>Open saved order</a>}
     {removed.length>0&&<button disabled={busy} onClick={()=>restore(removed[removed.length-1])}>Undo removal</button>}
@@ -118,7 +120,7 @@ export default function Workbook({navigation,initialMarket,initial,campaign,name
    </div>
   </div>
   <div className="wb-split">{media.map(g=>{const n=total(lines.filter(l=>l.group===g));return <div key={g}>{g} <b>{money(n)}</b> <span>{placed?(n/placed*100).toFixed(1):0}%</span></div>})}
-   <div>Available <b>{money(m.available)}</b></div><div>Placed <b>{money(placed)}</b></div><div>Remaining <b className={left?'warn':'ok'}>{money(left)}</b></div></div>
+   <div>{pool.length>1?'Shared with '+pool.filter(x=>x!==m).map(x=>x.title).join(', '):'Available'} <b>{money(available)}</b></div><div>Placed <b>{money(placed)}</b></div><div>{pool.length>1?'Shared remaining':'Remaining'} <b className={left?'warn':'ok'}>{money(left)}</b></div></div>
   {draft&&<p>Edit highlighted cells. Enter one spot count per week separated by spaces. {m.unified?'Changes save to the same order used by Ask ChatGPT.':'Changes save only to this local worksheet.'}</p>}
   {hidden.length>0&&<details className="wb-removed"><summary>Removed placements ({hidden.length})</summary>
    {hidden.map(([key,e])=>{
@@ -150,7 +152,7 @@ export default function Workbook({navigation,initialMarket,initial,campaign,name
    })}
    <Totals market={m} group="Order" items={lines}/></tbody></table>
   </div>
-  {navigation?<p>Austin uses the saved market order. Other markets open in the regular order editor.</p>:<><details><summary>Market rationale and budget · {money(m.budget)} budget · {money(m.reserve)} weather held out</summary>
+  {live?<p>These placements come from saved app orders. The Google Sheet is separate.</p>:<><details><summary>Market rationale and budget · {money(m.budget)} budget · {money(m.reserve)} weather held out</summary>
    <p style={{whiteSpace:'pre-line'}}>{m.summary}</p></details>
   <details><summary>Workbook source and differences</summary>
    <p>This local copy uses the 35 review tabs. The separate campaign plan uses saved app orders. Its weather reserve is {money(appReserve)}. The sheet holds {money(sum(markets,'reserve'))}. Fresno follows the March 8 Mid flight in this view.</p>

@@ -3,18 +3,19 @@ import {requireMember} from '@/lib/access';
 import {orderStore} from '@/lib/orders/store';
 import {editedDocument,orderMarket,pilot} from './order';
 import {headers} from 'next/headers';
-import {pilotCampaign,pilotMarket,hostedMarket} from './hosted';
+import {pilotCampaign,hostedMarket} from './hosted';
 import {ordersAdmin} from '@/lib/orders/runtime';
 import {changeMarket} from './order';
-import {database,hosted,pilotOrderId} from './local';
+import {database,hosted,marketOrderId} from './local';
 import {model,validate,type Edits} from './model';
 export async function save(campaign:string,market:string,revision:number,edits:Edits){
  if(hosted((await headers()).get('host'))){
   const {user,supabase}=await requireMember();
-  if(campaign!==pilotCampaign||market!==pilotMarket)return 'This market uses the regular order editor.';
+  if(campaign!==pilotCampaign)return 'This market uses the regular order editor.';
   const {data}=await supabase.from('ff_records').select('payload').eq('id','campaign:'+campaign).single().throwOnError();
-  const orders=orderStore(ordersAdmin()),o=await orders.readOrder(await pilotOrderId());
-  if(!data||!o||revision!==o.revision)return 'The order changed. Reload before editing.';
+  if(!data?.payload.markets.some((row:{marketId:string})=>row.marketId===market))return 'Unknown market.';
+  const orders=orderStore(ordersAdmin()),o=await orders.readOrder(await marketOrderId(market));
+  if(!data||!o||o.marketIds[0]!==market||revision!==o.revision)return 'The order changed. Reload before editing.';
   if(o.currentIssue)return 'Finalized orders are read-only.';
   const document=changeMarket(hostedMarket(data.payload,o),o,revision,edits);
   const saved=await orders.command(user.id,'saveOrder',{operationId:crypto.randomUUID(),id:o.id,expectedRevision:revision,document});

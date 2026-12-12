@@ -16,9 +16,9 @@ export function hosted(host:string|null){
   process.env.NEXT_PUBLIC_SUPABASE_URL?.startsWith('https://')===true;
 }
 
-export async function pilotOrderId(){
- const {pilotKey}=await import('./hosted');
+export async function marketOrderId(market:string){
+ const {marketOrderKey}=await import('@/lib/orders/market-order');
  const {data}=await ordersAdmin().from('ff_order_drafts').select('id').eq('client_id','epic3')
-  .eq('workflow','broadcast').eq('year',2027).eq('origin_key',pilotKey).single().throwOnError();
+  .eq('workflow','broadcast').eq('year',2027).eq('origin_key',marketOrderKey('epic3',2027,market)).single().throwOnError();
  return String(data!.id);
 }

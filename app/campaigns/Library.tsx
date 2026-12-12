@@ -4,7 +4,7 @@ import {empty,prepare,type Setup} from './setup';
 
 type Client={id:string;name:string;brand:string;markets:string[]};
 type Flight={start:string;end:string;budget:number|null;name:string};
-export type Campaign=Flight&{id:string;clientId:string;client:string;brand:string;year:number;updated:string;count:number;legacy:boolean;archive:(Flight&{channels:{name:string;value:number}[]})[]};
+export type Campaign=Flight&{workbook?:boolean;id:string;clientId:string;client:string;brand:string;year:number;updated:string;count:number;legacy:boolean;archive:(Flight&{channels:{name:string;value:number}[]})[]};
 const dollars=(n:number|null)=>n===null?'Not set':(n/100).toLocaleString('en-US',{style:'currency',currency:'USD'});
 const date=(d:string)=>d?new Date(d.slice(0,10)+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}):'';
 const flight=(c:Pick<Flight,'start'|'end'>)=>c.start&&c.end?date(c.start)+' – '+date(c.end):c.start?'From '+date(c.start):c.end?'Until '+date(c.end):'Not set';
@@ -68,8 +68,8 @@ export default function Library({campaigns,clients,create}:{campaigns:Campaign[]
  {[...new Set(campaigns.map(c=>c.year))].sort((a,b)=>b-a).map(y=><option key={y}>{y}</option>)}</select>
  <span>{current.length} {current.length===1?'campaign':'campaigns'} · {archives.length} {archives.length===1?'digital archive':'digital archives'}</span></div>
  <div className="cl-table"><table><thead><tr><th>Campaign</th><th>Client</th><th>Year</th><th>Flight</th><th>Markets</th><th>Budget</th><th>Last updated</th></tr></thead>
- <tbody>{[...current,...archives].map(c=><tr key={c.id}><td>{c.legacy?<button className="cl-link" onClick={()=>open(c)}>{c.name}</button>:<a href={'/campaign/orders?'+new URLSearchParams({workflow:'broadcast',workbook:'1',clientId:c.clientId,campaignId:c.id,year:String(c.year)})}>{c.name}</a>}{c.legacy?<small>{version(c)}</small>:<div><a className="cl-orders" href={plan(c.id)}>Campaign plan</a></div>}
- {!c.legacy&&<a className="cl-orders" href={'/campaign/orders?'+new URLSearchParams({view:'historical',workflow:'broadcast',clientId:c.clientId,campaignId:c.id,year:String(c.year)})}>Historical orders</a>}</td><td>{c.client}{c.brand&&c.brand!==c.client&&<small>{c.brand}</small>}</td><td>{c.year}</td><td>{flight(c)}</td><td>{c.count}</td><td>{dollars(c.budget)}</td><td>{date(c.updated)}</td></tr>)}</tbody></table>
+ <tbody>{[...current,...archives].map(c=><tr key={c.id}><td>{c.legacy?<button className="cl-link" onClick={()=>open(c)}>{c.name}</button>:<a href={c.workbook?'/campaign/workbook':'/campaign/orders?'+new URLSearchParams({workflow:'broadcast',workbook:'1',clientId:c.clientId,campaignId:c.id,year:String(c.year)})}>{c.name}</a>}{c.legacy?<small>{version(c)}</small>:<div><a className="cl-orders" href={plan(c.id)}>Campaign plan</a></div>}
+ {!c.legacy&&<a className="cl-orders" href={c.workbook?'/campaign/workbook':'/campaign/orders?'+new URLSearchParams({view:'historical',workflow:'broadcast',clientId:c.clientId,campaignId:c.id,year:String(c.year)})}>Historical orders</a>}</td><td>{c.client}{c.brand&&c.brand!==c.client&&<small>{c.brand}</small>}</td><td>{c.year}</td><td>{flight(c)}</td><td>{c.count}</td><td>{dollars(c.budget)}</td><td>{date(c.updated)}</td></tr>)}</tbody></table>
  {!list.length&&<p>{campaigns.length?'No campaigns match these filters.':'No campaigns saved yet.'}</p>}</div>
  </>}
  </main>

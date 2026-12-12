@@ -45,8 +45,8 @@ export default async function CampaignOrdersPage({ searchParams, calendar }: {
   }
   const sameScope=campaign?.id && (!value('clientId')||value('clientId')===campaign.clientId) && (!year||year===campaign.year);
   if(!calendar&&sameScope&&campaignId===pilotCampaign&&value('workbook')==='1'&&!value('id')&&!value('view')&&
-     (!value('marketId')||value('marketId')===pilotMarket)&&hosted((await headers()).get('host')))
-    redirect('/campaign/workbook?market='+pilotMarket);
+     hosted((await headers()).get('host')))
+    redirect('/campaign/workbook?market='+encodeURIComponent(value('marketId')||pilotMarket));
   if(!calendar && sameScope && value('workbook')==='1' && isLocal((await headers()).get('host'))){
     const {ordersAdmin}=await import('@/lib/orders/runtime');
     const {data,error}=await ordersAdmin().from('ff_local_market_sheets').select('campaign_id,market_id').order('position');

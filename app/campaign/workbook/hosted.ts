@@ -7,20 +7,22 @@ import {toLine} from './order';
 export const pilotCampaign='d4d1cf68-9534-4573-aa04-038badd64625';
 export const pilotMarket='epic3-austin';
 export const pilotKey=marketOrderKey('epic3',2027,pilotMarket);
-type Plan={id:string;clientId:string;year:number;workflow:string;name:string;markets:{marketId:string;region:string;override:number;channels?:{r3?:number}}[]};
-export function hostedMarket(plan:Plan,o:OrderDetail):Market{
- const row=plan.markets.find(r=>r.marketId===pilotMarket);
+type Plan={id:string;clientId:string;year:number;workflow:string;name:string;markets:{marketId:string;region:string;override:number|null;sharedBudgetMarketId?:string;channels?:{r3?:number}}[]};
+type Draft=Pick<OrderDetail,'marketIds'|'year'|'clientId'|'workflow'|'originKey'|'id'|'revision'|'document'> & {history?:Pick<OrderDetail['history'][number],'type'|'detail'|'revision'>[]};
+export function hostedMarket(plan:Plan,o:Draft):Market{
+ const market=o.marketIds[0];
+ const row=plan.markets.find(r=>r.marketId===market);
  if(!row||plan.id!==pilotCampaign||plan.clientId!=='epic3'||plan.year!==2027||plan.workflow!=='broadcast'||
-  o.originKey!==pilotKey||!isMarketOrder(o)||o.clientId!==plan.clientId||o.year!==plan.year||o.workflow!=='broadcast'||
-  o.marketIds[0]!==pilotMarket||o.document.lines.some(l=>l.marketId!==pilotMarket))
+  !isMarketOrder(o)||o.clientId!==plan.clientId||o.year!==plan.year||o.workflow!=='broadcast'||
+  o.document.lines.some(l=>l.marketId!==market))
   throw Error('Order does not belong to this campaign.');
- const budget=row.override,reserve=row.channels?.r3;
- if(!Number.isSafeInteger(budget)||reserve===undefined||!Number.isSafeInteger(reserve)||reserve<0||reserve>budget)
-  throw Error('Check the Austin budget and weather reserve.');
- const m:Market={id:pilotMarket,title:MARKETS[pilotMarket].name,order:o.id,region:row.region,revision:o.revision,
+ const budget=row.sharedBudgetMarketId?0:row.override,reserve=row.sharedBudgetMarketId?0:row.channels?.r3;
+ if(budget===null||!Number.isSafeInteger(budget)||reserve===undefined||!Number.isSafeInteger(reserve)||reserve<0||reserve>budget)
+  throw Error('Check the market budget and weather reserve.');
+ const m:Market={id:market,sharedWith:row.sharedBudgetMarketId,title:marketTitle(market),order:o.id,region:row.region,revision:o.revision,
   unified:true,edits:{},lines:[],budget,reserve,available:budget-reserve,totals:{},summary:undefined,
   flight:[o.document.start,o.document.end].filter(Boolean).join(' through ')};
- const initial=o.history.filter(h=>h.type==='saved').sort((a,b)=>a.revision-b.revision)
+ const initial=o.history?.filter(h=>h.type==='saved').sort((a,b)=>a.revision-b.revision)
   .map(h=>h.detail?.after as OrderDetail['document']|undefined).find(doc=>doc?.lines.some(l=>l.workbook?.referenceCPM));
  m.lines=(initial?.lines??[]).map(l=>{
   const base=toLine(l,m);
@@ -29,7 +31,12 @@ export function hostedMarket(plan:Plan,o:OrderDetail):Market{
  });
  return {...m,lines:o.document.lines.map(l=>toLine(l,m))};
 }
+function marketTitle(id:string){
+ if(id==='epic3-hill-houston')return 'Houston North';
+ if(id==='epic3-hill-tampa')return 'Tampa East';
+ return String(MARKETS[id]?.name||id);
+}
 export function campaignTabs(plan:Plan){
- return plan.markets.map(r=>({id:r.marketId,region:r.region,title:String(MARKETS[r.marketId]?.name||r.marketId)}))
+ return plan.markets.map(r=>({id:r.marketId,region:r.region,title:marketTitle(r.marketId)}))
   .sort((a,b)=>a.title.localeCompare(b.title));
 }

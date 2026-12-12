@@ -47,7 +47,7 @@ export function model(s:Sheet){
  if(!lines.length||placed!==cents(header.B.effectiveValue?.numberValue)||budget-reserve!==available)throw Error('Check order totals for '+s.title);
  return {id:s.market_id,title:s.title,region:s.region,order:s.order_id,revision:s.revision,edits:s.edits,lines,budget,reserve,available,totals,summary:rows[8]?.B?.formattedValue,flight:rows[3].B.formattedValue?.split('/')[2]?.trim()};
 }
-export type Market=ReturnType<typeof model>&{unified?:boolean};
+export type Market=ReturnType<typeof model>&{unified?:boolean;sharedWith?:string};
 export type Line=Market['lines'][number];
 export function project(l:Line,e:Edit={}){
  const weeks=e.weeks?.trim().split(/\s+/).map(Number);
