@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { AccessError } from '../access-error';
 import { Conflict, InputError, check, object } from '../domain/types';
 import { StorageError } from '../store';
-import { calculatedOrderCpm, orderLineCharges } from './metrics';
+import { calculatedOrderCpm, orderLineCharges, splitInclusiveBudget } from './metrics';
 
 export type OrderWorkflow = 'broadcast' | 'digital';
 export type OrderSourceFact = { label: string; value: string | number | null; unit?: string; raw?: string; locator?: string; derived?: boolean };
@@ -33,6 +33,7 @@ export type OrderLine = {
   quantity: number | null;
   amount: number | null;
   feeBasisPoints?: number | null;
+  inclusiveCapCents?: number;
   impressions: number | null;
   noCharge: boolean;
   notes: string;
@@ -44,6 +45,7 @@ export type OrderLine = {
   cpm?: number | null;
   reportedCpm?: number | null;
   calculatedCpm?: number | null;
+  workbook?: {vendor:string;weekly:string;terms:string;fixedCPM:number|null;internalNotes:string;comparison?:string;target?:string;sourceLink?:string;referenceCPM?:string};
   source?: OrderSource;
 };
 export type OrderDocument = {
@@ -235,13 +237,35 @@ export function cleanOrderDocument(raw: unknown, scope: { marketIds: string[]; w
     const quantity = integer(line.quantity, 'placement quantity', 1_000_000_000);
     const amount = integer(line.amount, 'placement amount in cents', 100_000_000_000);
     const feeBasisPoints = integer(line.feeBasisPoints, 'management fee in basis points', 10000);
+    const cap=integer(line.inclusiveCapCents,'inclusive budget in cents',100_000_000_000);
+    if(cap!==null) check(media==='Digital' && !line.noCharge && feeBasisPoints!==null &&
+      splitInclusiveBudget(cap,feeBasisPoints).base===amount,'Inclusive budget must agree with the net media amount and fee.');
     check(feeBasisPoints === null || media === 'Digital', 'Management fees apply to Digital placements.');
     check(feeBasisPoints === null || (rate === null && quantity === null), 'Enter the net media amount for a Digital management fee.');
     const impressions = integer(line.impressions, 'placement impressions', 1_000_000_000);
+    let workbook:OrderLine['workbook'];
+    if(line.workbook!==undefined){
+      const w=line.workbook;
+      check(object(w),'Invalid worksheet details.');
+      const weekly=cleanText(w.weekly,'weekly schedule',500);
+      const counts=weekly.split(' ').map(Number);
+      const matches=weekly&&/^\d{1,3}( \d{1,3})*$/.test(weekly)&&counts.reduce((a,b)=>a+b,0)===quantity&&
+        (line.weeks==null||counts.length===line.weeks)&&(line.spotsPerWeek==null||counts.every(n=>n===line.spotsPerWeek));
+      check(w.fixedCPM===null||typeof w.fixedCPM==='number'&&Number.isFinite(w.fixedCPM)&&w.fixedCPM>0,'Invalid worksheet CPM.');
+      const references:Record<string,string>={};
+      for(const key of ['comparison','target','referenceCPM','sourceLink']){
+        if(w[key]!==undefined)references[key]=cleanText(w[key],key,2000);
+      }
+      if(references.sourceLink)check(/^https:\/\/(docs\.google\.com|drive\.google\.com|my\.finalforemedia\.com)\//.test(references.sourceLink)||
+        references.sourceLink.startsWith('/api/research/files/download?'),'Invalid worksheet reference.');
+      workbook={...references,vendor:cleanText(w.vendor,'vendor',200),weekly:matches?weekly:'',terms:cleanText(w.terms,'pricing terms',2000),
+        fixedCPM:w.fixedCPM,internalNotes:exactSourceText(w.internalNotes,'internal notes',5000)};
+    }
     const source = cleanSource(line.source);
     const placement = {
-      ...fields, media, rate, quantity, amount, impressions, noCharge: line.noCharge === true,
+      ...fields,...(workbook&&{workbook}), media, rate, quantity, amount, impressions, noCharge: line.noCharge === true,
       ...(line.feeBasisPoints !== undefined && {feeBasisPoints}),
+      ...(cap!==null && {inclusiveCapCents:cap}),
       ...(line.priorFlight !== undefined && {priorFlight: cleanText(line.priorFlight, 'prior flight', 200)}),
       ...(line.weeks !== undefined && {weeks: weekCount(line.weeks)}),
       ...(line.spotsPerDay !== undefined && {spotsPerDay: integer(line.spotsPerDay, 'spots per day', 10000)}),

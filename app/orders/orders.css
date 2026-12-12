@@ -679,3 +679,4 @@
 .ow-source-facts dd { margin:2px 0 0;white-space:pre-wrap }
 .ow-source-facts small,.ow-paper-lines td > small { display:block;font-size:9px;color:#58635c }
 .ow-missing-data { color:#67706a;font-size:10px;font-style:italic }
+.ow-order-grid .ow-rate-comparison:not(:empty) { white-space: pre-line; line-height:1.45; min-width:285px; padding:6px 4px; color:#19394e; font-variant-numeric:tabular-nums }

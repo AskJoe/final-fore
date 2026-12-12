@@ -4,9 +4,9 @@ const make=(tag,value='',cls='')=>{const node=document.createElement(tag);node.t
 const currency=c=>c==null?'':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(c/100);
 const dateText=s=>s?Number(s.slice(5,7))+'/'+Number(s.slice(8,10))+'/'+s.slice(2,4):'';
 const clone=x=>JSON.parse(JSON.stringify(x));
-let catalog,draft,view,blankDraft,dirty=false,saving=false,valid=true,sequence=0,pending=false;
+let catalog,draft,view,dirty=false,saving=false,valid=true,sequence=0,pending=false;
 const workflow='broadcast';
-let savedCampaigns=[],broadcastScope,broadcastBudget;
+let broadcastScope,broadcastBudget;
 let invalidInputs=new Map();
 const inputKey=input=>input.id||input.getAttribute('aria-label');
 const recoveryPrefix='ffm.campaign.recovery.v1.',activeCampaignKey='ffm.campaign.active.v1.broadcast';
@@ -40,19 +40,22 @@ async function preview(details){
 function message(value){$('message').textContent=value;$('message').hidden=!value;}
 function status(value){$('save-status').textContent=value;}
 function planUrl(id){
- const params=new URLSearchParams({workflow});if(id)params.set('id',id);
+ const params=new URLSearchParams({workflow,plan:'1'});if(id)params.set('id',id);
  return '/campaign.html?'+params;
 }
 function buttons(){
  $('save-campaign').disabled=saving||!valid||!!invalidInputs.size||!dirty;
- $('new-campaign').disabled=saving;$('campaign-picker').disabled=saving;
+ $('new-campaign').disabled=saving;
  $('campaign-main').inert=false;
  if(draft){
+  $('plan-title').textContent=draft.name||'New campaign';
+  $('campaign-plan').href=planUrl(draft.id);
+  $('campaign-orders').href=ordersUrl()+'&workbook=1';
   $('campaign-calendar').href=calendarUrl();
   $('campaign-checklist').hidden=!draft.id;
   $('campaign-checklist').href=checklistUrl();
   $('order-list').href=ordersUrl();$('order-history').href=ordersUrl(null,'historical');
-  document.querySelectorAll('a.market-order').forEach(link=>{link.href=ordersUrl(link.closest('[data-market]').dataset.market,null,link.dataset.section);});
+  document.querySelectorAll('a.market-order').forEach(link=>{link.href=ordersUrl(link.closest('[data-market]').dataset.market);});
  }
 }
 function campaignScope(){
@@ -62,11 +65,11 @@ function campaignScope(){
 }
 function calendarUrl(){return '/campaign/calendar?'+campaignScope();}
 function checklistUrl(){return '/campaign/checklist?'+campaignScope();}
-function ordersUrl(marketId,view,section){
+function ordersUrl(marketId,view){
  const params=campaignScope();
  if(marketId)params.set('marketId',marketId);
  if(view)params.set('view',view);
- if(section)params.set('section',section);
+ if(marketId)params.set('workbook','1');
  return '/campaign/orders?'+params;
 }
 function rememberCampaign(id){try{localStorage.setItem(activeCampaignKey,id||'new');}catch{}}
@@ -146,9 +149,9 @@ async function withBroadcastBudget(result,cached=false){
   (owner.sharedMarketNames??=[]).push(row.name);
  }
  const sum=key=>rows.reduce((total,row)=>total+(row[key]??0),0);
- const proposed=result.details.budget??sum('allocation');
+ const proposed=result.details.budget??(rows.some(row=>row.allocation!=null)?sum('allocation'):null);
  const media=Object.fromEntries(['broadcast','weatherReserve','digital'].map(key=>[key,rows.some(row=>row[key]!=null)?sum(key):null]));
- return {...result,rows,proposed,actual:sum('actual'),media,allocated:sum('allocation'),remaining:proposed-sum('allocation')};
+ return {...result,rows,proposed,actual:sum('actual'),media,allocated:sum('allocation'),remaining:proposed===null?null:proposed-sum('allocation')};
 }
 async function calculatePreview(rebuild=false){
  const token=++sequence;pending=true;buttons();
@@ -190,7 +193,7 @@ function settings(){
 }
 function renderSummary(){
  $('market-count').textContent=draft.markets.length;$('allocated').textContent=currency(view.allocated);
- $('remaining').textContent=view.remaining==null?'':currency(Math.abs(view.remaining));
+ $('remaining').textContent=view.remaining==null?'Not set':currency(Math.abs(view.remaining));
  $('remaining-wrap').firstChild.textContent=view.remaining<0?'Over budget ':'Unassigned ';
  $('remaining-wrap').classList.toggle('over',view.remaining<0);
  $('counts').textContent=`${draft.markets.length} markets`;
@@ -199,7 +202,7 @@ function renderSummary(){
  $('campaign-digital-actual').textContent=currency(view.media.digital)||'—';
  const weatherReserve=view.details.weatherReserve??view.media.weatherReserve;
  $('campaign-weather-reserve').textContent=currency(weatherReserve)||'—';
- $('campaign-media-available').hidden=weatherReserve==null;
+ $('campaign-media-available').hidden=weatherReserve==null||view.proposed==null;
  $('campaign-media-available-total').textContent=currency(view.proposed-(weatherReserve??0));
  $('campaign-market-weather').hidden=view.media.weatherReserve==null||view.media.weatherReserve===weatherReserve;
  $('campaign-market-weather-total').textContent=currency(view.media.weatherReserve);
@@ -247,17 +250,13 @@ function renderRows(){
   const cell=(label,cls='')=>{const td=make('td','',cls);td.dataset.label=label;
    td.setAttribute('role','cell');
    tr.append(td);return td;};
-  const name=make('span',row.name);
-  const market=cell('Market');market.append(name);
+  const market=cell('Market');
   if(assigned.has(row.marketId)){
-   const links=make('div','','market-order-links');
-   for(const [section,label] of [['broadcast','Broadcast'],['digital','Digital']]){
-    const link=make('a',label,'market-order');link.dataset.section=section;
-    link.href=ordersUrl(row.marketId,null,section);link.setAttribute('aria-label',row.name+' '+label+' order');
-    links.append(link);
-   }
-   market.append(links);
-  }
+   const link=make('a',row.name,'market-order');
+   link.href=ordersUrl(row.marketId);
+   link.setAttribute('aria-label','Open '+row.name+' market');
+   market.append(link);
+  }else market.append(make('span',row.name));
   market.append(make('small',placementCount(row),'market-placement-count'));
   const region=make('select','','inline-input');selectOptions(region,catalog.regions,'');region.value=row.region;region.setAttribute('aria-label',row.name+' region');
   region.addEventListener('change',()=>{draft.markets.find(r=>r.marketId===row.marketId).region=region.value;markDirty();recalculate();});cell('Region').append(region);
@@ -305,21 +304,14 @@ function adopt(result){
  clearTimeout(autosaveTimer);
  sequence++;pending=false;view=result;draft=clone(result.details);dirty=false;valid=true;invalidInputs.clear();
  settings();renderSummary();renderRows();message('');status(draft.id?'Saved locally':'New campaign');buttons();
- $('campaign-picker').value=draft.id||'';
+
  rememberCampaign(draft.id);
 }
-async function campaignList(loaded){
- savedCampaigns=loaded??(await load('/api/campaigns')).campaigns;
- const select=$('campaign-picker');select.replaceChildren(new Option('Select draft',''));
- for(const c of savedCampaigns.filter(c=>(c.workflow??'digital')===workflow))select.append(new Option(c.name,c.id));
- select.value=draft?.id||'';
-}
-function discard(){return !dirty||window.confirm('Leave this campaign without saving your changes?');}
-async function openCampaign(id,{fresh=false,loaded=null,cached=false}={}){
- const recovery=fresh?null:readRecovery(id);
+async function openCampaign(id,{loaded=null,cached=false}={}){
+ const recovery=readRecovery(id);
  const path='/api/campaign?id='+encodeURIComponent(id);
- const result=id?(loaded||(cached?await savedRead(path):null)||await load(path)):
-  await preview({...blankDraft.details,workflow,markets:[]});
+ const result=loaded||(cached?await savedRead(path):null)||await load(path);
+ if(result.details.id!==id||result.details.workflow!==workflow)throw Error('This plan is unavailable. Return to All campaigns.');
  adopt(await withBroadcastBudget(result,cached));
  if(recovery?.details){
   draft=clone(recovery.details);invalidInputs=new Map(recovery.invalid||[]);
@@ -333,7 +325,7 @@ async function openCampaign(id,{fresh=false,loaded=null,cached=false}={}){
   }
   cacheRecovery();if(valid&&!invalidInputs.size)queueAutosave();
  }
- restoreCampaignView(fresh);
+ restoreCampaignView(false);
  history.replaceState(null,'',planUrl(id));
 }
 async function saveCampaign(){
@@ -358,7 +350,7 @@ async function saveCampaign(){
     for(const input of document.querySelectorAll('input'))delete input.dataset.userEdited;
     removeRecovery(oldId);removeRecovery(draft.id);updateRows();renderSummary();message('');status('Saved locally');
    }else{if(oldId!==draft.id)removeRecovery(oldId);cacheRecovery();status('Saving…');}
-   await campaignList();return true;
+   return true;
   }catch(error){message(error.message+' Your changes are kept on this computer.');status('Not saved to database');cacheRecovery();return false;}
   finally{saving=false;saveTask=null;buttons();if(dirty&&version!==editVersion&&valid&&!invalidInputs.size)queueAutosave();}
  })();
@@ -393,18 +385,22 @@ for(const [id,key] of [['campaign-name','name'],['campaign-year','year'],['campa
  if(key==='budget')input.addEventListener('blur',commit);
 }
 $('market-search').addEventListener('input',()=>{renderRows();cacheCampaignView();});$('region-filter').addEventListener('change',()=>{renderRows();cacheCampaignView();});
-$('new-campaign').addEventListener('click',async()=>{await flushCampaign();if(discard()){removeRecovery(null);openCampaign('',{fresh:true}).catch(e=>message(e.message));}});
-$('campaign-picker').addEventListener('change',async()=>{const id=$('campaign-picker').value;await flushCampaign();if(dirty&&!cacheRecovery()){$('campaign-picker').value=draft.id||'';return;}try{await openCampaign(id);}catch(error){message(error.message);$('campaign-picker').value=draft.id||'';}});
+$('new-campaign').addEventListener('click',async()=>{
+ if(await flushCampaign())location.assign('/campaigns?create=1');
+});
+$('all-campaigns').addEventListener('click',followCampaignLink);
 $('save-campaign').addEventListener('click',flushCampaign);
 async function followCampaignLink(event){
  const link=event.target.closest('a');if(!link||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
  const marketId=link.classList.contains('market-order')?link.closest('[data-market]').dataset.market:null;
  event.preventDefault();cacheCampaignView();await flushCampaign();
  if(dirty&&!cacheRecovery()){message('Unable to save this draft. Keep this page open and try Save draft again.');return;}
- location.href=!draft?link.href:marketId?ordersUrl(marketId,null,link.dataset.section):link.id==='campaign-calendar'?calendarUrl():
+ location.href=!draft?link.href:marketId?ordersUrl(marketId):link.id==='campaign-calendar'?calendarUrl():
   link.id==='campaign-checklist'?checklistUrl():link.id==='order-list'?ordersUrl():link.id==='order-history'?ordersUrl(null,'historical'):link.href;
 }
 document.querySelector('.workbook-nav').addEventListener('click',followCampaignLink);
+$('campaign-plan').addEventListener('click',event=>event.preventDefault());
+$('campaign-orders').addEventListener('click',followCampaignLink);
 $('campaign-calendar').addEventListener('click',followCampaignLink);
 $('campaign-checklist').addEventListener('click',followCampaignLink);
 $('campaign-order-links').addEventListener('click',followCampaignLink);
@@ -418,61 +414,44 @@ async function initialize(){
  $('loading').textContent='Loading campaign…';$('loading').hidden=false;
  try{
   // Each answer is read twice: the copy saved on this computer, then the server.
-  const catalogData=remote('/api/campaign/catalog'),listData=remote('/api/campaigns'),historyData=remote('/api/campaign/history');
-  const campaignData=id=>id?remote('/api/campaign?id='+encodeURIComponent(id)):null;
-  let likely=requested||'',campaign=campaignData(likely);
+  if(!requested){location.replace('/campaigns');return;}
+  const catalogData=remote('/api/campaign/catalog'),historyData=remote('/api/campaign/history');
+  const campaign=remote('/api/campaign?id='+encodeURIComponent(requested));
   const main=$('campaign-main');
-  let remembered='';try{remembered=localStorage.getItem(activeCampaignKey)||'';}catch{}
-  if(remembered==='new')remembered='';
-  // The campaign most likely to open is requested with the catalog and list. It is
-  // used only once the list confirms it belongs to this workflow.
-  if(!campaign){likely=remembered;campaign=campaignData(likely);}
   let history=null;
   const calculate=value=>{if(value)history=value;if(catalog&&history)useCalculator(history);};
-  const campaignToOpen=list=>{
-   const available=list.campaigns.filter(c=>(c.workflow??'digital')===workflow);
-   return [requested,remembered].find(id=>id&&available.some(c=>c.id===id))||available[0]?.id||'';
-  };
-  const show=async(data,list,loaded,cached=false)=>{
-   catalog=data.catalog;blankDraft=data.draft;calculate();
-   await campaignList(list.campaigns);
-   const id=campaignToOpen(list);
-   await openCampaign(id,{loaded:id&&id===likely?loaded:null,cached});
+  const show=async(data,loaded,cached=false)=>{
+   catalog=data.catalog;calculate();
+   const id=requested;
+   await openCampaign(id,{loaded,cached});
    main.hidden=false;$('campaign-actions').hidden=false;$('campaign-order-links').hidden=false;$('loading').hidden=true;
    return id;
   };
   const text=value=>JSON.stringify(value??null);
-  const [savedCatalog,savedList,savedCampaign,savedHistory]=await Promise.all([catalogData.saved,listData.saved,campaign?campaign.saved:null,historyData.saved]);
+  const [savedCatalog,savedCampaign,savedHistory]=await Promise.all([catalogData.saved,campaign.saved,historyData.saved]);
   let shown=null;
-  if(savedCatalog&&savedList&&(!requested||campaignToOpen(savedList)===requested)){
+  if(savedCatalog&&savedCampaign){
    calculate(savedHistory);
-   try{shown={id:await show(savedCatalog,savedList,savedCampaign,true)};}catch{}
+   try{shown={id:await show(savedCatalog,savedCampaign,true)};}catch{}
   }
   historyData.fresh.then(calculate,()=>{});
   let fresh;
-  try{fresh=await Promise.all([catalogData.fresh,listData.fresh,campaign?campaign.fresh.catch(()=>null):null]);}
+  try{fresh=await Promise.all([catalogData.fresh,campaign.fresh]);}
   catch(error){
    if(!shown)throw error;
    // fetch rejects with a TypeError when the server cannot be reached at all.
    message((error instanceof TypeError?'Final Fore could not be reached.':error.message)+' Showing the copy kept on this computer.');status('Offline copy');return;
   }
-  const [freshCatalog,freshList,freshCampaign]=fresh;
-  if(!shown){await show(freshCatalog,freshList,freshCampaign);return;}
+  const [freshCatalog,freshCampaign]=fresh;
+  if(!shown){await show(freshCatalog,freshCampaign);return;}
   // The saved copy is already on screen. Replace it only where the server differs,
   // and never underneath edits in progress.
   const current=(draft?.id||'')===shown.id;
   const catalogChanged=text(freshCatalog)!==text(savedCatalog);
-  const campaignChanged=!!shown.id&&shown.id===likely&&text(freshCampaign)!==text(savedCampaign);
-  const selectionChanged=campaignToOpen(freshList)!==shown.id;
-  if(!catalogChanged&&!campaignChanged&&!selectionChanged){
-   if(text(freshList)!==text(savedList))await campaignList(freshList.campaigns);
-   if(current&&broadcastBudget)broadcastBudget.then(()=>{
-    if((draft?.id||'')===shown.id&&!dirty&&!saving)void recalculate();
-   },()=>{});
-   return;
-  }
-  if(current&&!dirty&&!saving){await show(freshCatalog,freshList,freshCampaign);return;}
-  catalog=freshCatalog.catalog;blankDraft=freshCatalog.draft;calculate();await campaignList(freshList.campaigns);
+  const campaignChanged=text(freshCampaign)!==text(savedCampaign);
+  if(!catalogChanged&&!campaignChanged)return;
+  if(current&&!dirty&&!saving){await show(freshCatalog,freshCampaign);return;}
+  catalog=freshCatalog.catalog;calculate();
   if(current&&campaignChanged&&freshCampaign?.details.revision!==draft.revision)message('This campaign changed in another window. Reopen it before saving.');
  }catch(error){$('loading').textContent=error.message;status('Unable to load');}
 }

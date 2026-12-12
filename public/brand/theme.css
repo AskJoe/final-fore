@@ -13,6 +13,9 @@
   --ff-control-line: #919191;
   --ff-surface: #fafafa;
   --ff-selected: color-mix(in srgb, var(--ff-violet) 9%, var(--ff-white));
+  /* Darken brand hues for text and white button labels. */
+  --campaign-link: color-mix(in srgb, var(--ff-magenta) 73%, var(--ff-black));
+  --campaign-action: color-mix(in srgb, var(--ff-violet) 84%, var(--ff-black));
   --ff-action: var(--ff-violet);
   --ff-action-hover: var(--ff-magenta);
   --ff-dark-hover: #242424;

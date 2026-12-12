@@ -1,8 +1,9 @@
 'use client';
+import CampaignHeader from '@/app/campaign/CampaignHeader';
 
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  automaticItems, campaignChecklistUrl, checklistCampaignParams, checklistGroups, checklistItems,
+  automaticItems, checklistCampaignParams, checklistGroups, checklistItems,
   checklistKey, checklistValue, overviewItems, subjectItems,
   type ChecklistChange, type ChecklistChoice, type ChecklistEntry, type ChecklistEvidence,
   type ChecklistItem, type ChecklistMarketView, type ChecklistSubject, type ChecklistView,
@@ -101,7 +102,7 @@ function ChecklistDetails({target,market,subject,entry,proof,busy,error,notice,a
   </dialog>;
 }
 
-export default function CampaignChecklist({campaignId,planUrl}:{campaignId:string;planUrl:string}) {
+export default function CampaignChecklist({campaignId}:{campaignId:string}) {
   const [snapshot,setSnapshot] = useState<ChecklistView>();
   const [stage,setStage] = useState<Stage>('overview');
   const [query,setQuery] = useState('');
@@ -212,28 +213,22 @@ export default function CampaignChecklist({campaignId,planUrl}:{campaignId:strin
   const proof=target && targetMarket ? (
     target.subject ? (target.item==='research'?subject?.research:target.item==='repSend'?subject?.repSend:undefined) : targetMarket.automatic[target.item]
   ) : undefined;
-  const navigation='/campaign/calendar?' + (campaign ? checklistCampaignParams(campaign) : new URLSearchParams({campaignId,workflow:'broadcast'}));
-
+  const scope=campaign?checklistCampaignParams(campaign):new URLSearchParams({campaignId,workflow:'broadcast'});
   return <>
-    <header className="ff-check-heading"><h1>Campaign</h1></header>
-    <nav className="campaign-view-nav" aria-label="Campaign views">
-      <a href={planUrl}>Campaign plan</a>
-      <a href={navigation}>Calendar</a>
-      <a href={campaignChecklistUrl(campaignId)} aria-current="page">Checklist</a>
-    </nav>
+    <CampaignHeader title={campaign?.name||'Campaign'} scope={scope} current="checklist"/>
     {error && <div className="ow-feedback" role="alert">{error}{!snapshot && <> <button type="button" onClick={()=>{setError('');void refresh();}}>Retry</button></>}</div>}
     {!snapshot && !error && <p role="status">Loading campaign checklist…</p>}
     {snapshot && campaign && <section className="ff-check-work" aria-labelledby="ff-check-title">
-      <div className="ff-check-title"><div>
-        <h2 id="ff-check-title">{campaign.name}</h2>
-        <p>{[campaign.clientName,flight(campaign.start,campaign.end)+(campaign.start||campaign.end?', '+campaign.year:'')].filter(Boolean).join(' · ')}</p>
-      </div><a href="/research/files">Incoming research</a></div>
       <dl className="ff-check-totals">
         <div><dt>Campaign markets</dt><dd>{markets.length}</dd></div>
         <div><dt>Research on file</dt><dd>{count('research')}/{markets.length}</dd></div>
         <div><dt>Order drafts saved</dt><dd>{count('draft')}/{markets.length}</dd></div>
         <div><dt>Ad copy sent</dt><dd>{count('copy')}/{markets.length}</dd></div>
       </dl>
+      <div className="ff-check-title"><div>
+        <h2 id="ff-check-title">Market progress</h2>
+        <p>{[campaign.clientName,flight(campaign.start,campaign.end)+(campaign.start||campaign.end?', '+campaign.year:'')].filter(Boolean).join(' · ')}</p>
+      </div><a href="/research/files">Incoming research</a></div>
       <div className="ff-check-board">
         <div className="ff-check-filters">
           <div className="ff-check-search">

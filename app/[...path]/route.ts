@@ -6,6 +6,8 @@ import { orderKey, Service } from '@/lib/service';
 import { SupabaseStore } from '@/lib/store';
 import { campaignPlanUrl, resolveCampaignRoute } from '@/lib/campaign-routes';
 import { MARKETS } from '@/lib/domain/catalogs';
+import {pilotCampaign} from '../campaign/workbook/hosted';
+import { hosted,isLocal } from '../campaign/workbook/local';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 const redirectPage = (location:string) => new Response(null,{status:307,headers:{...privateHeaders,Location:location}});
@@ -17,6 +19,16 @@ export async function GET(request:Request,context:{params:Promise<{path:string[]
     const {supabase}=await requireMember();
     const store = new SupabaseStore(supabase);
     const params = new URL(request.url).searchParams;
+    if(name==='campaign.html'&&!params.get('id'))return redirectPage('/campaigns');
+    if(name==='campaign.html'&&hosted(request.headers.get('host'))&&params.get('id')===pilotCampaign&&!params.has('plan'))
+      return redirectPage('/campaign/workbook');
+    if(name==='campaign.html'&&isLocal(request.headers.get('host'))&&!params.has('plan')&&
+      (!params.size||params.get('workflow')==='broadcast')){
+      const id=params.get('id');
+      const {ordersAdmin}=await import('@/lib/orders/runtime');
+      const {data}=await ordersAdmin().from('ff_local_market_sheets').select('campaign_id').limit(1);
+      if(data?.length&&(!id||id===data[0].campaign_id))return redirectPage('/campaign/workbook');
+    }
     if(name==='reporting-data.json')return json(await new Service(store).report());
     if (name === 'campaign.html' && (params.has('id') || params.getAll('workflow').includes('digital'))) {
       const campaign = await resolveCampaignRoute(store, params.get('id') ?? '');

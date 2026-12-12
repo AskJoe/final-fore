@@ -11,6 +11,7 @@ async function load(id:string){
   if(contextId&&contextId!==id){current=null;proposal=null;approval='';}
   contextId=id;
   const response=await call('get_market_context_for_app',{contextId});
+  if(id!==contextId)return;
   pluginId=String(response._meta?.launchPluginId??'');
   current=unpack(response);
   await app.updateModelContext({structuredContent:{contextId,market:current.marketName,clientId:current.context.clientId,
@@ -24,7 +25,7 @@ async function startChat(){
   if(!capabilities?.experimental?.['openai/message'])throw new Error('This host cannot open a new market chat from the app. Use the current conversation with this market context.');
   const mention=pluginId?'[@Final Fore Campaigns & Orders](plugin://'+pluginId+') ':'';
   const text=mention+'Help me review '+current.marketName+' for '+current.context.clientId+' ('+current.context.year+
-    '). Use market context '+contextId+'. Read get_market_context and current research before answering. Stay within this market and order. Show proposed placement changes for review.';
+    '). Use market context '+contextId+'. Use only get_market_context and scoped Final Fore research tools. Report missing evidence. Never use chat or prior proposals as evidence. Stay within this market and order. Show proposed placement changes for review.';
   const message={role:'user' as const,content:[{type:'text' as const,text}],_meta:{'openai/message':{target:'new',send:false}}};
   const response=await app.sendMessage(message);
   if(response.isError)throw new Error('The host did not open the market chat.');
@@ -35,7 +36,7 @@ function render(){
   root.replaceChildren();
   if(current){
     root.append(element('h1',current.marketName),element('p',current.context.clientId+' · '+current.context.year+
-      ' · '+(current.order.document.number||'Broadcast draft')),element('p','Current draft '+money(current.order.total)));
+      ' · '+(current.order.document.number||'Market draft')),element('p','Current draft '+money(current.order.total)));
     const chat=element('button','Start this market chat');chat.onclick=()=>void startChat().catch(error);root.append(chat);
     const refresh=element('button','Refresh order and research');refresh.onclick=()=>void load(contextId).catch(error);root.append(refresh);
     if(current.context.detached)root.append(element('p','This context is detached. Reopen the market in Final Fore before editing.'));
@@ -84,6 +85,8 @@ function deepLink(host:any){
 app.ontoolresult=(response:any)=>{
   pluginId=String(response._meta?.launchPluginId??pluginId);
   const value=unpack(response);
+  const incoming=value?.context?.id??value?.proposal?.contextId;
+  if(incoming&&contextId&&incoming!==contextId){error(new Error('Open a separate chat for this market.'));return;}
   if(value?.context){current=value;contextId=value.context.id;}
   if(value?.proposal){proposal=value.proposal;contextId=proposal.contextId;approval=String(response._meta?.approvalToken??'');}
   render();

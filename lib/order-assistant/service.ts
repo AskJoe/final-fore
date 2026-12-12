@@ -16,7 +16,7 @@ import { orderVendorGroups } from '../orders/vendor-groups';
 import { selectedResearchKeys } from '../orders/research-selection';
 import mapping from '../../data/research-market-links.json';
 import { assertOrderSectionUnchanged,buildOrderChanges,cleanOrderChanges } from './changes';
-import { assertAssistantSection,assertMarketContext,cleanOrderSection,cleanResearchView,cleanStarUpdates,sectionForSheet,type MarketContext,type MarketProposal,
+import { assertAssistantSection,assertMarketContext,cleanOrderSection,cleanResearchView,sectionForSheet,type MarketContext,type MarketProposal,
   type ResearchView,type RevisionStamp,type SourceVersions } from './types';
 
 const uuid=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -86,15 +86,12 @@ export class MarketOrderAssistant {
   async read(contextId:string){
     const {context,order}=await this.scoped(contextId);
     const [state,sources]=await Promise.all([stateCommand(this.runtime,order.id,'get'),this.versions(context.marketId)]);
-    const {data:pending,error}=await this.runtime.admin.from('ff_order_assistant_proposals').select('proposal')
-      .eq('order_id',order.id).eq('user_id',this.runtime.user.id).order('created_at',{ascending:false}).limit(20);
-    storage(error,'Could not load pending changes.');
     const stamp:RevisionStamp={order:order.revision,research:state.revision,view:state.viewRevision,sources};
     // Do not expose storage paths, PDF artifacts, historical attachments, or other markets to the model.
     return {context,marketName:String(MARKETS[context.marketId]?.name??context.marketId),
       order:{id:order.id,revision:order.revision,document:projectDocument(order.document),total:orderTotal(order.document),finalized:!!order.currentIssue},
       shortlist:state.shortlist,view:this.contextView(context,state.view),hasIncompleteFields:!!state.recovery,
-      proposals:(pending??[]).map(row=>proposalSummary(row.proposal as MarketProposal)),stamp,checkedAt:new Date().toISOString()};
+      stamp,checkedAt:new Date().toISOString()};
   }
   private contextView(context:MarketContext,view:ResearchView|null):ResearchView {
     if(view && (!context.editSection || sectionForSheet(view.sheet)===context.editSection))return view;
@@ -123,7 +120,7 @@ export class MarketOrderAssistant {
     const scope={clientId:order.clientId,marketId:context.marketId,year:order.year};
     const before=await this.versions(context.marketId);
     const [{data:directory},archive]=await Promise.all([this.runtime.share.directory(),loadOrderArchive()]);
-    const sample=archive ? archiveOrderSeed(archive,directory,{...scope,year:Math.max(scope.year,archive.year+1),
+    const sample=archive && archive.year===scope.year-1 ? archiveOrderSeed(archive,directory,{...scope,
       marketIds:[scope.marketId],workflow:'broadcast',archiveId:''}) : null;
     const research=await Promise.all((['tv','radio'] as const).map(async sheet=>{
       const data=await loadOrderResearch(directory,new URLSearchParams({workflow:'broadcast',sheet,quoteFilters:'1'}),
@@ -141,7 +138,7 @@ export class MarketOrderAssistant {
     }));
     const placementLines=order.document.lines;
     return {marketId:context.marketId,marketName:String(MARKETS[context.marketId]?.name??context.marketId),orderYear:order.year,
-      scope:'whole_market',sample:archive && sample ? {year:archive.year,groups:group(sample.lines),placementCount:sample.lines.length} : null,
+      scope:'whole_market',sample:archive && sample?.lines.length ? {year:archive.year,groups:group(sample.lines),placementCount:sample.lines.length} : null,
       currentOrder:{revision:order.revision,groups:group(placementLines),placementCount:placementLines.length},
       research,sources:after,checkedAt:new Date().toISOString()};
   }
@@ -184,15 +181,6 @@ export class MarketOrderAssistant {
       p_context:context.id,p_session:hash});
     storage(error,'This chat is already tied to a different order or editing section. Start a new chat from the order.');
   }
-  async stars(contextId:string,sheet:string,expectedRevision:number,raw:unknown,operationId:string){
-    const {context,order}=await this.scoped(contextId,true),items=cleanStarUpdates(raw);
-    assertAssistantSection(context.editSection,sheet);
-    requireUuid(operationId);
-    const sources=await this.versions(order.marketIds[0]);
-    // Unstarring a retired source remains possible; adding stars requires current attributable rows.
-    if(items.some(item=>item.starred))await this.rows(contextId,sheet,items.filter(item=>item.starred).map(item=>item.rowId));
-    return stateCommand(this.runtime,order.id,'stars',{sheet,expectedRevision,items,operationId,sources:sources.database});
-  }
   async prepare(contextId:string,stamp:RevisionStamp,raw:unknown,operationId:string){
     requireUuid(operationId);
     const current=await this.read(contextId);
@@ -200,6 +188,7 @@ export class MarketOrderAssistant {
     if(digest(stamp)!==digest(current.stamp))throw new Conflict('Order or research changed. Refresh before preparing changes.');
     check(!current.hasIncompleteFields,'Correct incomplete fields before preparing order changes.');
     const changes=cleanOrderChanges(raw),order=await this.order(current.order.id);
+    if(order.revision!==stamp.order)throw new Conflict('Order changed. Refresh before preparing changes.');
     assertAssistantSection(current.context.editSection,changes.sheet);
     const existing=await this.runtime.admin.from('ff_order_assistant_proposals').select('proposal')
       .eq('user_id',this.runtime.user.id).eq('operation_id',operationId).maybeSingle();
@@ -222,7 +211,9 @@ export class MarketOrderAssistant {
   }
   async proposal(contextId:string,proposalId:string){
     const {order}=await this.scoped(contextId);
-    return this.proposalForOrder(order.id,proposalId);
+    const proposal=await this.proposalForOrder(order.id,proposalId);
+    check(proposal.contextId===contextId,'This proposal belongs to a different conversation.');
+    return proposal;
   }
   async proposalForOrder(orderId:string,proposalId:string){
     requireUuid(proposalId);
@@ -282,6 +273,10 @@ export class MarketOrderAssistant {
     const {data,error}=await this.runtime.admin.rpc('ff_order_assistant_apply',{p_actor:this.runtime.user.id,
       p_proposal:proposalId,p_hash:approvedHash,p_sources:sources.database});
     storage(error,'Order or research changed. Review an updated proposal before applying.');
-    return data as OrderDetail;
+    const result=data as OrderDetail;
+    const saved=await this.order(order.id);
+    if(result.id!==saved.id||result.revision!==saved.revision||digest(saved.document)!==digest(proposal.after))
+      throw new Conflict('The save returned but the current order differs. Refresh before taking further action.');
+    return saved;
   }
 }

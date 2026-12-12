@@ -1,0 +1,159 @@
+'use client';
+import CampaignHeader from '@/app/campaign/CampaignHeader';
+import {useEffect,useState,useRef,Fragment} from 'react';
+import {type Market,type Edit,type Edits,duplicate,linesFor,validate,media,money} from './model';
+import AddPlacement from './AddPlacement';
+import {save} from './actions';
+
+const regions=['South','Mid','North'];
+const cols=['Vendor','Placement','Gross','Net value','Fee','Order total','Weekly schedule / format','Spots','Rate / spot','Est. impressions','Run days','Flight start','Flight end','Pricing / terms','2027 CPM','vs. 2026 CPM','Need rate / spot','Notes'];
+const dollars=(n:number)=>n?money(n):'';
+function total(lines:{amount:number}[]){return lines.reduce((s,l)=>s+l.amount,0)}
+function sum(ms:Market[],k:'budget'|'reserve'|'available'){return ms.reduce((s,m)=>s+m[k],0)}
+function Totals({market,group,items}:{market:Market;group:string;items:ReturnType<typeof linesFor>}){
+ const final=group==='Order',source=market.totals[group];
+ const sum=(key:'gross'|'fee'|'spots'|'imps')=>items.reduce((n,l)=>n+(l[key]??0),0);
+ const original=market.lines.filter(l=>final||l.group===group);
+ const changed=market.unified||!source||original.length!==items.length||items.some(l=>l.changed||l.id.startsWith('new-')),known=sum('imps'),pending=items.some(l=>!l.imps);
+ const net=items.reduce((n,l)=>n+(market.totals[l.group]?.netOnly&&l.gross?0:l.net),0);
+ const impressions=changed?known.toLocaleString('en-US')+(pending?' known + pending':''):source?.imps;
+ const cpm=changed?(pending||!known?'Pending':money(Math.round((total(items)-sum('fee'))*1000/known))):source?.cpm;
+ return <tr className={final?'wb-final':'wb-total'}><th>{group} total</th><td>{final?'Including fees':''}</td>
+ <td>{money(sum('gross'))}</td><td>{money(net)}</td><td>{money(sum('fee'))}</td><td>{money(total(items))}</td>
+ <td/><td>{changed?sum('spots')||'':source?.spots}</td><td/><td>{impressions}</td><td colSpan={4}/><td>{cpm}</td><td>{changed?'':source?.vs}</td><td colSpan={2}/></tr>
+}
+
+type Tab=Pick<Market,'id'|'title'|'region'>;
+export default function Workbook({navigation,initialMarket,initial,campaign,name,year,client,appReserve}:{navigation?:Tab[];initialMarket?:string;initial:Market[];campaign:string;name:string;year:number;client:string;appReserve:number}){
+ const [markets,setMarkets]=useState(initial);
+ const [id,setId]=useState(initialMarket??initial[0].id);
+ const [draft,setDraft]=useState<Edits|null>(null);
+ const [adding,setAdding]=useState('');
+ const [removed,setRemoved]=useState<string[]>([]);
+ const [busy,setBusy]=useState(false),[status,setStatus]=useState('');
+ const [query,search]=useState('');
+ const m=markets.find(x=>x.id===id)!;
+ const tabs=useRef<HTMLDivElement>(null);
+ const edits=draft??m.edits;
+ const hidden=Object.entries(edits).filter(([,edit])=>edit.removed);
+ const valid=validate(m,edits);
+ const lines=linesFor(m,edits);
+ const placed=total(lines),left=m.available-placed;
+ const allTabs=navigation??markets;
+ const [region,showRegion]=useState(m.region);
+ const regionMarkets=allTabs.filter(x=>x.region===(navigation?region:m.region));
+ const campaignPlaced=markets.reduce((s,x)=>s+(x===m?placed:total(linesFor(x,x.edits))),0);
+ const matches=allTabs.filter(t=>t.title.toLowerCase().includes(query.trim().toLowerCase()));
+ const scope=new URLSearchParams({campaignId:campaign,year:String(year),clientId:client,workflow:'broadcast'});
+ useEffect(()=>{
+  let selected=new URLSearchParams(window.location.search).get('market');
+  try{
+   const key='workbook-market:'+campaign;
+   if(!selected)selected=sessionStorage.getItem(key);
+   if(selected&&initial.some(x=>x.id===selected))sessionStorage.setItem(key,selected);
+  }catch{}
+  if(initial.some(x=>x.id===selected))setId(selected!);
+ },[initial,campaign]);
+ useEffect(()=>{tabs.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'})},[id]);
+ useEffect(()=>{
+  if(!draft)return;
+  const guard=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=true};
+  window.addEventListener('beforeunload',guard);
+  return ()=>window.removeEventListener('beforeunload',guard);
+ },[draft]);
+ function choose(x:Tab){
+  if(busy||draft){setStatus('Save or cancel this edit before switching markets.');return}
+  if(navigation&&x.id!==m.id){
+   location.assign('/campaign/orders?'+scope+'&marketId='+encodeURIComponent(x.id));return;
+  }
+  try{sessionStorage.setItem('workbook-market:'+campaign,x.id)}catch{}
+  setId(x.id);search('');setStatus('');setRemoved([]);
+  const u=new URL(location.href);u.searchParams.set('market',x.id);history.replaceState(null,'',u);
+ }
+ function patch(key:string,change:Edit){
+  setDraft({...edits,[key]:{...edits[key],...change}});setStatus('');
+ }
+ function append(edit:Edit,group:string){
+  const key='new-'+crypto.randomUUID();
+  patch(key,edit);setAdding('');
+  setStatus(group+' placement added. Save changes to keep it.');
+  requestAnimationFrame(()=>document.getElementById(key)?.scrollIntoView({block:'center',inline:'nearest'}));
+ }
+ function restore(key:string){
+  const next={...edits[key]};delete next.removed;
+  setDraft({...edits,[key]:next});setRemoved(removed.filter(k=>k!==key));setStatus('Placement restored.');
+ }
+ async function commit(){
+  if(!draft||!valid)return;
+  setBusy(true);
+  try{
+   const result=await save(campaign,m.id,m.revision,draft);
+   if(typeof result==='string'&&result){setStatus(result);return}
+   setMarkets(markets.map(x=>x===m?(typeof result==='object'?result:{...m,revision:m.revision+1,edits:draft}):x));
+   setRemoved([]);setDraft(null);setStatus(navigation?'Saved to the market order':m.unified?'Saved to the local market order':'Saved to local Supabase');
+  }catch{setStatus('Unable to save. Your edits are still here.')}
+  finally{setBusy(false)}
+ }
+ function amountInput(key:string,field:'rate'|'amount',value:number){
+  return <input aria-label={(field==='rate'?'Rate':'Total')+' row '+key} type="number" min=".01" step=".01" disabled={busy} defaultValue={(value/100).toFixed(2)} onChange={e=>patch(key,{[field]:e.target.validity.valid?Math.round(+e.target.value*100):0})}/>;
+ }
+ return <main className="wb" data-region={m.region}>
+  <CampaignHeader title={name} scope={scope} current="orders" local={!navigation}/>
+  <section className="wb-summary" aria-label={navigation?'Market totals':'Campaign totals'}>
+   {([[navigation?'Market budget':'Campaign budget',sum(markets,'budget')],['Weather held out',sum(markets,'reserve')],['Available for media',sum(markets,'available')],['Placed incl. fees',campaignPlaced],['Remaining',sum(markets,'available')-campaignPlaced]] as const).map(([label,value])=><div key={label}><span>{label}</span><strong className={label==='Remaining'?(value?'warn':'ok'):''}>{money(value)}</strong></div>)}
+  </section>
+  <div className="wb-nav">
+   {regions.map(region=>{const group=allTabs.filter(x=>x.region===region);if(!group.length)return null;return <button key={region} data-region={region} aria-pressed={region===regionMarkets[0]?.region} onClick={()=>navigation?showRegion(region):choose(group[0])}><i/>{region} <span>{group.length}</span></button>})}
+   <div className="wb-find"><input type="search" aria-label="Find a market" placeholder="Find a market" value={query} onChange={e=>search(e.target.value)} onKeyDown={e=>{if(e.key==='Escape')search('');if(e.key==='Enter'&&matches.length)choose(matches[0])}}/>
+   {query&&<div>{!matches.length&&'No matches'}{matches.map(t=><button key={t.id} onClick={()=>choose(t)}>{t.title} · {t.region}</button>)}</div>}</div>
+  </div>
+  <div className="wb-strip"><button aria-label="Previous tabs" onClick={()=>tabs.current?.scrollBy({left:-480,behavior:'smooth'})}>‹</button>
+  <div ref={tabs}>{regionMarkets.map(t=><button key={t.id} onClick={()=>choose(t)} aria-pressed={id===t.id}>{t.title}</button>)}</div>
+  <button aria-label="Next tabs" onClick={()=>tabs.current?.scrollBy({left:480,behavior:'smooth'})}>›</button></div>
+  <div className="wb-head"><div><h2>{m.title}</h2><span>{m.flight} · {lines.length} placements · Revision {m.revision}</span></div>
+   <div className="wb-edit"><span role="status">{!valid?'Check rates, amounts or weekly counts':status}</span>
+    {m.unified&&!draft&&<a href={'/campaign/orders?'+scope+'&id='+m.order+'&marketId='+m.id}>Open saved order</a>}
+    {removed.length>0&&<button disabled={busy} onClick={()=>restore(removed[removed.length-1])}>Undo removal</button>}
+    {draft?<><button disabled={busy} onClick={()=>{setDraft(null);setRemoved([]);setStatus('')}}>Cancel</button><button className="primary" disabled={busy||!valid} onClick={commit}>{busy?'Saving…':'Save changes'}</button></>:<button className="primary" onClick={()=>setDraft(m.edits)}>Edit order</button>}
+   </div>
+  </div>
+  <div className="wb-split">{media.map(g=>{const n=total(lines.filter(l=>l.group===g));return <div key={g}>{g} <b>{money(n)}</b> <span>{placed?(n/placed*100).toFixed(1):0}%</span></div>})}
+   <div>Available <b>{money(m.available)}</b></div><div>Placed <b>{money(placed)}</b></div><div>Remaining <b className={left?'warn':'ok'}>{money(left)}</b></div></div>
+  {draft&&<p>Edit highlighted cells. Enter one spot count per week separated by spaces. {m.unified?'Changes save to the same order used by Ask ChatGPT.':'Changes save only to this local worksheet.'}</p>}
+  {hidden.length>0&&<details className="wb-removed"><summary>Removed placements ({hidden.length})</summary>
+   {hidden.map(([key,e])=>{
+    const item=e.added??m.lines.find(l=>l.id===(e.copy??key));
+    return <p key={key}>{item?.vendor} · {item?.placement} <button disabled={busy} onClick={()=>restore(key)}>Restore</button></p>;
+   })}
+  </details>}
+  {adding&&<AddPlacement market={m} group={adding} scope={scope.toString()} left={left} close={()=>setAdding('')} add={added=>append({added},adding)}/>}
+  <div className="wb-grid" key={id} tabIndex={0} aria-label="Order worksheet">
+   <table><thead><tr>{cols.map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>
+   {media.map(g=>{
+    const group=lines.filter(l=>l.group===g);
+    if(!group.length&&!draft)return null;
+    return <Fragment key={g}><tr className="wb-group"><th>{g==='Digital'?g:'Broadcast '+g}</th><td><button disabled={busy||!valid} className="wb-add" aria-label={'Add '+g+' placement'} onClick={()=>setAdding(g)}>+ Add placement</button></td><td colSpan={16}/></tr>
+    {group.map(l=><tr key={l.id} id={l.id.startsWith('new-')?l.id:undefined}>
+     <td>{l.vendor}{draft&&<div className="wb-actions">
+      <button disabled={busy||!valid} aria-label={'Duplicate '+l.placement} onClick={()=>append(duplicate(l.id,edits),g)}>Duplicate</button>
+      <button disabled={busy||!valid} aria-label={'Remove '+l.placement} onClick={()=>{patch(l.id,{removed:true});setRemoved([...removed,l.id]);setStatus(l.placement+' removed · '+money(l.amount)+' released.')}}>Remove</button>
+     </div>}</td><td>{l.placement}</td><td>{dollars(l.gross)}</td><td>{dollars(l.net)}</td><td>{dollars(l.fee)}</td>
+     <td>{draft&&l.price?amountInput(l.id,'amount',l.amount):money(l.amount)}</td>
+     <td>{draft&&l.weeks?<input aria-label={'Weekly spots row '+l.id} disabled={busy} defaultValue={edits[l.id]?.weeks??l.weeks} onChange={e=>patch(l.id,{weeks:e.target.value.trim().replace(/\s+/g,' ')})}/>:l.schedule}</td>
+     <td>{l.spots||''}</td><td>{draft&&l.simple?amountInput(l.id,'rate',l.rate):dollars(l.rate)}</td>
+     <td>{l.imps?.toLocaleString('en-US')??(l.changed?'Pending':l.impsLabel)}</td>
+     <td>{l.days}</td><td>{l.start}</td><td>{l.end}</td><td>{l.link?<a href={l.link} target="_blank" rel="noreferrer">{l.terms}</a>:l.terms}</td>
+     <td>{l.cpm}</td><td className={l.vs.startsWith('Higher')?'higher':l.vs.startsWith('Lower')?'lower':''}>{l.vs}</td><td>{l.target}</td>
+     <td>{l.changed&&l.notes&&<b>Original worksheet notes<br/></b>}{draft?<textarea rows={4} disabled={busy} aria-label={'Notes row '+l.id} value={l.notes} onChange={e=>patch(l.id,{notes:e.target.value})}/>:l.notes}</td>
+    </tr>)}
+    {group.length>0&&<Totals market={m} group={g} items={group}/>}</Fragment>
+   })}
+   <Totals market={m} group="Order" items={lines}/></tbody></table>
+  </div>
+  {navigation?<p>Austin uses the saved market order. Other markets open in the regular order editor.</p>:<><details><summary>Market rationale and budget · {money(m.budget)} budget · {money(m.reserve)} weather held out</summary>
+   <p style={{whiteSpace:'pre-line'}}>{m.summary}</p></details>
+  <details><summary>Workbook source and differences</summary>
+   <p>This local copy uses the 35 review tabs. The separate campaign plan uses saved app orders. Its weather reserve is {money(appReserve)}. The sheet holds {money(sum(markets,'reserve'))}. Fresno follows the March 8 Mid flight in this view.</p>
+   {!m.unified&&<><a href={'/campaign/orders?'+scope+'&id='+m.order+'&marketId='+m.id}>View the separate app order</a> · Ask ChatGPT uses that saved order. Workbook edits stay here.</>}</details></>}
+ </main>
+}

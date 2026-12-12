@@ -24,7 +24,7 @@ export default async function CampaignChecklistPage({ searchParams }: {
     <AppSidebar current="campaign"/>
     <div className="research-app">
       <main className="research-main campaign-calendar-main ff-checklist">
-        <CampaignChecklist key={campaignId} campaignId={campaignId} planUrl={campaignPlanUrl(campaignId)}/>
+        <CampaignChecklist key={campaignId} campaignId={campaignId}/>
       </main>
     </div>
   </>;

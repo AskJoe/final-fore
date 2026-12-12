@@ -1,4 +1,5 @@
 import originalTemplate from '../../epic3/order-template.json';
+import { clientOrderPlacement, clientOrderText, isInternalOrderVendor } from '../../epic3/web/client-order-labels.js';
 import type { OrderLine } from './store';
 import { orderLineCharges } from './metrics';
 import { orderVendorGroups, orderVendorLabel } from './vendor-groups';
@@ -21,13 +22,14 @@ export type PrintOrder = {
 };
 
 const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-const escape = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, char => entities[char]);
+const escapeHtml = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, char => entities[char]);
 const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const money = (v: number | null | undefined) => v == null ? '' : currency.format(v / 100);
 const number = (v: number | null | undefined) => v == null ? '' : v.toLocaleString('en-US');
 const total = (line: PrintLine) => orderLineCharges(line).due;
 
 export function orderPdfMarkup(doc: PrintOrder, logo: string, markets: Readonly<Record<string, string>> = {}, draft = false, clientOrder = false) {
+  const escape = (value: unknown) => escapeHtml(clientOrder ? clientOrderText(value) : value);
   const orderMarkets = [...new Set(doc.lines.map(line => markets[line.marketId]).filter(Boolean))];
   const headers = [
     ['Order Date', doc.date], ...(!clientOrder ? [['Media Vendor', doc.vendor, doc.rep]] : []), ['Order No.', doc.number],
@@ -40,7 +42,8 @@ export function orderPdfMarkup(doc: PrintOrder, logo: string, markets: Readonly<
     return draft && line.priorFlight ? '<small>Prior flight</small>' + escape(line.priorFlight) : '';
   };
   const placement = (line: PrintLine) =>
-    '<strong>' + escape(line.program) + '</strong>' +
+    '<strong>' + (clientOrder && line.media === 'Digital'
+      ? escapeHtml(clientOrderPlacement(line.program, line.station)) : escape(line.program)) + '</strong>' +
     (line.notes && line.notes !== originalTemplate.stationNote
       ? '<div class="copy">' + (line.source?.kind === 'historical' ? 'Sample note · ' : '') + escape(line.notes) + '</div>' : '');
   const amounts = (line: PrintLine) =>
@@ -85,9 +88,13 @@ export function orderPdfMarkup(doc: PrintOrder, logo: string, markets: Readonly<
         '</td><td class="num">' + number(line.audience) +
         '</td>') + '</tr>';
     const groups = orderVendorGroups(lines, line => line);
-    const rows = groups.map(group => (group.vendor || group.rep || groups.length > 1
-      ? '<tr class="vendor"><th colspan="' + columns.length + '">' + escape(orderVendorLabel(group)) + '</th></tr>' : '') +
-      group.items.map(renderRow).join('')).join('');
+    const rows = groups.map(group => {
+      const showVendor = (group.vendor || group.rep || groups.length > 1) &&
+        !(clientOrder && isInternalOrderVendor(group.vendor));
+      return (showVendor
+        ? '<tr class="vendor"><th colspan="' + columns.length + '">' + escape(orderVendorLabel(group)) + '</th></tr>' : '') +
+        group.items.map(renderRow).join('');
+    }).join('');
     const subtotal = lines.reduce((sum, line) => sum + (total(line) ?? 0), 0);
     const impressions = lines.reduce((sum, line) => sum + (line.impressions ?? 0), 0);
     return '<section class="schedule"><table><thead><tr><th class="section-title" colspan="' + columns.length + '">' + label +
@@ -141,7 +148,7 @@ th.section-title { color:#91660d; border:0; padding-bottom:7pt; }
 .signatures { display:grid; grid-template-columns:1fr .85fr; gap:36pt; margin:15pt 0 0; text-align:center; }
 .signature { border:1px solid #111; height:29pt; margin-bottom:3pt; }
 </style>
-<div class="mark"></div><img class="logo" src="${escape(logo)}" alt="Final Fore Media"><h1>Media Order${draft ? ' <span class="draft">Draft</span>' : ''}</h1>
+${clientOrder ? '' : '<div class="mark"></div>'}<img class="logo" src="${escapeHtml(logo)}" alt="Final Fore Media"><h1>Media Order${draft ? ' <span class="draft">Draft</span>' : ''}</h1>
 ${orderMarkets.length ? '<p class="order-market">' + escape(orderMarkets.join(' · ')) + '</p>' : ''}
 <div class="meta">${headers.map(([label, ...values]) => '<div class="field' + (label === 'Buyer Contact' ? ' contact' : '') + '"><strong>' + label + '</strong>' +
   values.map(value => '<div>' + escape(value) + '</div>').join('') + '</div>').join('')}</div>

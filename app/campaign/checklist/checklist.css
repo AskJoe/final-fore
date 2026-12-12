@@ -1,6 +1,6 @@
 .ff-checklist {
   --ff-ink:#172b44; --ff-muted:#53677d; --ff-blue:#254f89; --ff-line:#d8e2ec;
-  --ff-paper:#fff; --ff-soft:#eef3f8; --ff-green:#247054; --ff-manual:#304d92;
+  --ff-paper:#fff; --ff-soft:#eef3f8; --check-auto:var(--campaign-action); --ff-manual:var(--ff-black);
   --ff-market:225px; --ff-header:37px;
   color:var(--ff-ink);
 }
@@ -49,12 +49,12 @@
 .ff-check-matrix { border-collapse:separate; border-spacing:0; width:100%; min-width:1050px; table-layout:fixed; }
 .ff-check-market-width { width:var(--ff-market); }
 .ff-check-region-width { width:75px; }
-.ff-check-matrix :is(th,td) { border-bottom:1px solid #e5ecf4; border-right:1px solid #edf1f5; }
+.ff-check-matrix :is(th,td) { border-bottom:1px solid #e5e5e5; border-right:1px solid #eee; }
 .ff-check-matrix thead th { position:sticky; top:0; z-index:3; background:var(--ff-soft); height:var(--ff-header); padding:4px 7px; text-align:left; font-size:11px; line-height:1.2; }
 .ff-check-matrix thead tr + tr th { top:var(--ff-header); height:46px; text-align:center; }
-.ff-check-matrix thead th.ff-group-research { background:#e8f0fa; }
+.ff-check-matrix thead th.ff-group-research { background:#f6eafb; }
 .ff-check-matrix thead th.ff-group-approval { background:#efedf7; }
-.ff-check-matrix thead th.ff-group-traffic { background:#e7f2ef; }
+.ff-check-matrix thead th.ff-group-traffic { background:#fceff6; }
 .ff-check-matrix thead th.ff-group-reconcile { background:#f4eee3; }
 .ff-check-matrix .ff-check-pin { position:sticky; left:0; z-index:2; box-shadow:1px 0 0 var(--ff-line); }
 .ff-check-matrix thead .ff-check-pin { z-index:5; }
@@ -70,7 +70,7 @@
 .ff-check-market > th small { color:var(--ff-muted); font-size:11px; }
 .ff-check-cell { text-align:center; }
 .ff-check-control { display:inline-flex; justify-content:center; align-items:center; }
-.research-app .ff-check-control input[type=checkbox] { accent-color:var(--ff-green); width:18px; height:18px; cursor:pointer; margin:0; }
+.research-app .ff-check-control input[type=checkbox] { accent-color:var(--check-auto); width:18px; height:18px; cursor:pointer; margin:0; }
 .research-app .ff-check-control:is([data-state=manual],[data-state=na]) input[type=checkbox] { accent-color:var(--ff-manual); }
 .ff-check-control[data-state=manual] input:not(:checked) { outline:1px solid var(--ff-manual); outline-offset:1px; border-radius:3px; }
 .ff-check-control button { opacity:0; border:0; padding:0; width:22px; min-height:25px; background:transparent; color:var(--ff-blue); }
@@ -93,7 +93,7 @@
 .ff-check-legend > span { display:inline-flex; align-items:center; gap:4px; }
 .ff-check-legend > :last-child { margin-left:auto; }
 .ff-check-legend i { width:11px; height:11px; border:1px solid #aabbd0; border-radius:2px; }
-.ff-check-legend i[data-state=automatic] { background:var(--ff-green); border-color:var(--ff-green); }
+.ff-check-legend i[data-state=automatic] { background:var(--check-auto); border-color:var(--check-auto); }
 .ff-check-legend i[data-state=manual],.ff-check-legend i[data-state=na] { background:#edf2ff; border-color:var(--ff-manual); }
 .ff-check-legend i[data-state=na]::after { content:'–'; display:block; line-height:8px; text-align:center; }
 .ff-check-empty { text-align:center; padding:18px; }

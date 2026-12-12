@@ -32,7 +32,7 @@ export default async function Consent({searchParams}:{searchParams:Promise<{auth
   check(result.data.client.id===process.env.FINAL_FORE_CHATGPT_OAUTH_CLIENT_ID,'This OAuth client is not approved for Final Fore.');
   return <main style={{maxWidth:560,margin:'60px auto',padding:24,fontFamily:'system-ui'}}>
     <h1>Connect Final Fore to ChatGPT</h1>
-    <p>Allow {result.data.client.name} to review the market you open, save shortlist choices, and prepare draft changes for your review.</p>
+    <p>Allow {result.data.client.name} to read the selected order and market research and propose placement changes. Research and shortlists are read-only.</p>
     <p>Placement changes require Apply. This integration cannot finalize or send an order.</p>
     <form action={consent}><input type="hidden" name="authorization_id" value={id}/>
       <button name="decision" value="allow">Allow connection</button>{' '}

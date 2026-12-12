@@ -1,5 +1,7 @@
 import { Fragment, createContext,useContext,useCallback, useEffect, useRef, useState } from 'react';
 import { placementLabel } from '@/lib/orders/placement-label';
+import {comparison,type BroadcastEvidence} from '@/lib/orders/broadcast-comparison';
+import {useOrdersQuery} from './OrdersCatalog';
 import { calculatedOrderCpm, orderLineCharges, replaceResearchLine, spreadsheetScheduleChanges } from '@/lib/orders/metrics';
 import type { OrderDetail, OrderDocument, OrderEvent, OrderIssue, OrderLine, OrderWorkflow } from '@/lib/orders/store';
 import { OrderAssistantChanges } from './OrderAssistantChanges';
@@ -123,7 +125,7 @@ function PaperValue({ value, placement, type = 'text', label, changed, readOnly,
 }
 
 const sheetHeaders = ['date', 'number', 'vendor', 'rep', 'terms', 'clientName', 'buyer', 'buyerEmail', 'billing', 'start', 'end', 'notes'] as const;
-type SheetColumn = { key: Exclude<keyof OrderLine, 'noCharge' | 'source'> | 'managementFee' | 'amountDue'; title: string; type?: FieldType; max?: number };
+type SheetColumn = { key: Exclude<keyof OrderLine, 'noCharge' | 'source' | 'workbook'> | 'managementFee' | 'amountDue'; title: string; type?: FieldType; max?: number };
 const sheetPlacements: SheetColumn[] = [
   { key: 'station', title: 'Station' }, { key: 'program', title: 'Placement / program' },
   { key: 'rate', title: 'Booked rate', type: 'money' },
@@ -137,6 +139,7 @@ const sheetPlacements: SheetColumn[] = [
   { key: 'reportedCpm', title: 'Rpt. CPM', type: 'money' },
   { key: 'format', title: 'Format' }, { key: 'days', title: 'Run days' },
   { key: 'start', title: 'Flight start', type: 'date' }, { key: 'end', title: 'Flight end', type: 'date' },
+  { key: 'notes', title: 'Notes', type: 'multiline' },
 ];
 const digitalPlacements: SheetColumn[] = [
   { key: 'program', title: 'Placement' }, { key: 'format', title: 'Format' },
@@ -170,12 +173,16 @@ function OrderSpreadsheetDetails({ document, baseline, detailsOpen, onToggleDeta
   </>;
 }
 
-function OrderSpreadsheet({ lines, markets, marketIds, digital, shared, selected, onSelect, onLine, onRemove, onAdd, readOnly }: {
+function OrderSpreadsheet({ clientId,lines, markets, marketIds, digital, shared, selected, onSelect, onLine, onRemove, onAdd, readOnly }: {
+  clientId:string;
   lines: OrderLine[]; markets: MarketOption[]; marketIds: string[]; digital: boolean; shared: boolean;
   selected: string | null; onSelect: (id: string) => void;
   onLine: (id: string, change: Partial<OrderLine>) => void; onRemove: (id: string) => void; onAdd: () => void; readOnly: boolean;
 }) {
   const name = digital ? 'Digital' : 'Broadcast';
+  const year=useContext(DraftYear);
+  const evidence=useOrdersQuery<BroadcastEvidence[]>(!digital&&year===2027&&clientId==='epic3'?
+    ordersUrl({view:'broadcast-comparisons',year,clientId,marketId:marketIds.length===1?marketIds[0]:undefined}):'');
   const columns = digital ? digitalPlacements : sheetPlacements;
   const multiMarket = marketIds.length > 1;
   const amount = lines.reduce((sum, line) => sum + (bookedAmount(line) ?? 0), 0);
@@ -185,6 +192,7 @@ function OrderSpreadsheet({ lines, markets, marketIds, digital, shared, selected
   return <section className="ow-placement-sheet" aria-label={name + ' placements'}>
     <div className="ow-sheet-toolbar">
       <h3>{name} placements</h3>
+      {evidence.error&&<button type="button" onClick={evidence.retry}>Retry comparisons</button>}
       <span>{lines.length} {lines.length === 1 ? 'placement' : 'placements'}</span>
       {shared && <span className="ow-placement-access">{readOnly ? 'View only' : 'Editing'}</span>}
       {!readOnly && <button type="button" className="ow-link" onClick={onAdd}>+ Add row</button>}
@@ -218,8 +226,11 @@ function OrderSpreadsheet({ lines, markets, marketIds, digital, shared, selected
             const numeric = type === 'money' || type === 'percent' || type === 'number' || type === 'decimal';
             return <td key={key} data-field={key} data-numeric={numeric} className={formula ? 'ow-sheet-derived' : undefined}
               title={value == null ? missingSource : undefined}>
-              <PaperValue spreadsheet placement={key==='program'?line:undefined} fieldKey={'line:'+line.id+':'+key} value={value} label={title + ', line ' + (index + 1)} type={type} max={max}
-                readOnly={readOnly || formula} onChange={next => onLine(line.id, { [key]: next })} />
+              {key==='notes'&&!digital?<div className="ow-rate-comparison">
+                {line.notes&&<div>{line.notes}</div>}
+                {line.workbook?.internalNotes?<div>{line.workbook.internalNotes}</div>:evidence.value&&<div>{comparison(line,year,evidence.value)}</div>}
+              </div>:<PaperValue spreadsheet placement={key==='program'?line:undefined} fieldKey={'line:'+line.id+':'+key} value={value} label={title + ', line ' + (index + 1)} type={type} max={max}
+                readOnly={readOnly || formula} onChange={next => onLine(line.id, { [key]: next })} />}
             </td>;
           })}
           <td>{digital || line.source || readOnly ? line.media : <select aria-label={'Channel, line ' + (index + 1)} value={line.media}
@@ -547,6 +558,7 @@ export function OrderEditor({ selection, client, markets, canEdit, busy, fromCal
     const destination=window.open('about:blank','_blank');
     if(destination)destination.opener=null;
     try{
+      await assistantRequest({action:'checkConnection'});
       const saved=await sync.flush(true);
       await researchState.flush(saved?.id??order?.id,null);
       if(!saved&&!order)throw new Error('Save this draft before opening ChatGPT.');
@@ -728,7 +740,7 @@ export function OrderEditor({ selection, client, markets, canEdit, busy, fromCal
       <div className="ow-placement-sheets">
         {(marketOrder ? [false, true] : [digitalSection]).map(digital => {
           const lines = marketOrder ? document.lines.filter(line => (line.media === 'Digital') === digital) : document.lines;
-          return <OrderSpreadsheet key={String(digital)} digital={digital} shared={marketOrder} lines={lines}
+          return <OrderSpreadsheet key={String(digital)} clientId={selection.clientId} digital={digital} shared={marketOrder} lines={lines}
             markets={markets} marketIds={selection.marketIds} selected={selected} onSelect={setSelected}
             onLine={updateLine} onRemove={removeLine} readOnly={readOnly || (marketOrder && digital !== digitalSection)}
             onAdd={() => add(lines.find(line => line.id === selected)?.media ?? lines[0]?.media ?? 'TV')} />;

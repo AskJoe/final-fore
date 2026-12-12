@@ -1,3 +1,7 @@
+import {headers} from 'next/headers';
+import {pilotCampaign,pilotMarket} from './workbook/hosted';
+import {hosted,isLocal} from './workbook/local';
+import {campaignKey} from '@/lib/service';
 import { redirect } from 'next/navigation';
 import { AccessError, requireMember } from '@/lib/access';
 import { loginPath } from '@/lib/login-errors';
@@ -39,12 +43,26 @@ export default async function CampaignOrdersPage({ searchParams, calendar }: {
     if (!calendar) canonical.set('section', value('section') === 'broadcast' ? 'broadcast' : 'digital');
     redirect('/campaign/' + (calendar ? 'calendar?' : 'orders?') + canonical);
   }
+  const sameScope=campaign?.id && (!value('clientId')||value('clientId')===campaign.clientId) && (!year||year===campaign.year);
+  if(!calendar&&sameScope&&campaignId===pilotCampaign&&value('workbook')==='1'&&!value('id')&&!value('view')&&
+     (!value('marketId')||value('marketId')===pilotMarket)&&hosted((await headers()).get('host')))
+    redirect('/campaign/workbook?market='+pilotMarket);
+  if(!calendar && sameScope && value('workbook')==='1' && isLocal((await headers()).get('host'))){
+    const {ordersAdmin}=await import('@/lib/orders/runtime');
+    const {data,error}=await ordersAdmin().from('ff_local_market_sheets').select('campaign_id,market_id').order('position');
+    if(error)throw new Error('Could not check the campaign workbook.');
+    const market=value('marketId');
+    if(data?.[0]?.campaign_id===campaignId && (!market||data?.some(row=>row.campaign_id===campaignId&&row.market_id===market))){
+      redirect('/campaign/workbook'+(market?'?market='+encodeURIComponent(market):''));
+    }
+  }
+  const record=sameScope&&campaignId?await new SupabaseStore(supabase).get(campaignKey(campaignId)):null;
   const initialSection = value('section') === 'digital' ? 'digital' : 'broadcast';
   return <><AppSidebar current="campaign"/><div className="research-app">
     <main className="research-main campaign-calendar-main">
-      <OrdersWorkspace planUrl={campaignPlanUrl(campaignId)} campaignId={campaignId}
-        initialOrderId={value('id')} initialClientId={value('clientId')}
-        initialYear={Number.isInteger(year) && year >= 2000 && year <= 2100 ? year : undefined}
+      <OrdersWorkspace campaignName={record?.payload.name} planUrl={campaignPlanUrl(sameScope?campaignId:undefined)+'&plan=1'} campaignId={sameScope?campaignId:undefined}
+        initialOrderId={value('id')} initialClientId={value('clientId')||campaign?.clientId}
+        initialYear={Number.isInteger(year) && year >= 2000 && year <= 2100 ? year : campaign?.year}
         initialMarketId={value('marketId')} initialSection={initialSection}
         view={calendar ? 'calendar' : value('view') === 'historical' ? 'historical' : 'orders'} />
     </main>

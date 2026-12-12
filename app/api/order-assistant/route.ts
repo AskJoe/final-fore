@@ -5,7 +5,7 @@ import { orderRuntime } from '@/lib/orders/runtime';
 import { stateCommand } from '@/lib/orders/research-state';
 import { MarketOrderAssistant,proposalSummary,requireUuid } from '@/lib/order-assistant/service';
 import { assertAssistantSection,cleanOrderSection,cleanStarUpdates } from '@/lib/order-assistant/types';
-import { chatgptLaunchUrl } from '@/lib/order-assistant/launch';
+import { chatgptLaunchUrl,checkLaunchConnection } from '@/lib/order-assistant/launch';
 
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
@@ -33,9 +33,10 @@ export async function POST(request:Request){
       }
       return json(await stateCommand(ctx,order.id,'stars',{...input,items,sources:sources.database}));
     }
-    if(input.action==='launch'){
-      // Fail before creating a context if the published connection has not been configured.
-      chatgptLaunchUrl(process.env.FINAL_FORE_CHATGPT_PLUGIN_ID,'00000000-0000-4000-8000-000000000000');
+    if(input.action==='checkConnection'||input.action==='launch'){
+      checkLaunchConnection(request.headers.get('origin'),process.env.FINAL_FORE_APP_ORIGIN,
+        process.env.FINAL_FORE_CHATGPT_OAUTH_CLIENT_ID,process.env.FINAL_FORE_CHATGPT_PLUGIN_ID);
+      if(input.action==='checkConnection')return json({ready:true});
       const result=await assistant.launch(input.orderId,input.view,input.section);
       return json({...result,url:chatgptLaunchUrl(process.env.FINAL_FORE_CHATGPT_PLUGIN_ID,result.contextId)});
     }

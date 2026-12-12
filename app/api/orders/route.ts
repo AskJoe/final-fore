@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import type {BroadcastEvidence} from '@/lib/orders/broadcast-comparison';
+import {readFile} from 'node:fs/promises';
 import { AccessError, requireMember } from '@/lib/access';
 import { MARKETS } from '@/lib/domain/catalogs';
 import type { Directory } from '@/lib/domain/directory';
@@ -130,6 +132,13 @@ export async function GET(request: Request) {
     const client = findClient(directory, clientId);
     const marketId = get('marketId');
     if (marketId) ensureMarket(client, marketId);
+    if(view==='broadcast-comparisons'){
+      const file=process.env.FINAL_FORE_COMPARISON_PATH||(process.env.NODE_ENV==='development'?'data/south-broadcast-comparisons.json':'');
+      if(!file)return json([]);
+      const comparisons:BroadcastEvidence[]=JSON.parse(await readFile(file,'utf8'));
+      const allowed=new Set(client.marketIds as string[]);
+      return json(year===2027&&clientId==='epic3'?comparisons.filter(r=>allowed.has(r.marketId)&&(!marketId||r.marketId===marketId)):[]);
+    }
     const marketDirectory = () => clients.flatMap(item => item.marketIds).filter(id => marketNames[id])
       .map(id => ({id,name:marketNames[id]}));
     if (view === 'campaign-budget') {
