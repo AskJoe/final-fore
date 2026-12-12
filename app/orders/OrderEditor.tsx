@@ -1,4 +1,5 @@
 import { Fragment, createContext,useContext,useCallback, useEffect, useRef, useState } from 'react';
+import { placementLabel } from '@/lib/orders/placement-label';
 import { calculatedOrderCpm, orderLineCharges, replaceResearchLine, spreadsheetScheduleChanges } from '@/lib/orders/metrics';
 import type { OrderDetail, OrderDocument, OrderEvent, OrderIssue, OrderLine, OrderWorkflow } from '@/lib/orders/store';
 import { OrderAssistantChanges } from './OrderAssistantChanges';
@@ -57,7 +58,9 @@ function valueLabel(value: unknown, type: FieldType = 'text') {
   return String(value);
 }
 
-function PaperValue({ value, type = 'text', label, changed, readOnly, onChange, missing, spreadsheet = false, max, fieldKey = label }: {
+const DraftYear = createContext(0);
+function PaperValue({ value, placement, type = 'text', label, changed, readOnly, onChange, missing, spreadsheet = false, max, fieldKey = label }: {
+  placement?: OrderLine;
   value: string | number | null; type?: FieldType; label: string; changed?: boolean;
   readOnly: boolean; onChange: (value: string | number | null) => void; missing?: string;
   spreadsheet?: boolean; max?: number; fieldKey?:string;
@@ -106,7 +109,9 @@ function PaperValue({ value, type = 'text', label, changed, readOnly, onChange, 
       }
     },
   };
-  const display=raw!==undefined ? raw+' (needs review)' : value==null && missing ? missing : valueLabel(value,type);
+  const year=useContext(DraftYear);
+  const display=raw!==undefined ? raw+' (needs review)' : value==null && missing ? missing :
+    valueLabel(placement ? placementLabel(placement,year) : value,type);
   return readOnly ? <span>{display}</span>
     : editing && type === 'multiline' ? <textarea {...attrs} />
     : editing ? <input {...attrs} type="text" inputMode={numeric?'decimal':undefined} placeholder={type==='date'?'YYYY-MM-DD':undefined} aria-invalid={raw!==undefined&&!parseEditorValue(raw,type,max).valid}
@@ -213,7 +218,7 @@ function OrderSpreadsheet({ lines, markets, marketIds, digital, shared, selected
             const numeric = type === 'money' || type === 'percent' || type === 'number' || type === 'decimal';
             return <td key={key} data-field={key} data-numeric={numeric} className={formula ? 'ow-sheet-derived' : undefined}
               title={value == null ? missingSource : undefined}>
-              <PaperValue spreadsheet fieldKey={'line:'+line.id+':'+key} value={value} label={title + ', line ' + (index + 1)} type={type} max={max}
+              <PaperValue spreadsheet placement={key==='program'?line:undefined} fieldKey={'line:'+line.id+':'+key} value={value} label={title + ', line ' + (index + 1)} type={type} max={max}
                 readOnly={readOnly || formula} onChange={next => onLine(line.id, { [key]: next })} />
             </td>;
           })}
@@ -282,7 +287,7 @@ function OrderPaper({ document, baseline, markets, marketIds, workflow, editingD
   const placementReadOnly = (digital: boolean) => readOnly || (editingDigital !== undefined && editingDigital !== digital);
 
   function field(line: OrderLine, key: LineKey, index: number, type?: FieldType, missing?:string) {
-    return <PaperValue fieldKey={'line:'+line.id+':'+key} value={line[key] ?? null} type={type} label={lineLabels[key] + ', line ' + (index + 1)} readOnly={placementReadOnly(line.media === 'Digital')} max={key==='feeBasisPoints'?100:undefined}
+    return <PaperValue placement={key==='program'?line:undefined} fieldKey={'line:'+line.id+':'+key} value={line[key] ?? null} type={type} label={lineLabels[key] + ', line ' + (index + 1)} readOnly={placementReadOnly(line.media === 'Digital')} max={key==='feeBasisPoints'?100:undefined}
       missing={missing} changed={line[key] !== baseline.lines.find(item => line.id === item.id)?.[key]} onChange={value => onLine(line.id, { [key]: value })} />;
   }
 
@@ -716,7 +721,7 @@ export function OrderEditor({ selection, client, markets, canEdit, busy, fromCal
   }
 
   const headerChange = (key: HeaderKey, value: string) => setDocument(current => ({ ...current, [key]: value }));
-  const orderPane = spreadsheet
+  const orderPane = <DraftYear.Provider value={issue ? 0 : selection.year}>{spreadsheet
     ? <section className="ow-order-sheet" key="order" aria-label="Order spreadsheet">
       <OrderSpreadsheetDetails document={document} baseline={selection.document} readOnly={readOnly}
         onHeader={headerChange} detailsOpen={sheetDetailsOpen} onToggleDetails={() => setSheetDetailsOpen(open => !open)} />
@@ -734,7 +739,7 @@ export function OrderEditor({ selection, client, markets, canEdit, busy, fromCal
       <OrderPaper document={document} editingDigital={marketOrder ? digitalSection : undefined} baseline={selection.document} markets={markets} marketIds={selection.marketIds}
         workflow={selection.workflow} selected={selected} onSelect={setSelected} onHeader={headerChange}
         onLine={updateLine} onRemove={removeLine} onAdd={add} readOnly={readOnly} />
-    </div>;
+    </div>}</DraftYear.Provider>;
   const divider = researchOpen && <div key="divider" className="ow-panel-divider" role="separator" tabIndex={0}
     aria-label="Resize order and research panels" aria-orientation="vertical" aria-valuemin={35} aria-valuemax={72} aria-valuenow={split}
     onPointerDown={event => { if (event.button === 0) event.currentTarget.setPointerCapture(event.pointerId); }}
