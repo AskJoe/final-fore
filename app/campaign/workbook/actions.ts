@@ -1,6 +1,8 @@
 'use server';
 import {requireMember} from '@/lib/access';
-import {orderStore} from '@/lib/orders/store';
+import {acceptRadioEstimate} from '@/lib/orders/ratings-review';
+import {stationBooks} from '@/lib/orders/station-books';
+import {orderStore,cleanOrderDocument} from '@/lib/orders/store';
 import {editedDocument,orderMarket,pilot} from './order';
 import {headers} from 'next/headers';
 import {pilotCampaign,hostedMarket} from './hosted';
@@ -40,4 +42,25 @@ export async function save(campaign:string,market:string,revision:number,edits:E
  if(!validate(model(data),edits))return 'Check the amounts and weekly spot counts.';
  const result=await db.from('ff_local_market_sheets').update({revision:revision+1,edits}).match(match).select('revision').single();
  return result.error?'Save failed. Check for another revision.':'';
+}
+
+export async function acceptEstimate(campaign:string,market:string,revision:number,lineId:string,
+ expected:{imps:number;basis:string;hours:string}){
+ const {user,supabase}=await requireMember();
+ if(!hosted((await headers()).get('host'))||campaign!==pilotCampaign)throw Error('Invalid campaign.');
+ const {data}=await supabase.from('ff_records').select('payload').eq('id','campaign:'+campaign).single().throwOnError();
+ if(!data?.payload.markets.some((row:{marketId:string})=>row.marketId===market))throw Error('Unknown market.');
+ const db=ordersAdmin(),orders=orderStore(db),o=await orders.readOrder(await marketOrderId(market));
+ if(!o||o.currentIssue||o.revision!==revision||o.marketIds[0]!==market)throw Error('Reload this order.');
+ hostedMarket(data.payload,o);
+ const line=o.document.lines.find(l=>l.id===lineId);
+ if(!line||line.media!=='Radio')throw Error('Invalid radio line.');
+ const rows=await stationBooks(db,market,[line.station.split('-')[0]]);
+ const updated=acceptRadioEstimate(line,o.year,rows,expected);
+ const document=cleanOrderDocument({...o.document,lines:o.document.lines.map(l=>l===line?updated:l)},o);
+ const result=await orders.command(user.id,'saveOrder',{operationId:crypto.randomUUID(),id:o.id,expectedRevision:revision,document});
+ const saved=await orders.readOrder(o.id);
+ if(!saved||saved.revision!==result.revision||saved.document.lines.find(l=>l.id===lineId)?.impressions!==expected.imps)
+  throw Error('Reload to verify the saved order.');
+ return hostedMarket(data.payload,saved);
 }

@@ -3,9 +3,9 @@ import CampaignHeader from '@/app/campaign/CampaignHeader';
 import {useEffect,useState,useMemo,Fragment} from 'react';
 import {type Market,type Edit,type Edits,duplicate,linesFor,validate,media,money} from './model';
 import AddPlacement from './AddPlacement';
-import {spring,seasonalComparison,type Rating} from './spring';
+import {spring,type Rating} from './spring';
 import {ratings} from './ratings';
-import {save} from './actions';
+import {save,acceptEstimate} from './actions';
 
 const regions=['South','Mid','North'];
 const cols=['Vendor','Placement','Gross','Net value','Fee','Order total','Weekly schedule / format','Spots','Rate / spot','Est. impressions','Run days','Flight start','Flight end','Pricing / terms','2027 CPM','vs. 2026 CPM','Need rate / spot','Notes'];
@@ -51,16 +51,29 @@ export default function Workbook({live,initialMarket,initial,campaign,name,year,
  },[id,key,stations]);
  const books=research?.key===key?research:undefined;
  const trends=new Set<string>();
+ const proposals:{id:string;placement:string;imps:number;basis:string;hours:string;cpm:string}[]=[];
  const lines=saved.map(l=>{
-  if(!live||client!=='epic3'||l.group==='Digital')return l;
-  const result=spring(books?.data??[],year,l);
+  if(!live||client!=='epic3'||l.group==='Digital'||!books||books.error)return l;
+  const result=spring(books.data,year,l);
   trends.add(result.trend);
-  const same=result.imps&&result.imps===l.imps;
-  const comparison=result.imps&&result.basis.includes(' · Spring ')?seasonalComparison(l.notes||'',result.imps,l.spots,l.gross):undefined;
-  return {...l,changed:true,imps:result.imps,cpm:result.cpm,vs:comparison?.vs??(same?l.vs:''),target:comparison?.target??(same?l.target:''),
-   notes:!draft&&comparison?comparison.notes:l.notes,
-   terms:[result.basis,result.hours,l.terms].filter(Boolean).join('\n')};
+  const different=result.imps&&result.imps!==l.imps;
+  const basis=result.basis+(result.basis.includes(' · Spring ')?' · provisional':'');
+  if(different&&result.imps&&l.group==='Radio'&&l.simple&&l.days==='M-F')
+   proposals.push({...result,imps:result.imps,id:l.id,placement:l.placement});
+  const note=!result.imps?'No verified book match. Saved values shown.':
+   different?'Research estimate only · '+result.imps.toLocaleString('en-US')+' impressions · '+result.cpm+' CPM':'';
+  return {...l,terms:[note,l.terms.includes(result.basis)?'':basis,result.hours,l.terms].filter(Boolean).join('\n')};
  });
+ async function accept(p:typeof proposals[number]){
+  if(busy||draft)return;
+  setBusy(true);
+  try{
+   const result=await acceptEstimate(campaign,m.id,m.revision,p.id,{imps:p.imps,basis:p.basis,hours:p.hours});
+   setMarkets(current=>current.map(x=>x.id===m.id?result:x));
+   setStatus('Saved and verified radio impressions for '+p.placement);
+  }catch{setStatus('Unable to verify this change. Reload the order before continuing.')}
+  finally{setBusy(false)}
+ }
  const placed=total(lines);
  const totals=useMemo(()=>new Map(markets.map(x=>[x.id,total(linesFor(x,x.edits))])),[markets]);
  const pool=markets.filter(x=>(x.sharedWith??x.id)===(m.sharedWith??m.id));
@@ -153,10 +166,12 @@ export default function Workbook({live,initialMarket,initial,campaign,name,year,
    })}
   </details>}
   {adding&&<AddPlacement market={m} group={adding} scope={scope.toString()} left={left} close={()=>setAdding('')} add={added=>append({added},adding)}/>}
-  {!!trends.size&&<details open style={{fontSize:13,margin:'10px 0',lineHeight:1.55}}>
-   <summary>Broadcast estimates · March {year-1} first · standalone Spring if March radio is unavailable · A35-64 · Saved buys unchanged</summary>
+  {!!stations&&<details open style={{fontSize:13,margin:'10px 0',lineHeight:1.55}}>
+   <summary>Broadcast estimates · March {year-1} first · standalone Spring if March radio is unavailable · A35-64 · Order columns show saved values until edited</summary>
    {saved.some(l=>l.group==='Radio')&&<div>Radio proposals use continuous windows of at least two hours. Keep existing exceptions separate.</div>}
-   {stations&&!books?'Reading station books…':books?.error?'Ratings unavailable. CPM withheld.':[...trends].map(t=><div key={t}>{t}</div>)}
+   {stations&&!books?'Reading station books…':books?.error?'Research unavailable. Saved values shown.':[...trends].map(t=><div key={t}>{t}</div>)}
+   {!draft&&proposals.map(p=><div key={p.id}><strong>{p.placement}</strong> · {p.basis} · {p.hours} · {p.imps.toLocaleString('en-US')} estimated impressions · {p.cpm} CPM{' '}
+    <button disabled={busy} onClick={()=>accept(p)}>Save this estimate</button></div>)}
   </details>}
   <div className="wb-grid"  key={id} tabIndex={0} aria-label="Order worksheet">
    <table><thead><tr>{cols.map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>

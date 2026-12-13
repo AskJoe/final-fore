@@ -67,7 +67,7 @@ export function spring(rows:Rating[],year:number,line:{placement:string;group:st
  const imps=line.spots?Math.round(audience*line.spots):undefined;
  return {...fallback,imps,cpm:imps&&line.gross?'$'+(line.gross*10/imps).toFixed(2):'Pending',
   basis:(radio||/^Nielsen/i.test([...keys][0])?'Nielsen':'Comscore')+(seasonal?' · Spring ':' · Mar ')+(year-1)+' · A35-64',
-  hours:radio?'Equal rotation · '+hours.map(h=>(h%12||12)+(h>=12?'p':'a')+' '+base.get(h)!.toLocaleString('en-US')).join(', '):'Estimated from submitted rate and CPM'};
+  hours:radio?'Equal rotation · '+hours.map(h=>(h%12||12)+(h>=12?'p':'a')+' '+base.get(h)!.toLocaleString('en-US')).join(', '):'Submitted audience per spot'};
 }
 
 // Rebuild only the generated comparison on screen. The buyer's original notes remain editable.

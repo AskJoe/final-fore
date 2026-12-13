@@ -1,3 +1,5 @@
+import {stationBooks} from '../orders/station-books';
+import {ratingReview} from '../orders/ratings-review';
 import { loadBuyPerformance, loadDigitalPerformance, type PerformancePeriod } from '../orders/digital-performance';
 import { createHmac,randomUUID } from 'node:crypto';
 import { canonicalDigest as digest } from './digest';
@@ -82,14 +84,24 @@ export class MarketOrderAssistant {
     const {data,error}=await this.runtime.admin.rpc('ff_order_assistant_versions',{p_market:marketId});
     storage(error,'Could not verify current research. Try again.');
     return {database:data,build:digest({mapping,assignments,markets:MARKETS,digital:CHANNEL_CATALOG,archive:await loadOrderArchiveDigest(),
-      version:'market-order-2'})};
+      version:'market-order-3'})};
   }
   async read(contextId:string){
     const {context,order}=await this.scoped(contextId);
     const [state,sources]=await Promise.all([stateCommand(this.runtime,order.id,'get'),this.versions(context.marketId)]);
     const stamp:RevisionStamp={order:order.revision,research:state.revision,view:state.viewRevision,sources};
+    const broadcast=order.document.lines.filter(l=>l.media!=='Digital'&&l.marketId===context.marketId);
+    const ratingsReview=async()=>{
+      if(order.clientId!=='epic3'||!broadcast.length)return [];
+      const stations=[...new Set(broadcast.map(l=>l.station.match(/^[A-Z0-9]{2,8}\b/)?.[0]||'').filter(Boolean))];
+      const rows=await stationBooks(this.runtime.admin,context.marketId,stations);
+      return broadcast.map(l=>ratingReview(l,order.year,rows));
+    };
+    const ratings=await ratingsReview().catch(()=>null);
+    if(broadcast.length&&order.clientId==='epic3'&&(await this.runtime.orders.readOrder(order.id))?.revision!==order.revision)
+      throw new Conflict('Order changed during ratings review. Refresh the order.');
     // Do not expose storage paths, PDF artifacts, historical attachments, or other markets to the model.
-    return {context,marketName:String(MARKETS[context.marketId]?.name??context.marketId),
+    return {context,ratingsReview:ratings,marketName:String(MARKETS[context.marketId]?.name??context.marketId),
       order:{id:order.id,revision:order.revision,document:projectDocument(order.document),total:orderTotal(order.document),finalized:!!order.currentIssue},
       shortlist:state.shortlist,view:this.contextView(context,state.view),hasIncompleteFields:!!state.recovery,
       stamp,checkedAt:new Date().toISOString()};
