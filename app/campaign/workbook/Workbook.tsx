@@ -3,7 +3,7 @@ import CampaignHeader from '@/app/campaign/CampaignHeader';
 import {useEffect,useState,useMemo,Fragment} from 'react';
 import {type Market,type Edit,type Edits,duplicate,linesFor,validate,media,money} from './model';
 import AddPlacement from './AddPlacement';
-import {spring,type Rating} from './spring';
+import {spring,seasonalComparison,type Rating} from './spring';
 import {ratings} from './ratings';
 import {save} from './actions';
 
@@ -56,7 +56,9 @@ export default function Workbook({live,initialMarket,initial,campaign,name,year,
   const result=spring(books?.data??[],year,l);
   trends.add(result.trend);
   const same=result.imps&&result.imps===l.imps;
-  return {...l,changed:true,imps:result.imps,cpm:result.cpm,vs:same?l.vs:'',target:same?l.target:'',
+  const comparison=result.imps&&result.basis.includes(' · Spring ')?seasonalComparison(l.notes||'',result.imps,l.spots,l.gross):undefined;
+  return {...l,changed:true,imps:result.imps,cpm:result.cpm,vs:comparison?.vs??(same?l.vs:''),target:comparison?.target??(same?l.target:''),
+   notes:!draft&&comparison?comparison.notes:l.notes,
    terms:[result.basis,result.hours,l.terms].filter(Boolean).join('\n')};
  });
  const placed=total(lines);
@@ -152,7 +154,8 @@ export default function Workbook({live,initialMarket,initial,campaign,name,year,
   </details>}
   {adding&&<AddPlacement market={m} group={adding} scope={scope.toString()} left={left} close={()=>setAdding('')} add={added=>append({added},adding)}/>}
   {!!trends.size&&<details open style={{fontSize:13,margin:'10px 0',lineHeight:1.55}}>
-   <summary>Broadcast estimates · March {year-1} only · A35-64 · Saved buys unchanged</summary>
+   <summary>Broadcast estimates · March {year-1} first · standalone Spring if March radio is unavailable · A35-64 · Saved buys unchanged</summary>
+   {saved.some(l=>l.group==='Radio')&&<div>Radio proposals use continuous windows of at least two hours. Keep existing exceptions separate.</div>}
    {stations&&!books?'Reading station books…':books?.error?'Ratings unavailable. CPM withheld.':[...trends].map(t=><div key={t}>{t}</div>)}
   </details>}
   <div className="wb-grid"  key={id} tabIndex={0} aria-label="Order worksheet">
@@ -172,7 +175,7 @@ export default function Workbook({live,initialMarket,initial,campaign,name,year,
      <td>{l.imps?.toLocaleString('en-US')??(l.changed?'Pending':l.impsLabel)}</td>
      <td>{l.days}</td><td>{l.start}</td><td>{l.end}</td><td>{l.link?<a href={l.link} target="_blank" rel="noreferrer">{l.terms}</a>:l.terms}</td>
      <td>{l.cpm}</td><td className={l.vs.startsWith('Higher')?'higher':l.vs.startsWith('Lower')?'lower':''}>{l.vs}</td><td>{l.target}</td>
-     <td>{l.changed&&l.notes&&<b>Original worksheet notes<br/></b>}{draft?<textarea rows={4} disabled={busy} aria-label={'Notes row '+l.id} value={l.notes} onChange={e=>patch(l.id,{notes:e.target.value})}/>:l.notes}</td>
+     <td>{l.changed&&l.notes&&<b>{draft?'Original worksheet notes':'Worksheet notes'}<br/></b>}{draft?<textarea rows={4} disabled={busy} aria-label={'Notes row '+l.id} value={l.notes} onChange={e=>patch(l.id,{notes:e.target.value})}/>:l.notes}</td>
     </tr>)}
     {group.length>0&&<Totals market={m} group={g} items={group}/>}</Fragment>
    })}

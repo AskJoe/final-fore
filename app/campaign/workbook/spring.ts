@@ -3,12 +3,16 @@ const months='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
 const label=(p:string)=>months[Number(p.slice(5))-1];
 const calls=(s:string)=>s.trim().toUpperCase().split(/[- ]/)[0];
 function windowOf(s:string){
- const m=s.toLowerCase().replace(/[–—]/g,'-').match(/(?:^|·)\s*m-f\s+(\d{1,2})([apn]?)\s*-\s*(\d{1,2})([apn])\s*$/);
- if(!m)return [];
+ const m=s.toLowerCase().replace(/[–—]/g,'-').replace(/(\d)\s*([ap])\.?m\.?/g,'$1$2').replace(/:00/g,'').match(/(?:^|·)\s*m-f\s+(\d{1,2})([apn]?)\s*-\s*(\d{1,2})([apn])\s*$/);
+ if(!m||+m[1]<1||+m[1]>12||+m[3]<1||+m[3]>12)return [];
  const hour=(v:string,a:string)=>Number(v)%12+(a==='p'||a==='n'?12:0);
  const end=hour(m[3],m[4]);
  const start=hour(m[1],m[2]||(Number(m[1])===12?'p':Number(m[1])>Number(m[3])||end===12?'a':m[4]));
  return start>=6&&end<=19&&start<end?Array.from({length:end-start},(_,i)=>start+i):[];
+}
+// Keep existing buys measurable, but never recommend stitching isolated hours together.
+export function continuousWindow(placement:string){
+ return !/\b(and|or)\b|[,+&\n/]/i.test(placement.split('·').at(-1)??'')&&windowOf(placement).length>=2;
 }
 function tvMatch(r:Rating,s:string){
  const days=(x:string)=>x.toLowerCase().replace(/mo-fr/g,'m-f').replace(/sat(urday)?/g,'sa').replace(/sun(day)?/g,'su').replace(/:00/g,'').replace(/([ap])m/g,'$1').trim();
@@ -21,12 +25,22 @@ export function spring(rows:Rating[],year:number,line:{placement:string;group:st
  const station=calls(line.placement),march=(year-1)+'-03',radio=line.group==='Radio';
  const needed=windowOf(line.placement);
  const fallback={basis:'Unverified · requires matched Mar '+(year-1)+' A35-64',trend:station+' · insufficient comparable ratings',imps:undefined as number|undefined,cpm:'Pending',hours:''};
- const matches=rows.filter(r=>calls(r.station)===station&&r.period.startsWith((year-1)+'-')&&label(r.period)&&
-  /^(?:adults |(?:CS-)?A)35-64$/i.test(r.demo)&&Number.isFinite(r.people)&&r.people>0&&(radio?
-  !r.program&&r.station.toUpperCase()===line.placement.split(' ')[0].toUpperCase()&&r.book.includes(' | Nielsen Radio '+label(r.period))&&r.book.includes(' '+(year-1)):
+ const eligible=rows.filter(r=>calls(r.station)===station&&
+  /^(?:adults |(?:CS-)?A)35-64$/i.test(r.demo)&&Number.isFinite(r.people)&&r.people>0&&
+  (!radio||(!r.program&&r.station.toUpperCase()===line.placement.split(' ')[0].toUpperCase())));
+ const monthly=eligible.filter(r=>r.period.startsWith((year-1)+'-')&&label(r.period)&&(radio?
+  new RegExp('^.+ \\| Nielsen Radio '+label(r.period)+'[a-z]* '+(year-1)+'(?: \\([A-Za-z]+ - [A-Za-z]+\\))?$').test(r.book):
   !!r.program&&(!/^CS-/i.test(r.demo)||!/^Nielsen/i.test(r.book))&&tvMatch(r,line.placement)&&new RegExp('^(CS|Comscore|Nielsen)[ -]'+label(r.period)+'[ /-]'+(year-1)+'$','i').test(r.book)));
+ // A partial or conflicting March book must surface for review, not be filled hour by hour.
+ const seasonal=radio&&!monthly.some(r=>r.period===march);
+ const springBook='Nielsen Radio Spring '+(year-1);
+ const standalone=(value:string)=>value===springBook||value===springBook+' (less than 1 year standard)';
+ const matches=seasonal?eligible.filter(r=>standalone(r.period)&&r.book.split(' | ').length===2&&
+  standalone(r.book.split(' | ')[1])).map(r=>({...r,period:'spring'})):monthly;
+ const selected=seasonal?'spring':march;
+ if(seasonal)fallback.basis='Unverified · need Mar or standalone Spring '+(year-1)+' A35-64';
  const key=(r:Rating)=>radio?r.book.split('|')[0]:r.book.split(/[ -]/)[0];
- const keys=new Set(matches.filter(r=>r.period===march).map(key));
+ const keys=new Set(matches.filter(r=>r.period===selected).map(key));
  if(keys.size!==1)return fallback;
  const books=new Map<string,Map<number,number>>();
  for(const r of matches){
@@ -37,7 +51,7 @@ export function spring(rows:Rating[],year:number,line:{placement:string;group:st
   data.set(h[0],data.has(h[0])&&data.get(h[0])!==r.people?NaN:r.people);
   books.set(r.period,data);
  }
- const base=books.get(march);
+ const base=books.get(selected);
  if(!base)return fallback;
  const series=[...books].sort(([a],[b])=>a.localeCompare(b)).map(([p,data])=>({p,n:data.size===(radio?13:1)?[...data.values()].reduce((a,b)=>a+b,0)/data.size:NaN})).filter(x=>x.n>0);
  const start=series.find(x=>x.p===march),last=series.at(-1);
@@ -46,11 +60,26 @@ export function spring(rows:Rating[],year:number,line:{placement:string;group:st
   fallback.trend=station+(radio?' weekday 6a–7p AQH':' '+line.placement)+' · '+series.map(x=>label(x.p)+' '+Math.round(x.n).toLocaleString('en-US')).join(', ')+
    ' · '+(delta>0?'up ':delta<0?'down ':'flat ')+Math.abs(delta)+'% since Mar'+(series.length<12?' (available books only)':'');
  }
+ if(seasonal)fallback.trend=station+' · Nielsen Spring '+(year-1)+' A35-64 · March unavailable · no comparable monthly trend';
  const hours=radio?needed:[0];
  if(!hours.length||hours.some(h=>!base.get(h)))return fallback;
  const audience=hours.reduce((n,h)=>n+base.get(h)!,0)/hours.length;
  const imps=line.spots?Math.round(audience*line.spots):undefined;
  return {...fallback,imps,cpm:imps&&line.gross?'$'+(line.gross*10/imps).toFixed(2):'Pending',
-  basis:(radio||/^Nielsen/i.test([...keys][0])?'Nielsen':'Comscore')+' · Mar '+(year-1)+' · A35-64',
+  basis:(radio||/^Nielsen/i.test([...keys][0])?'Nielsen':'Comscore')+(seasonal?' · Spring ':' · Mar ')+(year-1)+' · A35-64',
   hours:radio?'Equal rotation · '+hours.map(h=>(h%12||12)+(h>=12?'p':'a')+' '+base.get(h)!.toLocaleString('en-US')).join(', '):'Estimated from submitted rate and CPM'};
+}
+
+// Rebuild only the generated comparison on screen. The buyer's original notes remain editable.
+export function seasonalComparison(notes:string,imps:number,spots:number,gross:number){
+ const marker=notes.match(/\n\n\d{4} vs\. \d{4} · per spot\nRate \$([\d,.]+) → [^\n]+\nEst\. imps ([\d,]+) → [^\n]+\nCPM \$([\d.]+) → [^\n]+\n[^\n]+\n(?:Ask for |CPM match ceiling )\$[\d.]+(?: or less)?\./);
+ if(!marker||!spots||!imps||!gross)return;
+ const priorRate=Number(marker[1].replaceAll(',','')),priorImps=Number(marker[2].replaceAll(',',''));
+ const prior=priorRate*1000/priorImps;
+ if(!Number.isFinite(prior)||prior<=0||prior.toFixed(2)!==marker[3])return;
+ const estimate=imps/spots,cpm=gross*10/imps;
+ const direction=cpm.toFixed(2)===marker[3]?'Same':cpm>prior?'Higher':'Lower';
+ const target='$'+(Math.floor(priorRate*imps*100/(priorImps*spots))/100).toFixed(2);
+ return {vs:direction+' · $'+marker[3],target,notes:notes.replace(marker[0],
+  '\n\nPrior '+priorImps.toLocaleString('en-US')+' vs Spring '+estimate.toLocaleString('en-US')+' per spot. CPM $'+marker[3]+' vs $'+cpm.toFixed(2)+'. Conditional match ceiling '+target+'.')};
 }

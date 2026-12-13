@@ -5,7 +5,7 @@ import type {ResearchRow,marketBroadcastHistory} from '@/lib/orders/sources';
 
 import type {PickRow} from './picker';
 import type {HistoryData} from './picker-history';
-import {spring} from './spring';
+import {continuousWindow,spring} from './spring';
 import {ratings} from './ratings';
 import PlacementPicker from './PlacementPicker';
 function iso(text?:string){
@@ -154,6 +154,8 @@ export default function AddPlacement({market,group,scope,left,close,add}:{
  return <dialog ref={dialog} className={'wb-dialog'+(!manual&&!selected?' wb-browse':'')} onCancel={close} aria-label={'Add '+group+' placement'}>
  <form onKeyDown={e=>{if(!manual&&!selected&&e.key==="Enter"&&e.target instanceof HTMLInputElement)e.preventDefault()}} onSubmit={e=>{e.preventDefault();if(valid)add(p)}}>
  <small>{market.title} · {money(left)} remaining</small><h2>Add {group} placement</h2>
+ {group==='Radio'&&market.id.startsWith('epic3-')&&<p>Use one continuous window of at least two hours per radio placement.
+ {p.placement&&!continuousWindow(p.placement)&&<strong> Verify the daypart before adding. Short or split windows require a buyer exception.</strong>}</p>}
  {selected?<><button type="button" onClick={()=>choose('')}>Back to results</button><p><b>{p.vendor} · {p.placement}</b></p></>:<div className="pick-tabs">
  {[...(!digital?['Station quotes']:[]),...(rows.some(l=>digital||l.simple)?['Worksheet']:[]),'Prior orders','Manual'].map(s=><button key={s} type="button" aria-pressed={source===s} onClick={()=>{if(source===s)return;overrideDays(undefined);select(s);setRemote([]);pickProgram('');set(blank);fail(false);load(false)}}>{s}</button>)}
  </div>}
