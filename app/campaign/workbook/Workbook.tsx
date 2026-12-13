@@ -3,6 +3,8 @@ import CampaignHeader from '@/app/campaign/CampaignHeader';
 import {useEffect,useState,useMemo,Fragment} from 'react';
 import {type Market,type Edit,type Edits,duplicate,linesFor,validate,media,money} from './model';
 import AddPlacement from './AddPlacement';
+import {spring,type Rating} from './spring';
+import {ratings} from './ratings';
 import {save} from './actions';
 
 const regions=['South','Mid','North'];
@@ -37,7 +39,26 @@ export default function Workbook({live,initialMarket,initial,campaign,name,year,
  const edits=draft??m.edits;
  const hidden=Object.entries(edits).filter(([,edit])=>edit.removed);
  const valid=validate(m,edits);
- const lines=linesFor(m,edits);
+ const saved=linesFor(m,edits);
+ const stations=live&&client==='epic3'?[...new Set(saved.filter(l=>l.group!=='Digital').map(l=>l.placement.match(/^[A-Z0-9]{2,8}\b/)?.[0]||'').filter(Boolean))].sort().join(','):'';
+ const [research,setResearch]=useState<{key:string;data:Rating[];error?:boolean}>();
+ const key=id+'|'+stations;
+ useEffect(()=>{
+  if(!stations)return;
+  let active=true;
+  ratings(id,stations.split(',')).then(data=>{if(active)setResearch({key,data})},()=>{if(active)setResearch({key,data:[],error:true})});
+  return ()=>{active=false};
+ },[id,key,stations]);
+ const books=research?.key===key?research:undefined;
+ const trends=new Set<string>();
+ const lines=saved.map(l=>{
+  if(!live||client!=='epic3'||l.group==='Digital')return l;
+  const result=spring(books?.data??[],year,l);
+  trends.add(result.trend);
+  const same=result.imps&&result.imps===l.imps;
+  return {...l,changed:true,imps:result.imps,cpm:result.cpm,vs:same?l.vs:'',target:same?l.target:'',
+   terms:[result.basis,result.hours,l.terms].filter(Boolean).join('\n')};
+ });
  const placed=total(lines);
  const totals=useMemo(()=>new Map(markets.map(x=>[x.id,total(linesFor(x,x.edits))])),[markets]);
  const pool=markets.filter(x=>(x.sharedWith??x.id)===(m.sharedWith??m.id));
@@ -130,7 +151,11 @@ export default function Workbook({live,initialMarket,initial,campaign,name,year,
    })}
   </details>}
   {adding&&<AddPlacement market={m} group={adding} scope={scope.toString()} left={left} close={()=>setAdding('')} add={added=>append({added},adding)}/>}
-  <div className="wb-grid" key={id} tabIndex={0} aria-label="Order worksheet">
+  {!!trends.size&&<details open style={{fontSize:13,margin:'10px 0',lineHeight:1.55}}>
+   <summary>Broadcast estimates · March {year-1} only · A35-64 · Saved buys unchanged</summary>
+   {stations&&!books?'Reading station books…':books?.error?'Ratings unavailable. CPM withheld.':[...trends].map(t=><div key={t}>{t}</div>)}
+  </details>}
+  <div className="wb-grid"  key={id} tabIndex={0} aria-label="Order worksheet">
    <table><thead><tr>{cols.map(c=><th key={c}>{c}</th>)}</tr></thead><tbody>
    {media.map(g=>{
     const group=lines.filter(l=>l.group===g);

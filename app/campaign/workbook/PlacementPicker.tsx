@@ -20,7 +20,7 @@ export default function PlacementPicker({options,digital,choose,prior,history,ye
  const items=onlyMatched?matched:all;
  const metric=(k:Field)=>k==='Rate'||k==='Audience'||k==='CPM';
 
- const fields:Field[]=digital?['Show','Vendor','Basis','Format','Days','CPM']:['Station','Show','Vendor','Days','Format','Period','Rate','Audience','CPM'];
+ const fields:Field[]=digital?['Show','Vendor','Basis','Format','Days','CPM']:['Station','Show','Vendor','Days','Format','Period','Basis','Rate','Audience','CPM'];
  const columns=fields.filter(k=>k==='Show'||(paired&&metric(k))||all.some(r=>r.item[k]));
  const name=(key:Field)=>key==='Show'&&digital?'Placement':key==='Audience'?'Imps/spot':key==='Rate'?'Rate/spot':key;
  const [filters,setFilters]=useState<Filters>({});

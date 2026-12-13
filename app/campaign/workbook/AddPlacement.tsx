@@ -5,6 +5,8 @@ import type {ResearchRow,marketBroadcastHistory} from '@/lib/orders/sources';
 
 import type {PickRow} from './picker';
 import type {HistoryData} from './picker-history';
+import {spring} from './spring';
+import {ratings} from './ratings';
 import PlacementPicker from './PlacementPicker';
 function iso(text?:string){
  if(!text||!Number.isFinite(Date.parse(text)))return '';
@@ -101,7 +103,7 @@ export default function AddPlacement({market,group,scope,left,close,add}:{
  },[scope,market.id,group,year,digital,attempt]);
  const manual=source==='Manual';
  const local=source==='Worksheet';
- const options:PickRow[]=local?rows.filter(l=>digital||l.simple).map(l=>({
+ const rawOptions:PickRow[]=local?rows.filter(l=>digital||l.simple).map(l=>({
   station:!digital?l.placement.match(/^[KW][A-Z0-9]{2,5}(?:-[A-Z0-9]+)?\b/)?.[0]:'',show:digital?l.placement:l.placement.split(' · ').slice(1).join(' · ')||l.placement,
   basis:digital?(l.gross?'Gross':'Net'):'',displayCPM:l.imps?(l.gross||l.net)*10/l.imps:0,
   vendor:l.vendor,placement:l.placement,label:l.placement+(l.rate?' · '+money(l.rate)+'/spot':''),
@@ -109,11 +111,21 @@ export default function AddPlacement({market,group,scope,left,close,add}:{
   terms:'Worksheet · '+l.terms,rate:l.rate,audience:l.spots&&l.imps&&Number.isInteger(l.imps/l.spots)?l.imps/l.spots:0,
   net:!l.gross,cpm:l.fixedCPM??0
  })):remote;
+ const options=local&&!digital&&market.id.startsWith('epic3-')?remote:rawOptions;
  useEffect(()=>{const d=dialog.current!;d.showModal();return ()=>d.close()},[]);
  useEffect(()=>{
-  if(manual||local)return;
-  const a=new AbortController();load(true);fail(false);
-  choices(scope,market.id,group,source==='Prior orders',a.signal).then(list=>{
+  if(manual||(local&&(digital||!market.id.startsWith('epic3-'))))return;
+  const a=new AbortController();setRemote([]);load(true);fail(false);
+  (local?Promise.resolve(rawOptions):choices(scope,market.id,group,source==='Prior orders',a.signal)).then(async list=>{
+   if(digital||!market.id.startsWith('epic3-')||source==='Prior orders'||!list.length)return list;
+   const stations=[...new Set(list.map(o=>o.station?.match(/^[A-Z0-9]{2,8}\b/)?.[0]||'').filter(Boolean))];
+   const data=stations.length?await ratings(market.id,stations):[];
+   return list.map(o=>{
+    const placement=o.placement.startsWith(o.station||'')?o.placement:o.station+' · '+o.placement;
+    const r=spring(data,year,{group,placement,gross:o.rate||0,spots:1});
+    return {...o,placement,terms:r.basis+' · '+o.terms,basis:r.basis,audience:r.imps||0,cpm:0,displayCPM:0};
+   });
+  }).then(list=>{
    if(!a.signal.aborted){setRemote(list);load(false)}
   },()=>{if(!a.signal.aborted){fail(true);load(false)}});
   return ()=>a.abort();
@@ -145,7 +157,7 @@ export default function AddPlacement({market,group,scope,left,close,add}:{
  {selected?<><button type="button" onClick={()=>choose('')}>Back to results</button><p><b>{p.vendor} · {p.placement}</b></p></>:<div className="pick-tabs">
  {[...(!digital?['Station quotes']:[]),...(rows.some(l=>digital||l.simple)?['Worksheet']:[]),'Prior orders','Manual'].map(s=><button key={s} type="button" aria-pressed={source===s} onClick={()=>{if(source===s)return;overrideDays(undefined);select(s);setRemote([]);pickProgram('');set(blank);fail(false);load(false)}}>{s}</button>)}
  </div>}
- {!manual&&!local&&(loading?<p role="status">Loading market research…</p>:error?<p role="alert">Couldn’t load this source. <button type="button" onClick={()=>retry(attempt+1)}>Retry</button></p>:!options.length?<p>No matching placements in this source.</p>:null)}
+ {!manual&&(!local||(!digital&&market.id.startsWith('epic3-')))&&(loading?<p role="status">Loading market research…</p>:error?<p role="alert">Couldn’t load this source. <button type="button" onClick={()=>retry(attempt+1)}>Retry</button></p>:!options.length?<p>No matching placements in this source.</p>:null)}
  {manual?<>{input('Vendor','vendor')}{input('Program / placement','placement')}</>:options.length>0&&<div hidden={!!selected}><PlacementPicker key={source} history={history} year={year} options={options} digital={digital} prior={source==='Prior orders'} choose={choose}/></div>}
  {(manual||selected)&&<>
  <p>{p.terms}</p>
