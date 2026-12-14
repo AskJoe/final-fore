@@ -37,6 +37,15 @@ function render(){
   if(current){
     root.append(element('h1',current.marketName),element('p',current.context.clientId+' · '+current.context.year+
       ' · '+(current.order.document.number||'Market draft')),element('p','Current draft '+money(current.order.total)));
+    root.append(element('p','Saved revision '+current.order.revision));
+    if(current.radioDirectory)root.append(element('p',current.radioDirectory.summary),element('p',current.radioDirectory.guidance));
+    if(current.ratingsReview===null)root.append(element('p','Research unavailable. Check the app before contacting reps.'));
+    for(const row of current.ratingsReview??[]){
+      const line=current.order.document.lines.find((l:any)=>l.id===row.lineId);
+      if(!line||line.media!=='Radio')continue;
+      const label=row.status==='different'?' · unsaved estimate '+row.estimate.imps.toLocaleString('en-US'):'';
+      root.append(element('p',line.station+' · '+line.program+' · '+row.estimate.basis+label));
+    }
     const chat=element('button','Start this market chat');chat.onclick=()=>void startChat().catch(error);root.append(chat);
     const refresh=element('button','Refresh order and research');refresh.onclick=()=>void load(contextId).catch(error);root.append(refresh);
     if(current.context.detached)root.append(element('p','This context is detached. Reopen the market in Final Fore before editing.'));

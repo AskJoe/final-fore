@@ -4,6 +4,7 @@ import {useEffect,useState,useMemo,Fragment} from 'react';
 import {type Market,type Edit,type Edits,duplicate,linesFor,validate,media,money} from './model';
 import AddPlacement from './AddPlacement';
 import {spring,type Rating} from './spring';
+import {radioMarket,followUp,type Offer} from '@/lib/orders/radio-market';
 import {ratings} from './ratings';
 import {save,acceptEstimate} from './actions';
 
@@ -41,15 +42,16 @@ export default function Workbook({live,initialMarket,initial,campaign,name,year,
  const valid=validate(m,edits);
  const saved=linesFor(m,edits);
  const stations=live&&client==='epic3'?[...new Set(saved.filter(l=>l.group!=='Digital').map(l=>l.placement.match(/^[A-Z0-9]{2,8}\b/)?.[0]||'').filter(Boolean))].sort().join(','):'';
- const [research,setResearch]=useState<{key:string;data:Rating[];error?:boolean}>();
+ const [research,setResearch]=useState<{key:string;data:Rating[];offers?:Offer[];error?:boolean}>();
  const key=id+'|'+stations;
  useEffect(()=>{
   if(!stations)return;
   let active=true;
-  ratings(id,stations.split(',')).then(data=>{if(active)setResearch({key,data})},()=>{if(active)setResearch({key,data:[],error:true})});
+  ratings(id,stations.split(',')).then(data=>{if(active)setResearch({key,...data})},()=>{if(active)setResearch({key,data:[],error:true})});
   return ()=>{active=false};
  },[id,key,stations]);
  const books=research?.key===key?research:undefined;
+ const directory=radioMarket(id,year);
  const trends=new Set<string>();
  const proposals:{id:string;placement:string;imps:number;basis:string;hours:string;cpm:string}[]=[];
  const lines=saved.map(l=>{
@@ -166,8 +168,20 @@ export default function Workbook({live,initialMarket,initial,campaign,name,year,
    })}
   </details>}
   {adding&&<AddPlacement market={m} group={adding} scope={scope.toString()} left={left} close={()=>setAdding('')} add={added=>append({added},adding)}/>}
+  {live&&client==='epic3'&&<details style={{fontSize:13,margin:'10px 0',lineHeight:1.6}} open={saved.some(l=>l.group==='Radio')}>
+   <summary>Radio research · {directory.summary}</summary>
+   <div>{directory.guidance} <a href={directory.source+'#page='+(directory.entries[0]?.page??3)} target="_blank" rel="noreferrer">Nielsen {directory.edition} directory</a></div>
+   {directory.status==='multiple'&&<div>Match the station to its own metro. Keep separate audiences.</div>}
+   {saved.some(l=>l.group!=='Digital')&&<details><summary>Saved rates, submitted offers and follow-ups</summary>
+    {saved.filter(l=>l.group!=='Digital').map(l=><div key={l.id}>
+     <strong>{l.placement}</strong> · {l.rate?money(l.rate)+' saved per spot':'See schedule'} · {followUp(l.terms,l.notes||'')}
+    </div>)}
+    {!!books?.offers?.length&&<div><strong>Radio submissions · verify window and flight before comparing</strong>
+     {books.offers.map((o,i)=><div key={i}>{o.station} · {o.slot} · {money(o.rateCents)} · {o.flight} · {o.source} {o.locator}</div>)}</div>}
+   </details>}
+  </details>}
   {!!stations&&<details open style={{fontSize:13,margin:'10px 0',lineHeight:1.55}}>
-   <summary>Broadcast estimates · March {year-1} first · standalone Spring if March radio is unavailable · A35-64 · Order columns show saved values until edited</summary>
+   <summary>Broadcast estimates · {directory.seasonal?'Seasonal radio · standalone Spring '+(year-1):'March '+(year-1)+' first · standalone Spring if March radio is unavailable'} · A35-64 · Order columns show saved values until edited</summary>
    {saved.some(l=>l.group==='Radio')&&<div>Radio proposals use continuous windows of at least two hours. Keep existing exceptions separate.</div>}
    {stations&&!books?'Reading station books…':books?.error?'Research unavailable. Saved values shown.':[...trends].map(t=><div key={t}>{t}</div>)}
    {!draft&&proposals.map(p=><div key={p.id}><strong>{p.placement}</strong> · {p.basis} · {p.hours} · {p.imps.toLocaleString('en-US')} estimated impressions · {p.cpm} CPM{' '}

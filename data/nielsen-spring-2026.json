@@ -1,0 +1,323 @@
+{
+  "edition": "Spring 2026",
+  "year": 2026,
+  "provider": "Nielsen Audio",
+  "url": "https://develop.nielsen.com/wp-content/uploads/sites/2/2026/04/bluebook_sp26.pdf",
+  "legendPage": 10,
+  "markets": {
+    "epic3-arkansas-nwa": [
+      {
+        "code": "503",
+        "metro": "Fayetteville (North West Arkansas)",
+        "type": "2A",
+        "reports": 2,
+        "page": 6
+      }
+    ],
+    "epic3-austin": [
+      {
+        "code": "135",
+        "metro": "Austin",
+        "type": "PPM",
+        "reports": 13,
+        "page": 3
+      }
+    ],
+    "epic3-boise": [
+      {
+        "code": "229",
+        "metro": "Boise",
+        "type": "2S",
+        "reports": 2,
+        "page": 5
+      }
+    ],
+    "epic3-boston": [
+      {
+        "code": "013",
+        "metro": "Boston",
+        "type": "PPM",
+        "reports": 13,
+        "page": 3
+      }
+    ],
+    "epic3-buffalo-east": [
+      {
+        "code": "037",
+        "metro": "Buffalo-Niagara Falls",
+        "type": "12S",
+        "reports": 12,
+        "page": 4
+      }
+    ],
+    "epic3-chicagoland": [
+      {
+        "code": "005",
+        "metro": "Chicago",
+        "type": "PPM",
+        "reports": 13,
+        "page": 3
+      }
+    ],
+    "epic3-cleveland": [
+      {
+        "code": "019",
+        "metro": "Cleveland",
+        "type": "PPM",
+        "reports": 13,
+        "page": 4
+      }
+    ],
+    "epic3-colorado-springs": [
+      {
+        "code": "233",
+        "metro": "Colorado Springs",
+        "type": "12S",
+        "reports": 12,
+        "page": 5
+      }
+    ],
+    "epic3-dallas-fort-worth-weatherford": [
+      {
+        "code": "024",
+        "metro": "Dallas-Ft. Worth",
+        "type": "PPM",
+        "reports": 13,
+        "page": 3
+      }
+    ],
+    "epic3-davenport": [
+      {
+        "code": "157",
+        "metro": "Quad Cities (Davenport-Rock Island-Moline)",
+        "type": "2S",
+        "reports": 2,
+        "page": 7
+      }
+    ],
+    "epic3-denver": [
+      {
+        "code": "035",
+        "metro": "Denver-Boulder",
+        "type": "PPM",
+        "reports": 13,
+        "page": 3
+      }
+    ],
+    "epic3-des-moines": [
+      {
+        "code": "071",
+        "metro": "Des Moines",
+        "type": "12S",
+        "reports": 12,
+        "page": 5
+      }
+    ],
+    "epic3-fort-wayne": [
+      {
+        "code": "165",
+        "metro": "Ft. Wayne",
+        "type": "2S",
+        "reports": 2,
+        "page": 6
+      }
+    ],
+    "epic3-green-bay-appleton": [
+      {
+        "code": "245",
+        "metro": "Green Bay",
+        "type": "2S",
+        "reports": 2,
+        "page": 8
+      },
+      {
+        "code": "303",
+        "metro": "Appleton-Oshkosh",
+        "type": "2S",
+        "reports": 2,
+        "page": 7
+      }
+    ],
+    "epic3-hill-cincinnati": [
+      {
+        "code": "031",
+        "metro": "Cincinnati",
+        "type": "PPM",
+        "reports": 13,
+        "page": 4
+      }
+    ],
+    "epic3-hill-fresno-ca": [
+      {
+        "code": "089",
+        "metro": "Fresno",
+        "type": "12S",
+        "reports": 12,
+        "page": 5
+      }
+    ],
+    "epic3-hill-houston": [
+      {
+        "code": "033",
+        "metro": "Houston-Galveston",
+        "type": "PPM",
+        "reports": 13,
+        "page": 3
+      }
+    ],
+    "epic3-hill-knoxville": [
+      {
+        "code": "121",
+        "metro": "Knoxville",
+        "type": "12S",
+        "reports": 12,
+        "page": 5
+      }
+    ],
+    "epic3-hill-lexington-ky": [
+      {
+        "code": "259",
+        "metro": "Lexington-Fayette",
+        "type": "2S",
+        "reports": 2,
+        "page": 6
+      }
+    ],
+    "epic3-hill-memphis": [
+      {
+        "code": "075",
+        "metro": "Memphis",
+        "type": "PPM",
+        "reports": 13,
+        "page": 4
+      }
+    ],
+    "epic3-hill-nashville": [
+      {
+        "code": "073",
+        "metro": "Nashville",
+        "type": "PPM",
+        "reports": 13,
+        "page": 4
+      }
+    ],
+    "epic3-hill-san-antonio": [
+      {
+        "code": "059",
+        "metro": "San Antonio",
+        "type": "PPM",
+        "reports": 13,
+        "page": 3
+      }
+    ],
+    "epic3-hill-tampa": [
+      {
+        "code": "087",
+        "metro": "Tampa-St. Petersburg-Clearwater",
+        "type": "PPM",
+        "reports": 13,
+        "page": 3
+      }
+    ],
+    "epic3-iowa-city-cedar-rapids": [
+      {
+        "code": "151",
+        "metro": "Cedar Rapids",
+        "type": "2S",
+        "reports": 2,
+        "page": 8
+      }
+    ],
+    "epic3-kansas-city": [
+      {
+        "code": "041",
+        "metro": "Kansas City",
+        "type": "PPM",
+        "reports": 13,
+        "page": 4
+      }
+    ],
+    "epic3-lincoln": [
+      {
+        "code": "261",
+        "metro": "Lincoln",
+        "type": "2S",
+        "reports": 2,
+        "page": 7
+      }
+    ],
+    "epic3-madison": [
+      {
+        "code": "171",
+        "metro": "Madison",
+        "type": "12S",
+        "reports": 12,
+        "page": 5
+      }
+    ],
+    "epic3-merrillville-valparaiso": [],
+    "epic3-milwaukee-racine-kenosha": [
+      {
+        "code": "043",
+        "metro": "Milwaukee-Racine",
+        "type": "PPM",
+        "reports": 13,
+        "page": 4
+      }
+    ],
+    "epic3-oklahoma-city": [
+      {
+        "code": "083",
+        "metro": "Oklahoma City",
+        "type": "12S",
+        "reports": 12,
+        "page": 4
+      }
+    ],
+    "epic3-omaha": [
+      {
+        "code": "085",
+        "metro": "Omaha-Council Bluffs",
+        "type": "12S",
+        "reports": 12,
+        "page": 5
+      }
+    ],
+    "epic3-rochester": [
+      {
+        "code": "079",
+        "metro": "Rochester, NY",
+        "type": "12S",
+        "reports": 12,
+        "page": 4
+      }
+    ],
+    "epic3-salt-lake-ogden": [
+      {
+        "code": "101",
+        "metro": "Salt Lake City-Ogden-Provo",
+        "type": "PPM",
+        "reports": 13,
+        "page": 3
+      }
+    ],
+    "epic3-seattle": [
+      {
+        "code": "039",
+        "metro": "Seattle-Tacoma",
+        "type": "PPM",
+        "reports": 13,
+        "page": 3
+      }
+    ],
+    "epic3-springfield-ozarks": [
+      {
+        "code": "203",
+        "metro": "Springfield, MO",
+        "type": "2S",
+        "reports": 2,
+        "page": 6
+      }
+    ]
+  }
+}

@@ -119,7 +119,7 @@ export default function AddPlacement({market,group,scope,left,close,add}:{
   (local?Promise.resolve(rawOptions):choices(scope,market.id,group,source==='Prior orders',a.signal)).then(async list=>{
    if(digital||!market.id.startsWith('epic3-')||source==='Prior orders'||!list.length)return list;
    const stations=[...new Set(list.map(o=>o.station?.match(/^[A-Z0-9]{2,8}\b/)?.[0]||'').filter(Boolean))];
-   const data=stations.length?await ratings(market.id,stations):[];
+   const data=stations.length?(await ratings(market.id,stations)).data:[];
    return list.map(o=>{
     const placement=o.placement.startsWith(o.station||'')?o.placement:o.station+' · '+o.placement;
     const r=spring(data,year,{group,placement,gross:o.rate||0,spots:1});
