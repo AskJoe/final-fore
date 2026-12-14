@@ -1,6 +1,6 @@
 import { App } from '@modelcontextprotocol/ext-apps';
 
-const app=new App({name:'Final Fore market order',version:'1.0.0'},{});
+const app=new App({name:'Ask Frankie',version:'1.0.0'},{});
 const root=document.getElementById('root')!;
 let contextId='',pluginId='',approval='',current:any=null,proposal:any=null,started='';
 function element<Tag extends keyof HTMLElementTagNameMap>(tag:Tag,text?:string){const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node;}
@@ -23,8 +23,8 @@ async function startChat(){
   if(!current)return;
   const capabilities=app.getHostCapabilities() as any;
   if(!capabilities?.experimental?.['openai/message'])throw new Error('This host cannot open a new market chat from the app. Use the current conversation with this market context.');
-  const mention=pluginId?'[@Final Fore Campaigns & Orders](plugin://'+pluginId+') ':'';
-  const text=mention+'Help me review '+current.marketName+' for '+current.context.clientId+' ('+current.context.year+
+  const mention=pluginId?'[@Ask Frankie · Final Fore](plugin://'+pluginId+') ':'';
+  const text=mention+'Frankie, help me review '+current.marketName+' for '+current.context.clientId+' ('+current.context.year+
     '). Use market context '+contextId+'. Use only get_market_context and scoped Final Fore research tools. Report missing evidence. Never use chat or prior proposals as evidence. Stay within this market and order. Show proposed placement changes for review.';
   const message={role:'user' as const,content:[{type:'text' as const,text}],_meta:{'openai/message':{target:'new',send:false}}};
   const response=await app.sendMessage(message);
@@ -46,11 +46,11 @@ function render(){
       const label=row.status==='different'?' · unsaved estimate '+row.estimate.imps.toLocaleString('en-US'):'';
       root.append(element('p',line.station+' · '+line.program+' · '+row.estimate.basis+label));
     }
-    const chat=element('button','Start this market chat');chat.onclick=()=>void startChat().catch(error);root.append(chat);
+    const chat=element('button','Ask Frankie');chat.onclick=()=>void startChat().catch(error);root.append(chat);
     const refresh=element('button','Refresh order and research');refresh.onclick=()=>void load(contextId).catch(error);root.append(refresh);
     if(current.context.detached)root.append(element('p','This context is detached. Reopen the market in Final Fore before editing.'));
     if(current.hasIncompleteFields)root.append(element('p','There are incomplete field entries. Correct them in Final Fore before proposing placements.'));
-  }else root.append(element('h1','Final Fore market order'),element('p','Open Ask ChatGPT from a single market in Final Fore.'));
+  }else root.append(element('h1','Ask Frankie'),element('p','Choose Ask Frankie from a single market in Final Fore.'));
   if(proposal){
     root.append(element('h2','Review proposed changes'),element('p',
       'Before '+money(proposal.beforeTotal)+' · After '+money(proposal.afterTotal)));

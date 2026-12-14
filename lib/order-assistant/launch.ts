@@ -12,7 +12,7 @@ export function chatgptLaunchUrl(pluginId:string|undefined,contextId:string) {
 
 export function checkLaunchConnection(origin:string|null,appOrigin:string|undefined,clientId:string|undefined,pluginId:string|undefined){
   check(!!clientId?.trim()&&!!pluginId?.trim()&&!!appOrigin,
-    'Ask ChatGPT is not configured for this app. No order was sent.');
+    'Ask Frankie is not configured for this app. No order was sent.');
   check(origin===new URL(appOrigin).origin,'The ChatGPT connection belongs to another app environment. No order was sent.');
   chatgptLaunchUrl(pluginId,'00000000-0000-4000-8000-000000000000');
 }

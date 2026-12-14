@@ -18,7 +18,7 @@ export function cleanOrderSection(value: unknown): OrderSection {
   return value;
 }
 export function assertAssistantSection(section: OrderSection | null | undefined, sheet: string) {
-  check(section, 'Reopen ChatGPT from the side of the order you want to edit.');
+  check(section, 'Reopen Frankie from the side of the order you want to edit.');
   check(section === sectionForSheet(sheet),
     'This chat can only change ' + (section === 'digital' ? 'Digital' : 'Broadcast') + ' placements. Open a new chat from the other side to edit it.');
 }

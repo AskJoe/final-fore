@@ -35,7 +35,7 @@ export function OrderAssistantChanges({orderId,section,beforeApply,onUpdate,onBu
   if(!current.length&&!error)return null;
   const pending=current.filter(item=>item.status==='pending');
   const shown=[...pending,...current.filter(item=>item.status==='applied').slice(0,1)];
-  return <details className="ow-assistant-changes"><summary>ChatGPT suggestions ({pending.length} pending)</summary>
+  return <details className="ow-assistant-changes"><summary>Frankie’s suggestions ({pending.length} pending)</summary>
     {error&&<p role="alert">{error}</p>}
     {shown.map(item=><section key={item.id} aria-label="Proposed order changes">
       <p>{item.status==='applied'?'Applied':'Proposed'}: {usd.format(item.beforeTotal/100)} → {usd.format(item.afterTotal/100)}</p>

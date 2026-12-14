@@ -160,7 +160,7 @@ export default function Workbook({live,initialMarket,initial,campaign,name,year,
   </div>
   <div className="wb-split">{media.map(g=>{const n=total(lines.filter(l=>l.group===g));return <div key={g}>{g} <b>{money(n)}</b> <span>{placed?(n/placed*100).toFixed(1):0}%</span></div>})}
    <div>{pool.length>1?'Shared with '+pool.filter(x=>x!==m).map(x=>x.title).join(', '):'Available'} <b>{money(available)}</b></div><div>Placed <b>{money(placed)}</b></div><div>{pool.length>1?'Shared remaining':'Remaining'} <b className={left?'warn':'ok'}>{money(left)}</b></div></div>
-  {draft&&<p>Edit highlighted cells. Enter one spot count per week separated by spaces. {m.unified?'Changes save to the same order used by Ask ChatGPT.':'Changes save only to this local worksheet.'}</p>}
+  {draft&&<p>Edit highlighted cells. Enter one spot count per week separated by spaces. {m.unified?'Changes save to the same order used by Ask Frankie.':'Changes save only to this local worksheet.'}</p>}
   {hidden.length>0&&<details className="wb-removed"><summary>Removed placements ({hidden.length})</summary>
    {hidden.map(([key,e])=>{
     const item=e.added??m.lines.find(l=>l.id===(e.copy??key));
@@ -214,6 +214,6 @@ export default function Workbook({live,initialMarket,initial,campaign,name,year,
    <p style={{whiteSpace:'pre-line'}}>{m.summary}</p></details>
   <details><summary>Workbook source and differences</summary>
    <p>This local copy uses the 35 review tabs. The separate campaign plan uses saved app orders. Its weather reserve is {money(appReserve)}. The sheet holds {money(sum(markets,'reserve'))}. Fresno follows the March 8 Mid flight in this view.</p>
-   {!m.unified&&<><a href={'/campaign/orders?'+scope+'&id='+m.order+'&marketId='+m.id}>View the separate app order</a> · Ask ChatGPT uses that saved order. Workbook edits stay here.</>}</details></>}
+   {!m.unified&&<><a href={'/campaign/orders?'+scope+'&id='+m.order+'&marketId='+m.id}>View the separate app order</a> · Ask Frankie uses that saved order. Workbook edits stay here.</>}</details></>}
  </main>
 }

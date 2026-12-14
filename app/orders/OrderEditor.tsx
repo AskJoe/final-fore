@@ -553,7 +553,7 @@ export function OrderEditor({ selection, client, markets, canEdit, busy, fromCal
   };
   async function askChatGPT(){
     setLaunching(true);setEditorError('');
-    if(Object.keys(recoveryFields).length||recoveryConflict){setEditorError('Correct or review the recovered entries before opening ChatGPT.');setLaunching(false);return;}
+    if(Object.keys(recoveryFields).length||recoveryConflict){setEditorError('Correct or review the recovered entries before opening Frankie.');setLaunching(false);return;}
     // Reserve the window during the user gesture so the later save does not trigger a popup block.
     const destination=window.open('about:blank','_blank');
     if(destination)destination.opener=null;
@@ -561,14 +561,14 @@ export function OrderEditor({ selection, client, markets, canEdit, busy, fromCal
       await assistantRequest({action:'checkConnection'});
       const saved=await sync.flush(true);
       await researchState.flush(saved?.id??order?.id,null);
-      if(!saved&&!order)throw new Error('Save this draft before opening ChatGPT.');
+      if(!saved&&!order)throw new Error('Save this draft before opening Frankie.');
       const result=await assistantRequest<{contextId:string;url:string}>({
         action:'launch',orderId:saved?.id??order!.id,view:researchView.current,section:digitalSection?'digital':'broadcast',
       });
       launchContext.current=result.contextId;
       if(destination)destination.location.replace(result.url);
       else window.location.assign(result.url);
-    }catch(error){destination?.close();setEditorError(error instanceof Error?error.message:'Could not open ChatGPT.');}
+    }catch(error){destination?.close();setEditorError(error instanceof Error?error.message:'Could not open Frankie.');}
     finally{setLaunching(false);}
   }
   useEffect(()=>()=>{
@@ -819,7 +819,8 @@ export function OrderEditor({ selection, client, markets, canEdit, busy, fromCal
         <button type="button" aria-pressed={spreadsheet} onClick={() => setSpreadsheet(true)}>Spreadsheet view</button>
       </div>}
       {selection.workflow==='broadcast' && <button type="button" className="ow-link" disabled={launching||applying||!researchState.ready||researchState.viewConflict||selection.marketIds.length!==1}
-        onClick={()=>void askChatGPT()}>{launching?'Opening ChatGPT…':'Ask ChatGPT ↗'}</button>}
+        title="Open Frankie in ChatGPT" style={{display:'inline-flex',alignItems:'center',gap:7,whiteSpace:'nowrap'}}
+        onClick={()=>void askChatGPT()}><img src="/brand/frankie.webp" alt="" width={28} height={28} style={{borderRadius:'50%'}}/>{launching?'Opening Frankie…':'Ask Frankie'}</button>}
       <button type="button" className="ow-link" aria-pressed={researchOpen} onClick={() => setResearchOpen(!researchOpen)}>{researchOpen ? 'Hide research' : 'Show research'}</button>
       {broadcast && (issue && order
         ? <a className="ow-link" href={ordersUrl({view: 'issued-pdf', id: order.id, issueId: issue.id})}

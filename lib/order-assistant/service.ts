@@ -54,11 +54,11 @@ export class MarketOrderAssistant {
   }
   async launch(orderId:string,view:unknown,section:unknown){
     const order=await this.order(orderId);
-    check(order.marketIds.length===1&&order.workflow==='broadcast','Open one market order to use ChatGPT.');
+    check(order.marketIds.length===1&&order.workflow==='broadcast','Open one market order to use Frankie.');
     cleanResearchView(view);
     const editSection=cleanOrderSection(section);
     const state=await stateCommand(this.runtime,orderId,'get');
-    check(!state.recovery,'Correct the incomplete fields before opening ChatGPT.');
+    check(!state.recovery,'Correct the incomplete fields before opening Frankie.');
     const row={order_id:order.id,user_id:this.runtime.user.id,client_id:order.clientId,year:order.year,
       market_id:order.marketIds[0],workflow:order.workflow,edit_section:editSection};
     const {data,error}=await this.runtime.admin.from('ff_order_assistant_contexts').insert(row).select('id').single();
@@ -76,7 +76,7 @@ export class MarketOrderAssistant {
     const order=await this.order(context.orderId);
     assertMarketContext(context,this.runtime.user.id,order,new Date(),write);
     if(write){
-      check(context.editSection,'Reopen ChatGPT from the side of the order you want to edit.');
+      check(context.editSection,'Reopen Frankie from the side of the order you want to edit.');
       check(!order.currentIssue,'Finalized orders are read-only.');
     }
     return {context,order};
