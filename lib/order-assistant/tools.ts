@@ -23,7 +23,7 @@ const changes=z.strictObject({sheet:z.enum(['tv','radio','digital']),add:z.array
   quantity:z.number().int().nonnegative().nullable().optional(),spotsPerWeek:z.number().int().nonnegative().nullable().optional(),
   weeks:z.number().int().nonnegative().nullable().optional(),
 })).max(100),remove:z.array(z.string().min(1).max(100)).max(100)});
-const uri='ui://final-fore/market-order-v2.html';
+const uri='ui://final-fore/market-order-v1.html';
 const read={readOnlyHint:true,destructiveHint:false,openWorldHint:false};
 const write={readOnlyHint:false,destructiveHint:false,openWorldHint:false,idempotentHint:true};
 const oauth={securitySchemes:[{type:'oauth2',scopes:['openid']}]};
