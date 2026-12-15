@@ -34,17 +34,21 @@ for (const draft of [true, false]) {
     const savedOrder = structuredClone(order);
     const html = orderPdfMarkup(savedOrder, '', { austin: 'Austin' }, draft, true);
 
-    assert.match(html, /<strong>YouTube videos<\/strong>/);
+    assert.match(html, /<strong>YouTube Video<\/strong>/);
     assert.equal(html.match(/<strong>YouTube TV<\/strong>/g)?.length, 2);
     assert.match(html, /<strong>Premium CTV<\/strong>/);
     assert.match(html, /<strong>ESPN In-App<\/strong>/);
-    assert.match(html, /class="vendor"><th colspan="\d+">ESPN<\/th>/);
+    assert.doesNotMatch(html, /class="vendor"/);
     assert.equal(/jellyfish|\bmntn\b|Vendor rep/i.test(html), false);
     assert.equal(html.includes('class="mark"'), false);
-    assert.match(html, /to confirm &lt;creative&gt;\./);
-    assert.match(html, /will confirm delivery\./);
+    assert.doesNotMatch(html, /to confirm &lt;creative&gt;\./);
+    assert.doesNotMatch(html, /will confirm delivery\./);
     assert.match(html, /\$150\.00/);
-    assert.match(html, /TOTAL DUE &nbsp; \$6,450\.00 &nbsp; 134,483 IMPs/);
+    assert.match(html, /TOPCO TOTAL DUE/);
+    for (const item of ['$6,450.00','134,483','Topco Weed Man','FFM-027','Sarah@finalforemedia.com','Nicole@finalforemedia.com','15%','1YnEXqlw9dlk9BVd3jYuBDj4lErBohmjFa_uitNLdQp4']) assert.ok(html.includes(item),item);
+    const display = orderPdfMarkup({...order,lines:[{...digitalPlacement,id:'core',program:'Core Display'}]},'',{},draft,true);
+    assert.match(display, /<strong>Display<\/strong>/);
+    assert.match(display, /Prospecting 80%, Retargeting 20%/);
     assert.deepEqual(savedOrder, order);
   });
 }

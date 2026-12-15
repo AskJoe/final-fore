@@ -301,6 +301,7 @@ export function orderTotal(document: OrderDocument) {
   return document.lines.reduce((total, line) => total + (orderLineAmount(line) ?? 0), 0);
 }
 export function validateOrderForIssue(document: OrderDocument, clientOrder = false) {
+  check(!clientOrder || !/^DRAFT-27-[A-F0-9]{8}$/i.test(document.number.trim()), 'Replace the draft reference with the final order number before issuing.');
   check(!!document.number && !!document.date && !!document.clientName && (clientOrder || !!document.vendor),
     clientOrder ? 'Enter an order number, order date, and client before finalizing.' :
       'Enter an order number, order date, client, and vendor before finalizing.');

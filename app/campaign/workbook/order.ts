@@ -44,7 +44,7 @@ export function toLine(l:OrderLine,m:Market):Line{
  const match=old&&old.placement===placement&&old.group===l.media;
  const unchanged=match&&old.amount===due&&old.imps===(l.impressions??undefined)&&old.spots===spots;
  const cpm=calculatedOrderCpm(l);
- const prior=match&&old.vs.match(/^(Higher|Lower|Same) · \$([\d.]+)$/);
+ const prior=match&&old.vs.match(/^(Higher|Lower|Same) · \$([\d.]+)(?:\s|$)/);
  const priorCents=prior?Math.round(+prior[2]*100):null;
  return {id:l.id,group:l.media,vendor:digital?l.station:w?.vendor||l.station,placement,
   amount:due??0,gross:net?0:due??0,net:net?media??0:Math.round((due??0)*85/100),fee:fee??0,

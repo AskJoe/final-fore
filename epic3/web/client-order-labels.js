@@ -12,10 +12,11 @@ export function clientOrderText(value) {
 
 function youtubeProduct(name) {
   if (/\byoutube[\s-]*tv\b/i.test(name)) return 'YouTube TV';
-  if (/\byoutube\b/i.test(name)) return 'YouTube videos';
+  if (/\byoutube\b/i.test(name)) return 'YouTube Video';
 }
 
 export function clientOrderPlacement(name, station = '') {
+  if (/^(?:iheart\s*[·:-]?\s*)?core display$/i.test(String(name).trim())) return 'Display';
   const ctvTitle = String(name ?? '').replace(/^\s*mntn\b[\s:·–—-]*|[\s:·–—-]+mntn\b/gi, '').trim();
   return youtubeProduct(name) ?? youtubeProduct(station) ?? clientOrderText(ctvTitle || name);
 }

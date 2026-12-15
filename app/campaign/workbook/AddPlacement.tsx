@@ -136,6 +136,12 @@ export default function AddPlacement({market,group,scope,left,close,add}:{
   if(!v){set(blank);return}
   const {label,from,through,station,show,priorRate,priorAudience,displayCPM,period,basis,...item}=options[Number(v)];
   const next={...blank,...item};
+  if(digital&&year===2027&&market.id.startsWith('epic3-')){
+   if(/\byoutube\s*tv\b/i.test(next.placement)&&/jellyfish/i.test(next.vendor))
+    Object.assign(next,{cpm:55,net:true,terms:'$55 net CPM'});
+   if(/\bpodcasts?\b/i.test(next.placement)&&/iheart/i.test(next.vendor))
+    Object.assign(next,{cpm:12,net:false,terms:'$12 gross CPM'});
+  }
   if(from&&from>next.start)next.start=from;
   if(through&&through<next.end)next.end=through;
   set(next);
