@@ -37,7 +37,9 @@ export async function checkDirectory(page:Page,context:BrowserContext,base:strin
   await page.getByRole('button',{name:'Add station / property',exact:true}).click();await page.getByLabel('Name',{exact:true}).fill('TEST-FM');await page.getByLabel('Media type',{exact:true}).selectOption('broadcast-radio');await page.getByLabel('Market',{exact:true}).fill('Test market');await page.getByLabel('Owner firm',{exact:true}).selectOption(firm.id);await page.getByLabel('Rep firm',{exact:true}).selectOption(firm.id);await saveDialog();
   data=await read();assert.ok(data.directory.stations.some((s:any)=>s.name==='TEST-FM'&&s.mediaType==='broadcast-radio'));
   pass('station owners remain separate from rep firms; radio station creation saves');
-  await page.goto(base+'/campaign.html');await expect(page.locator('#campaign-main')).toBeVisible();await expect(page.locator('#client')).toHaveValue('epic3');await expect(page.locator('#client-brand')).toHaveValue('Weed Man');await expect(page.locator('#client option').filter({hasText:'Browser Test Client'})).toHaveCount(1);
+  await page.goto(base+'/campaigns');
+  await page.locator('a[href="/campaign.html?workflow=broadcast&plan=1&id='+browserOrders.campaignId+'"]').click();
+  await expect(page.locator('#campaign-main')).toBeVisible();await expect(page.locator('#client')).toHaveValue('epic3');await expect(page.locator('#client-brand')).toHaveValue('Weed Man');await expect(page.locator('#client option').filter({hasText:'Browser Test Client'})).toHaveCount(1);
   pass('campaign client picker reads the directory and displays the franchise brand');
   const catalog=await (await context.request.get(base+'/api/campaign/catalog')).json();
   const campaign={...catalog.draft.details,workflow:'broadcast',name:'Browser Test Campaign',clientId:client.id,budget:100000,start:'2027-03-01',end:'2027-03-28',markets:[]};

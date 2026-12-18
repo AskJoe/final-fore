@@ -141,7 +141,7 @@ function SubmissionsDialog({ files, onClose, onOpen }: {
   </dialog>;
 }
 
-type WorkbookProps = { name: SheetName; initialView: WorkbookView | null; reviews: SavedMarket[] };
+type WorkbookProps = { name: SheetName; initialView: WorkbookView | null; reviews: SavedMarket[]; intake?: string };
 
 export default function BroadcastWorkbook(props: WorkbookProps) {
   const [tab, setTab] = useState({name: props.name, fromServer: true});
@@ -167,10 +167,10 @@ export default function BroadcastWorkbook(props: WorkbookProps) {
     setTab({name, fromServer: false});
   }
   return <WorkbookSheet key={tab.name} name={tab.name} activeLink={activeLink} select={select} fromServer={tab.fromServer}
-    initialView={tab.fromServer ? props.initialView : null} reviews={tab.fromServer ? props.reviews : []} />;
+    intake={props.intake} initialView={tab.fromServer ? props.initialView : null} reviews={tab.fromServer ? props.reviews : []} />;
 }
 
-function WorkbookSheet({name, activeLink, select, fromServer, initialView, reviews}: WorkbookProps & {
+function WorkbookSheet({name, activeLink, select, fromServer, initialView, reviews, intake}: WorkbookProps & {
   activeLink: React.RefObject<HTMLAnchorElement | null>; select: (name: SheetName) => void; fromServer: boolean;
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -287,6 +287,7 @@ function WorkbookSheet({name, activeLink, select, fromServer, initialView, revie
         <span aria-hidden="true">☰</span>
       </button>
       <h1>Broadcast Research</h1>
+      {intake && <small role="status">{intake}</small>}
     </header>
     {view && <FilterRibbon filters={query.filters} options={view.filterOptions} onChange={changeFilters}>
       <GroupControl choices={view.groupFields} grouping={query.grouping} onChange={changeGrouping} />

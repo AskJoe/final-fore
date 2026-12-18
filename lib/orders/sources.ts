@@ -749,7 +749,9 @@ export function orderResearch(archive: OrderArchive | null, directory: Directory
 }
 
 type RatePeriod = { start: string; through: string; rate: {value: number | null; locator: string;raw?:string;unit?:string}; cpm?: CellValue };
-type PublishedRow = Entry['row'] & { avail?: boolean; pricePeriods?: RatePeriod[] };
+type PublishedRow = Entry['row'] & {
+  avail?: boolean; pricePeriods?: RatePeriod[]; submittedMarketId?: string; researchHold?: boolean;
+};
 type WorkbookLoader = (sheet: SheetName, query: ViewQuery) =>
   Promise<{ view: WorkbookView | null; reviews: {review_key:string;market_id:string}[] }>;
 
@@ -862,6 +864,12 @@ function summarizeMarketResearch(rows: ResearchRow[], stationOf: (row: ResearchR
 }
 
 function quotedFlight(value: string, year: number) {
+  const iso = value.trim().match(/^(\d{4}-\d\d-\d\d)\s+[-–]\s+(\d{4}-\d\d-\d\d)$/);
+  if (iso) {
+    const [,start,end] = iso;
+    return validOrderDate(start) && validOrderDate(end) && start <= end &&
+      start.startsWith(year + '-') && end.startsWith(year + '-') ? {start,end,weeks:null} : null;
+  }
   const match = value.match(/\b(\d{1,2}\/\d{1,2}\/\d{4})\s*[-–]\s*(\d{1,2}\/\d{1,2}\/\d{4})(?:,\s*(\d+)\s+ACTIVE weeks?)?/i);
   if (!match) return null;
   const asDate = (value: string) => {
@@ -887,7 +895,10 @@ function broadcastResearchRows(view: WorkbookView, reviews: Awaited<ReturnType<W
     const review = row.issue && reviews.find(saved => saved.review_key === row.issue?.key);
     const attribution = review ? review.market_id : row.sourceMarketId || marketIdFor(entry.market);
     if (attribution !== query.marketId || normalize(row.client) !== normalize(query.clientId)) continue;
-    const file = entry.files.find(item => item.marketId === query.marketId &&
+    // A reviewed split can cite the original joint submission. Never cross between the two buyers.
+    const split = row.submittedMarketId === 'epic3-rochester-buffalo' && row.sourceMarketId === query.marketId
+      && (query.marketId === 'epic3-rochester' || query.marketId === 'epic3-buffalo-east');
+    const file = entry.files.find(item => (item.marketId === query.marketId || (split && item.marketId === row.submittedMarketId)) &&
       (!rep || item.rep === rep) && (!firm || item.firm === firm));
     const source: SourceRef | null = file ? { kind: 'broadcast-research', id: file.id, title: file.name, locator: row.locator } : null;
     const cells = [...row.cells];
@@ -922,7 +933,7 @@ function broadcastResearchRows(view: WorkbookView, reviews: Awaited<ReturnType<W
     const station = cellText(cell('Station') ?? '');
     const program = cellText(cell(name === 'radio' ? 'Daypart' : 'Program') ?? '');
     const title = program || station || cellText(row.cells[0] ?? '') || 'Workbook reference';
-    const maySelect = (name === 'radio' || name === 'tv') && source && (!row.issue || review) && station && program;
+    const maySelect = !row.researchHold && (name === 'radio' || name === 'tv') && source && (!row.issue || review) && station && program;
     let line: OrderLine | null = null;
     let periods: ResearchRow['periods'];
     if (maySelect) {

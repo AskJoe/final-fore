@@ -6,7 +6,8 @@ import type { OrderSection } from '../lib/order-assistant/types';
 export async function checkCampaign(page: Page, context: BrowserContext, base: string, legacyCampaignId: string,
   pass: (label: string) => void, checkAssistant: (contextId:string, section:OrderSection) => Promise<void>) {
   const { clientId, year, marketId, campaignId, orderId, orderNumber } = browserOrders;
-  const plan = '/campaign.html?workflow=broadcast&id=' + campaignId;
+  const plan = '/campaign.html?workflow=broadcast&plan=1&id=' + campaignId;
+  const marketLink=page.getByRole('link',{name:'Open Austin market',exact:true});
   const oldPlan = '/campaign.html?workflow=digital&id=' + legacyCampaignId;
   const scope = { clientId, year: String(year), campaignId };
   const oldScope = new URLSearchParams({ ...scope, campaignId: legacyCampaignId, workflow: 'digital' });
@@ -34,9 +35,13 @@ export async function checkCampaign(page: Page, context: BrowserContext, base: s
   }
   async function checkPlan() {
     await expect(page).toHaveURL(base + plan);
-    await expect(page.getByRole('link', { name: 'Austin Digital order', exact: true })).toBeVisible();
+    await expect(marketLink).toBeVisible();
+    const marketUrl=new URL((await marketLink.getAttribute('href'))!,base);
+    assert.equal(marketUrl.pathname,'/campaign/orders');
+    assert.deepEqual(Object.fromEntries(marketUrl.searchParams),{...scope,workflow:'broadcast',marketId,workbook:'1'});
     await expect(page.getByRole('option', { name: /legacy digital campaigns/i })).toHaveCount(0);
-    await expect(page.locator('#campaign-picker')).toHaveValue(campaignId);
+    await expect(page.locator('#campaign-plan')).toHaveAttribute('href',plan);
+    await expect(page.locator('#campaign-name')).toHaveValue(campaigns.find((c:{id:string})=>c.id===campaignId).name);
     await expect(page.getByRole('columnheader', { name: 'Actual', exact: true }).last()).toBeVisible();
     await checkLinks();
   }
@@ -50,7 +55,12 @@ export async function checkCampaign(page: Page, context: BrowserContext, base: s
   const canonicalPlan = { workflow: 'broadcast', id: campaignId };
   await checkRedirect(oldPlan, '/campaign.html', canonicalPlan);
   await checkRedirect('/campaign.html?id=' + legacyCampaignId, '/campaign.html', canonicalPlan);
-  await checkRedirect('/campaign.html?workflow=digital', '/campaign.html', { workflow: 'broadcast' });
+  await checkRedirect('/campaign.html?workflow=digital', '/campaigns', {});
+  await page.goto(base+'/campaign.html');
+  await expect(page).toHaveURL(base+'/campaigns');
+  await expect(page.getByRole('heading',{name:'Campaigns',exact:true})).toBeVisible();
+  await expect(page.locator('a[href="'+plan+'"]')).toHaveText('Campaign plan');
+  await checkLinks();
   await checkRedirect('/campaign/calendar?' + oldScope, '/campaign/calendar', { ...scope, workflow: 'broadcast' });
   await checkRedirect('/campaign/orders?' + oldScope + '&marketId=' + marketId, '/campaign/orders',
     { ...scope, workflow: 'broadcast', marketId, section: 'digital' });
@@ -72,7 +82,7 @@ export async function checkCampaign(page: Page, context: BrowserContext, base: s
   const blockExternalLaunch=(route:Route)=>route.abort();
   await context.route(launchDestination,blockExternalLaunch);
   try {
-    const austin = page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Austin Digital order', exact: true }) });
+    const austin = page.getByRole('row').filter({ has: marketLink });
     for (const [column, amount] of [['Broadcast', '$1,000.00'], ['Weather reserve', '$200.00'],
       ['Digital', '$2,300.00'], ['Actual', '$3,300.00']]) {
       await expect(austin.locator('td[data-label="' + column + '"]')).toHaveText(amount);
@@ -80,7 +90,7 @@ export async function checkCampaign(page: Page, context: BrowserContext, base: s
     await expect(austin.getByLabel('Austin proposed budget')).toHaveValue('$4,000.00');
 
     const editor = page.getByRole('region', { name: 'Order editor' });
-    async function openOrder(control: ReturnType<Page['getByRole']>, section: 'Broadcast' | 'Digital') {
+    async function openOrder(control: ReturnType<Page['getByRole']>, section: 'Broadcast' | 'Digital',fromPlan=false) {
       const seeded = page.waitForResponse(response =>
         new URL(response.url()).searchParams.get('view') === 'seed' && new URL(response.url()).pathname === '/api/orders');
       await control.click();
@@ -88,7 +98,13 @@ export async function checkCampaign(page: Page, context: BrowserContext, base: s
       assert.equal(response.status(), 200, await response.text());
       assert.equal((await response.json()).order.id, orderId);
       await expect(editor.getByRole('heading', { name: orderNumber, exact: true })).toBeVisible();
-      await expect(editor.getByRole('group', { name: 'Placement section' }).getByRole('button', { name: section, exact: true })).toHaveAttribute('aria-pressed', 'true');
+      const tab=(name:string)=>editor.getByRole('group',{name:'Placement section'}).getByRole('button',{name,exact:true});
+      if(fromPlan){
+        await expect(tab('Broadcast')).toHaveAttribute('aria-pressed','true');
+        if(section==='Digital')await tab(section).click();
+      }
+      await expect(tab(section)).toHaveAttribute('aria-pressed','true');
+      await expect(tab(section==='Broadcast'?'Digital':'Broadcast')).toHaveAttribute('aria-pressed','false');
       const placements = (name: string) => editor.getByRole('region', { name: name + ' placements', exact: true });
       await expect(placements(section).getByText('Editing', { exact: true })).toBeVisible();
       await expect(placements(section === 'Digital' ? 'Broadcast' : 'Digital').getByText('View only', { exact: true })).toBeVisible();
@@ -97,11 +113,16 @@ export async function checkCampaign(page: Page, context: BrowserContext, base: s
     }
 
     for (const section of ['Broadcast', 'Digital'] as const) {
-      await openOrder(page.getByRole('link', { name: 'Austin ' + section + ' order', exact: true }), section);
+      await openOrder(marketLink,section,true);
+      const connection=page.waitForResponse(response=>response.url()===base+'/api/order-assistant'&&
+        response.request().postDataJSON()?.action==='checkConnection');
       const launchResponse=page.waitForResponse(response=>response.url()===base+'/api/order-assistant'&&
         response.request().postDataJSON()?.action==='launch');
       const popup=page.waitForEvent('popup');
-      await editor.getByRole('button',{name:/Ask ChatGPT/}).click();
+      await editor.getByRole('button',{name:'Ask Frankie',exact:true}).click();
+      const ready=await connection;
+      assert.equal(ready.status(),200,await ready.text());
+      assert.equal((await ready.json()).ready,true);
       const launch=await launchResponse;
       assert.equal(launch.status(),200,await launch.text());
       const {contextId,editSection,url}=await launch.json();
@@ -118,13 +139,13 @@ export async function checkCampaign(page: Page, context: BrowserContext, base: s
       assert.deepEqual(assistant.order.document.lines.map((line:{media:string})=>line.media),['TV','Digital']);
       await checkAssistant(contextId,section==='Digital'?'digital':'broadcast');
       const back = editor.getByRole('link', { name: /Back to campaign plan/ });
-      await expect(back).toHaveAttribute('href', plan);
+      await expect(back).toHaveAttribute('href','/campaign.html?workflow=broadcast&id='+campaignId+'&plan=1');
       await expect(editor.getByText('Draft saved', { exact: true })).toBeVisible();
       await back.click();
       await checkPlan();
     }
     pass('Broadcast and Digital use the same saved order, preserve edit boundaries and show fees in Actual');
-    pass('Ask ChatGPT reads both sides and their research from either launch, and rejects proposals for the other side');
+    pass('Ask Frankie reads both sides and their research from either launch, and rejects proposals for the other side');
 
     await page.getByRole('link', { name: 'Calendar', exact: true }).click();
     for (const step of ['TV', 'Radio', 'Digital']) {
@@ -138,15 +159,15 @@ export async function checkCampaign(page: Page, context: BrowserContext, base: s
     await checkPlan();
     pass('TV, Radio and Digital calendar entries open the shared order and return to the unified campaign');
 
-    await page.getByText('Orders', { exact: true }).click();
+    await page.getByRole('link',{name:'Market orders',exact:true}).click();
     await checkLinks();
-    await page.getByRole('link', { name: 'Order list', exact: true }).click();
     await expect(page.getByRole('button', { name: orderNumber, exact: true })).toBeVisible();
     await checkLinks();
     await page.getByRole('link', { name: 'Campaign plan', exact: true }).click();
     await checkPlan();
-    await page.getByText('Orders', { exact: true }).click();
-    await page.getByRole('link', { name: 'Historical orders', exact: true }).click();
+    await page.getByRole('link',{name:'All campaigns',exact:true}).click();
+    const currentRow=page.getByRole('row').filter({has:page.locator('a[href="'+plan+'"]')});
+    await currentRow.getByRole('link', { name: 'Historical orders', exact: true }).click();
     const oldPaperLink = page.locator('a[href="' + archivedOrder + '"]');
     await expect(oldPaperLink).toBeVisible();
     await checkLinks({ history: true });

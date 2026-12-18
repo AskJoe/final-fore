@@ -29,6 +29,8 @@ async function main() {
  await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
  const address=server.address();assert.ok(address&&typeof address!=='string');
  const port=address.port;
+ process.env.FINAL_FORE_APP_ORIGIN='http://127.0.0.1:'+port;
+ process.env.FINAL_FORE_CHATGPT_OAUTH_CLIENT_ID='local-browser-fixture';
  app=next({dev:false,hostname:'127.0.0.1',port});
  await app.prepare();server.on('request',app.getRequestHandler());
  browser=await chromium.launch({headless:true});const context=await browser.newContext({viewport:{width:1440,height:1000}});const page=await context.newPage();
@@ -56,9 +58,16 @@ async function main() {
     await page.goto(base+path);await page.locator(selector).waitFor({state:'visible'});await page.waitForLoadState('networkidle');assert.equal(await page.locator('#message:visible').count(),0,path);pass(path+' loaded');
   }
   {
-    const html=await (await context.request.get(base+'/campaign.html')).text(),script=html.match(/src="(\/campaign\.js\?v=[a-f0-9]{16})"/)?.[1];assert.ok(script);
+    const library=await context.request.get(base+'/campaign.html',{maxRedirects:0});
+    assert.equal(library.status(),307);
+    assert.equal(library.headers().location,'/campaigns');
+    assert.equal(library.headers()['cache-control'],'private, no-store');
+    const plan='/campaign.html?workflow=broadcast&plan=1&id='+browserOrders.campaignId;
+    const response=await context.request.get(base+plan);
+    assert.equal(response.status(),200);
+    const html=await response.text(),script=html.match(/src="(\/campaign\.js\?v=[a-f0-9]{16})"/)?.[1];assert.ok(script);
     assert.equal((await context.request.get(base+script)).headers()['cache-control'],'private, max-age=31536000, immutable');
-    for(const fresh of ['/campaign.js','/campaign.js?v=old','/legacy-orders.js?v=old','/campaign.html','/api/campaigns'])assert.equal((await context.request.get(base+fresh)).headers()['cache-control'],'private, no-store',fresh);
+    for(const fresh of ['/campaign.js','/campaign.js?v=old','/legacy-orders.js?v=old',plan,'/api/campaigns'])assert.equal((await context.request.get(base+fresh)).headers()['cache-control'],'private, no-store',fresh);
     pass('only content-versioned code and styles are browser-cacheable');
   }
   await page.locator('#preview').click();await page.locator('#paper').waitFor({state:'visible'});assert.ok((await page.locator('#paper').innerText()).includes('Weed Man'));await page.pdf({path:'.local-migration/legacy-order-preview.pdf',format:'Letter'});pass('legacy order preview and PDF rendering');
@@ -94,7 +103,9 @@ async function main() {
     pass('an out-of-date saved copy is replaced by the server version');
   }
   for(const path of ['/data.html','/dashboard.html']) {await page.goto(base+path);await page.waitForFunction(()=>document.querySelector('#freshness')?.textContent?.includes('Through'));assert.equal(await page.locator('#load-state:visible').count(),0);pass(path+' reporting snapshot loaded');}
-  await page.screenshot({path:'.local-migration/dashboard-desktop.png',fullPage:true});await page.setViewportSize({width:390,height:844});await page.goto(base+'/campaign.html');await page.waitForLoadState('networkidle');await page.screenshot({path:'.local-migration/campaign-mobile.png',fullPage:true});pass('desktop and mobile screenshots captured');
+  await page.screenshot({path:'.local-migration/dashboard-desktop.png',fullPage:true});await page.setViewportSize({width:390,height:844});
+  await page.goto(base+'/campaign.html?workflow=broadcast&plan=1&id='+browserOrders.campaignId);
+  await page.locator('#campaign-main').waitFor({state:'visible'});await page.waitForLoadState('networkidle');await page.screenshot({path:'.local-migration/campaign-mobile.png',fullPage:true});pass('desktop and mobile screenshots captured');
   await checkDirectory(page,context,base,pass);
   await checkPlanning(page,context,base,mock.store,pass);
   await page.getByRole('button',{name:'Sign out',exact:true}).click();await page.waitForURL('**/login');assert.equal((await context.request.get(base+'/api/table')).status(),401);assert.equal((await context.request.get(base+'/api/directory')).status(),401);pass('sign-out removes access');
