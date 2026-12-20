@@ -1,9 +1,9 @@
 import type {MouseEventHandler} from 'react';
 import '../../epic3/web/campaign-shell.css';
 
-export default function CampaignHeader({title,scope,current,guard,onCalendar,local=false}:{
+export default function CampaignHeader({title,scope,current,guard,onCalendar,local=false,hideTitle=false}:{
  title:string;scope:URLSearchParams;current:'orders'|'calendar'|'checklist';
- guard?:MouseEventHandler<HTMLAnchorElement>;onCalendar?:()=>void;local?:boolean;
+ guard?:MouseEventHandler<HTMLAnchorElement>;onCalendar?:()=>void;local?:boolean;hideTitle?:boolean;
 }){
  const id=scope.get('campaignId');
  const plan=new URLSearchParams({plan:'1',workflow:'broadcast'});
@@ -11,7 +11,7 @@ export default function CampaignHeader({title,scope,current,guard,onCalendar,loc
  const orders=new URLSearchParams(scope);
  orders.set('workbook','1');
  return <header className="campaign-shell">
-  <div><small><a href="/campaigns" onClick={guard}>All campaigns</a>{local?' / Local draft':''}</small><h1>{title||'Campaign'}</h1></div>
+  <div><small><a href="/campaigns" onClick={guard}>All campaigns</a>{local?' / Local draft':''}</small>{!hideTitle&&<h1>{title||'Campaign'}</h1>}</div>
   <nav aria-label="Campaign views">
    <a href={'/campaign.html?'+plan} onClick={guard}>Campaign plan</a>
    <a href={'/campaign/orders?'+orders} aria-current={current==='orders'?'page':undefined} onClick={guard}>Market orders</a>

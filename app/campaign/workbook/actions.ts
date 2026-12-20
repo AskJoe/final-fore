@@ -8,10 +8,10 @@ import {headers} from 'next/headers';
 import {pilotCampaign,hostedMarket} from './hosted';
 import {ordersAdmin} from '@/lib/orders/runtime';
 import {changeMarket} from './order';
-import {database,hosted,marketOrderId} from './local';
+import {database,marketOrderId,usesMarketOrderWorkbook} from './local';
 import {model,validate,type Edits} from './model';
 export async function save(campaign:string,market:string,revision:number,edits:Edits){
- if(hosted((await headers()).get('host'))){
+ if(usesMarketOrderWorkbook((await headers()).get('host'))){
   const {user,supabase}=await requireMember();
   if(campaign!==pilotCampaign)return 'This market uses the regular order editor.';
   const {data}=await supabase.from('ff_records').select('payload').eq('id','campaign:'+campaign).single().throwOnError();
@@ -47,7 +47,7 @@ export async function save(campaign:string,market:string,revision:number,edits:E
 export async function acceptEstimate(campaign:string,market:string,revision:number,lineId:string,
  expected:{imps:number;basis:string;hours:string}){
  const {user,supabase}=await requireMember();
- if(!hosted((await headers()).get('host'))||campaign!==pilotCampaign)throw Error('Invalid campaign.');
+ if(!usesMarketOrderWorkbook((await headers()).get('host'))||campaign!==pilotCampaign)throw Error('Invalid campaign.');
  const {data}=await supabase.from('ff_records').select('payload').eq('id','campaign:'+campaign).single().throwOnError();
  if(!data?.payload.markets.some((row:{marketId:string})=>row.marketId===market))throw Error('Unknown market.');
  const db=ordersAdmin(),orders=orderStore(db),o=await orders.readOrder(await marketOrderId(market));

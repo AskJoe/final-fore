@@ -7,7 +7,7 @@ import { SupabaseStore } from '@/lib/store';
 import { campaignPlanUrl, resolveCampaignRoute } from '@/lib/campaign-routes';
 import { MARKETS } from '@/lib/domain/catalogs';
 import {pilotCampaign} from '../campaign/workbook/hosted';
-import { hosted,isLocal } from '../campaign/workbook/local';
+import { isLocal,usesMarketOrderWorkbook } from '../campaign/workbook/local';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 const redirectPage = (location:string) => new Response(null,{status:307,headers:{...privateHeaders,Location:location}});
@@ -20,7 +20,7 @@ export async function GET(request:Request,context:{params:Promise<{path:string[]
     const store = new SupabaseStore(supabase);
     const params = new URL(request.url).searchParams;
     if(name==='campaign.html'&&!params.get('id'))return redirectPage('/campaigns');
-    if(name==='campaign.html'&&hosted(request.headers.get('host'))&&params.get('id')===pilotCampaign&&!params.has('plan'))
+    if(name==='campaign.html'&&usesMarketOrderWorkbook(request.headers.get('host'))&&params.get('id')===pilotCampaign&&!params.has('plan'))
       return redirectPage('/campaign/workbook');
     if(name==='campaign.html'&&isLocal(request.headers.get('host'))&&!params.has('plan')&&
       (!params.size||params.get('workflow')==='broadcast')){

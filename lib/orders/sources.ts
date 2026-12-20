@@ -762,7 +762,7 @@ function exactLabels(items: string[], desired: string, compare = normalize) {
 }
 
 export async function broadcastOrderResearch(directory: Directory, query: ResearchQuery, load: WorkbookLoader,
-  radioQuoteDetails?: OrderArchive['radioQuoteDetails']) {
+  radioQuoteDetails?: OrderArchive['radioQuoteDetails'], allRows = false) {
   const client = selectedMarket(directory, query.clientId, query.marketId);
   const name = query.sheet;
   if (query.workflow !== 'broadcast' || !['tv','radio','notes','reference','demographics'].includes(name)) {
@@ -770,7 +770,7 @@ export async function broadcastOrderResearch(directory: Directory, query: Resear
   }
   const market = displayMarket(query.marketId);
   const [rep, firm] = [query.rep ?? '', query.firm ?? ''];
-  const searchAll = query.quotesOnly || !!query.quoteFilters || !!query.selection || !!query.shortlist
+  const searchAll = allRows || query.quotesOnly || !!query.quoteFilters || !!query.selection || !!query.shortlist
     || Boolean(query.q?.trim()) || researchSorts.has(query.sort ?? '');
   const viewQuery = {
     filters: { market, client: String(client.id).toUpperCase(), rep, firm },
@@ -842,8 +842,10 @@ export async function broadcastOrderResearch(directory: Directory, query: Resear
   });
   const filtered = filterResearchSelection(quotes, query);
   if (combinePages) orderResearchRows(filtered,view.sheet.columns,query);
-  return { columns:view.sheet.columns,groups:view.sheet.groups,...(combinePages ? paginate(filtered,query.page) :
-    {rows,total:singleView.matches,page:singleView.page,pageCount:singleView.pages}),groupOptions:view.groupFields,
+  const results = allRows ? {rows:filtered,total:filtered.length,page:1,pageCount:1} :
+    combinePages ? paginate(filtered,query.page) :
+      {rows,total:singleView.matches,page:singleView.page,pageCount:singleView.pages};
+  return { columns:view.sheet.columns,groups:view.sheet.groups,...results,groupOptions:view.groupFields,
     filterOptions:options,quoteFacets:facets,marketCoverage,availability:'available' as const };
 }
 

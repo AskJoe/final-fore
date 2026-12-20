@@ -1,0 +1,128 @@
+<div class="heat-map">
+<p id="researchAvailability" role="status" hidden></p>
+ <div class="heat-map-header">
+  <h1>Austin heat map</h1>
+  <div class="view-links" id="medium" aria-label="Medium" role="group">
+   <button type="button" data-med="TV">TV<span class="media-pick-count" data-media-count="TV" aria-hidden="true" hidden></span></button>
+   <button type="button" data-med="Radio">Radio<span class="media-pick-count" data-media-count="Radio" aria-hidden="true" hidden></span></button>
+   <button type="button" data-med="Both" aria-label="Both broadcast media">Both<span class="media-pick-count" data-media-count="Both" aria-hidden="true" hidden></span></button>
+   <button type="button" id="digitalMode" aria-controls="digitalPicker" aria-pressed="false">Digital<span class="media-pick-count" data-media-count="Digital" aria-hidden="true" hidden></span></button>
+  </div>
+  <div class="view-links" id="views" aria-label="Workbook view" role="group">
+   <button type="button" data-view="map">Availability</button>
+   <button type="button" data-view="shows">Shows by time</button>
+   <button type="button" data-view="campaign" id="flightName">Campaign</button>
+   <button type="button" data-view="order" aria-controls="orderPane">Order</button>
+  </div>
+ </div>
+ <section id="shows" aria-label="Shows by time" hidden>
+  <aside class="weekIndex">
+   <div class="indexHead"><h2>Weekly heat</h2><select id="showHeat" aria-label="Heat measure">
+    <option value="Audience">Audience</option><option value="CPM">Low CPM</option><option value="Rate">Low rate</option><option value="Blend">Blend</option><option value="Quality">Quality</option>
+   </select></div>
+   <div class="indexScale"><span id="heatCaption"></span><span class="indexGradient"></span><span id="heatPeak"></span></div>
+   <div id="showIndex" role="group" aria-label="Jump to a day and time"></div>
+   <div class="indexFoot" id="indexFoot"></div>
+  </aside>
+  <div class="showBoard">
+   <div class="showTools">
+    <div class="showToolbar">
+     <div id="highlights" role="group" aria-label="Highlight within each time block"></div>
+     <select id="showFilter" aria-label="Offers to compare"><option value="all">All offers</option><option value="eligible">Eligible only</option><option value="picks">My picks</option></select>
+    </div>
+    <div class="showToolbar">
+     <div class="showContext"><strong id="showsSelected"></strong><span id="showHint"></span></div>
+     <div class="showControls"><button class="link" id="fullDay" hidden>All times</button><button id="showOrder" aria-pressed="true">Austin order <span class="track" aria-hidden="true"></span></button></div>
+    </div>
+   </div>
+   <div class="showDays"><b>Weekdays</b><b>Saturday</b><b>Sunday</b></div>
+   <div id="showBlocks" role="region" aria-label="Programs by day and time" tabindex="0"></div>
+  </div>
+ </section>
+ <div class="space">
+  <section id="picker" aria-label="Available placements">
+   <div id="inlinePlacement"></div>
+   <div id="broadcastPicker">
+   <div class="phead">
+    <div class="bar"><h2 id="pickerName">TV programs</h2><div class="inline small"><select id="screen" aria-label="Buying status"><option value="">All offers</option><option>Eligible</option><option>Negotiate</option><option>Review</option><option>Hold</option><option>Excluded</option><option>Scheduled</option></select><button class="link" id="pending"></button></div></div>
+    <div id="focusBar" hidden class="bar"><div id="focusName"></div><button class="link" id="unfocus">Show all times <i data-icon="x"></i></button></div>
+    <div class="bar mini"><span id="visible"></span><div class="inline small"><button class="link" id="all">Select all</button><button class="link" id="top">Top 15</button><button class="link" id="none">Clear</button></div></div>
+   </div>
+   <div id="sort" class="lrow" role="group" aria-label="Sort and filter placements">
+    <form id="columnFilter" aria-labelledby="columnFilterTitle" hidden>
+     <strong id="columnFilterTitle"></strong>
+     <label id="columnSearchField" hidden>Show or station<input id="columnQuery" type="search" autocomplete="off"></label>
+     <div class="columnBounds">
+      <label><span id="columnMinLabel">Min</span><input id="columnMin" placeholder="Any"></label>
+      <label><span id="columnMaxLabel">Max</span><input id="columnMax" placeholder="Any"></label>
+     </div>
+     <div class="columnFilterActions">
+      <button type="button" id="clearColumnFilter" class="link">Clear filter</button>
+      <button type="submit" class="primary">Apply</button>
+     </div>
+    </form>
+   </div>
+   <div id="list"></div>
+   <div id="foot"></div>
+   </div>
+   <section id="digitalPicker" aria-labelledby="digitalPickerTitle" hidden>
+    <div class="digitalToolbar">
+     <div>
+      <h2 id="digitalPickerTitle">Digital placements</h2>
+      <p id="digitalSelection"></p>
+     </div>
+     <div class="inline small">
+      <button type="button" id="selectDigital" class="link">Select all</button>
+      <button type="button" id="clearDigital" class="link">Clear</button>
+     </div>
+    </div>
+    <div id="digitalList"></div>
+   </section>
+  </section>
+  <div id="paneDivider" role="separator" aria-label="Resize offer and preview panes" aria-orientation="vertical"
+       aria-controls="picker previewPane" aria-valuemin="0" aria-valuemax="100" aria-valuenow="47" tabindex="0"></div>
+  <section id="previewPane" aria-label="Right pane">
+   <div id="orderZoom" class="orderZoom" role="group" aria-label="Order zoom" hidden>
+    <button id="zoomOut" type="button" aria-label="Zoom out">−</button>
+    <button id="zoomReset" type="button" title="Reset to 100%">100%</button>
+    <button id="zoomIn" type="button" aria-label="Zoom in">+</button>
+    <button id="zoomFit" type="button" aria-pressed="false">Fit</button>
+   </div>
+   <section id="week" aria-label="Weekly heat map">
+   <div class="bar head"><h2 id="panelName">Weekly heat map</h2>
+   <div class="switch" id="layers" role="group" aria-label="Heat measure">
+    <button data-layer="Audience">Audience</button><button data-layer="Blend">Blend</button><button data-layer="CPM">Low CPM</button><button data-layer="Rate">Low rate</button><button data-layer="Quality">Quality</button>
+   </div></div>
+   <div id="layerScope" class="bar">
+    <div class="switch" role="group" aria-label="Programs contributing to heat">
+     <button data-scope="all">All offers <span id="allCount"></span></button>
+     <button data-scope="selected">Checked only <span id="choiceCount"></span></button>
+    </div>
+    <button id="heatSwitch" type="button" aria-pressed="true">Heat colors<span class="track" aria-hidden="true"></span></button>
+   </div>
+   <div class="metrics" id="metrics" aria-live="polite"></div>
+   <div class="bar guide">
+    <div class="inline small">
+     <button id="krista" type="button" aria-pressed="false" title="Overlay the saved Austin order windows">Austin order <span class="track" aria-hidden="true"></span></button>
+     <button class="link" id="pickedList" hidden></button>
+    </div>
+    <div class="inline small">Lower <div id="scale"></div> Higher</div>
+   </div>
+   <div id="campaign" hidden></div>
+   <div class="bar" id="jump" hidden><button class="link" id="returnWeeks">All weeks</button><select id="weekSelect" aria-label="Scheduled week"></select></div>
+   <div id="grid" role="group" aria-label="Recurring time windows"></div>
+   <div id="readout"></div>
+   <div id="source"></div>
+   </section>
+   <section id="orderPane" aria-label="Order preview" hidden>
+    <div id="orderScroller" aria-label="Client media order">
+     <p id="orderEmpty" hidden>Check an offer to add it to the order preview.</p>
+     <div id="orderDocument" aria-label="Client Media Order" hidden></div>
+    </div>
+   </section>
+  </section>
+ </div>
+</div>
+<dialog id="dialog" aria-labelledby="title"><div class="bar"><h2 id="title"></h2><button id="close" class="plain" aria-label="Close"><i data-icon="x"></i></button></div><section id="inside"></section><footer id="actions"></footer></dialog>
+<div id="live" role="status" class="sr"></div>
+<div id="tip" role="group" aria-labelledby="tipTitle" hidden></div>

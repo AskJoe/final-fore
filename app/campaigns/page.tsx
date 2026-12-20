@@ -1,5 +1,5 @@
 import {headers} from 'next/headers';
-import {hosted} from '../campaign/workbook/local';
+import {usesMarketOrderWorkbook} from '../campaign/workbook/local';
 import {pilotCampaign} from '../campaign/workbook/hosted';
 import {redirect} from 'next/navigation';
 import {AccessError,requireMember} from '@/lib/access';
@@ -23,11 +23,11 @@ export default async function Page({searchParams}:{searchParams:Promise<{create?
  const [records,{data},params]=await Promise.all([store.list('campaign'),new Service(store).directory(),searchParams]);
  const clients=data.clients.map(c=>({id:c.id,name:c.name,brand:c.brand,active:c.active,
   markets:c.marketIds.map((id:string)=>MARKETS[id]?.name||id)}));
- const live=hosted((await headers()).get("host"));
+ const marketWorkbook=usesMarketOrderWorkbook((await headers()).get("host"));
  const campaigns:Campaign[]=records.map(({payload:p,updated_at})=>{
   const client=clients.find(c=>c.id===(p.clientId==='weed-man'?'epic3':p.clientId));
   const legacy=p.workflow!=='broadcast';
-  return {workbook:live&&p.id===pilotCampaign,clientId:client?.id||p.clientId,id:p.id,name:p.name,year:p.year,client:client?.name||p.clientName||p.clientId,
+  return {workbook:marketWorkbook&&p.id===pilotCampaign,clientId:client?.id||p.clientId,id:p.id,name:p.name,year:p.year,client:client?.name||p.clientName||p.clientId,
    brand:client?.brand||p.brand||'',start:p.start,end:p.end,budget:p.budget??null,updated:updated_at,
    count:p.markets.length,legacy,archive:legacy?p.markets.map((m:{marketId:string;name?:string;override?:number;channels?:Record<string,number|null>;start?:string;end?:string;region:string})=>({
     channels:Object.entries(m.channels||{}).flatMap(([id,value])=>value===null?[]:[{name:CHANNELS[id]?.name||id,value}]),
