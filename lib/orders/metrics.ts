@@ -25,23 +25,13 @@ export function orderLineCharges(line: PricedLine) {
   return { media, fee, due: media === null || fee === null ? null : media + fee };
 }
 
-export function orderMediaBreakdown(lines: Pick<OrderLine, 'media' | keyof PricedLine>[]) {
-  const totals = { broadcast: { amount: 0, priced: 0, unpriced: 0 }, digital: { amount: 0, priced: 0, unpriced: 0 } };
+export function orderMediaTotals(lines: Pick<OrderLine, 'media' | keyof PricedLine>[]) {
+  const totals = { broadcast: 0, digital: 0 };
   for (const line of lines) {
-    const bucket = totals[isBroadcastPlacement(line) ? 'broadcast' : 'digital'];
-    const due = orderLineCharges(line).due;
-    if (due === null) bucket.unpriced++;
-    else {
-      bucket.amount += due;
-      bucket.priced++;
-    }
+    const bucket = isBroadcastPlacement(line) ? 'broadcast' : 'digital';
+    totals[bucket] += orderLineCharges(line).due ?? 0;
   }
   return totals;
-}
-
-export function orderMediaTotals(lines: Parameters<typeof orderMediaBreakdown>[0]) {
-  const {broadcast,digital}=orderMediaBreakdown(lines);
-  return {broadcast:broadcast.amount,digital:digital.amount};
 }
 
 export function calculatedOrderCpm(line: Pick<OrderLine,'rate'|'quantity'|'amount'|'impressions'|'audience'|'noCharge'>): number | null {

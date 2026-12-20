@@ -2,7 +2,7 @@ import { App } from '@modelcontextprotocol/ext-apps';
 import { z } from 'zod/v4';
 import type { CampaignScope } from '../../lib/order-assistant/campaign-scope';
 import type { CampaignPlanner } from '../../lib/order-assistant/campaign-service';
-import type { MediaFilter, RadioPattern, RadioStrategy, Spot } from '../../lib/order-assistant/campaign-planning';
+import { selectedOfferTotal, type MediaFilter, type RadioPattern, type RadioStrategy, type Spot } from '../../lib/order-assistant/campaign-planning';
 import { defaultCampaignSort, nextCampaignSort, percentageChange, sortCampaignSpots, type CampaignSort, type SortKey } from './campaign-sort';
 
 type Picker = Awaited<ReturnType<CampaignPlanner['picker']>>;
@@ -522,42 +522,39 @@ function renderSpots() {
 function renderBudget(campaign:Campaign) {
   const market=campaign.markets.find(row=>row.id===state.active);
   const budget=market?.budget;
-  const placed=marketData.get(state.active)?.placedMedia;
+  const data=marketData.get(state.active);
+  const selected=selectedOfferTotal(
+    state.selections[state.active]?.ids??[],
+    data ? [...data.offers,...data.tvNegotiation] : [],
+  );
   const amount=(value:number|null|undefined)=>value==null?'?':currency(value);
-  const spend=(value:NonNullable<Offers['placedMedia']>['broadcast']|undefined)=>{
-    if (!value || (value.unpriced && !value.priced)) return '?';
-    return currency(value.amount)+(value.unpriced?' + ?':'');
-  };
+  const selectedAmount=selected.unpriced && !selected.priced ? '?' :
+    currency(selected.amount)+(selected.unpriced?' + ?':'');
   const table=element('table',undefined,'market-budget');
   const caption=element('caption',market?market.name+' budget':'Market budget');
   if (budget?.sharedWith) caption.append(element('small','Shared with '+budget.sharedWith));
   table.append(caption);
   const head=element('thead');
   const headings=element('tr');
-  for (const label of ['', 'Budgeted', 'On saved order']) {
+  for (const label of ['', 'Budgeted', 'Selected']) {
     const column=element('th',label);
     column.scope='col';
+    if (label==='Selected') column.append(element('small','One spot per pick'));
     headings.append(column);
   }
   head.append(headings);
   table.append(head);
-  const savedTotal=placed ? {
-    amount:placed.broadcast.amount+placed.digital.amount,
-    priced:placed.broadcast.priced+placed.digital.priced,
-    unpriced:placed.broadcast.unpriced+placed.digital.unpriced,
-  } : undefined;
   const rows=element('tbody');
-  for (const [label,budgeted,saved] of [
-    ['Total',amount(budget?.allocation),spend(savedTotal)],
-    ['Broadcast',amount(budget?.broadcast),spend(placed?.broadcast)],
-    ['Digital',amount(budget?.digital),spend(placed?.digital)],
-    ['Weather reserve',amount(budget?.weatherReserve),'—'],
+  for (const [label,budgeted,selectionAmount] of [
+    ['Total',amount(budget?.allocation),selectedAmount],
+    ['Broadcast',amount(budget?.broadcast),selectedAmount],
+    ['Digital',amount(budget?.digital),currency(0)],
   ]) {
     const row=element('tr');
     const title=element('th',label);
     title.scope='row';
     row.append(title);
-    for (const value of [budgeted,saved]) {
+    for (const value of [budgeted,selectionAmount]) {
       const cell=element('td',value);
       if (value.includes('?')) cell.setAttribute('title',value==='?'?'Amount unavailable':'Includes unpriced placements');
       row.append(cell);

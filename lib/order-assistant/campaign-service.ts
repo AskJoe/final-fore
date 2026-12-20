@@ -5,7 +5,7 @@ import { publishedLibrary } from '../instruction-library/store';
 import { heatMapDataset } from '../orders/heat-map-dataset';
 import { marketOrderKey } from '../orders/market-order';
 import { reviewOrderNegotiations } from '../orders/negotiations';
-import { orderLineCharges, orderMediaBreakdown } from '../orders/metrics';
+import { orderLineCharges } from '../orders/metrics';
 import { loadBuyingPolicy } from '../orders/order-policy';
 import type { OrderRuntime } from '../orders/runtime';
 import { broadcastOrderResearch } from '../orders/sources';
@@ -26,7 +26,7 @@ type Region = { id: string; name: string };
 type Market = {
   id: string; name: string; region: string; flight: Flight | null;
   radioBudget: number | null; sharedBudget: boolean;
-  budget: { allocation: number | null; weatherReserve: number | null; broadcast: number | null; digital: number | null; sharedWith: string | null };
+  budget: { allocation: number | null; broadcast: number | null; digital: number | null; sharedWith: string | null };
 };
 type Campaign = { id: string; name: string; clientId: string; year: number; revision: number; regions: Region[]; markets: Market[] };
 type Picker = {
@@ -95,7 +95,6 @@ export class CampaignPlanner {
           sharedBudget: Boolean(row.sharedBudgetMarketId),
           budget: {
             allocation:money(owner?.override),
-            weatherReserve:money(owner?.channels?.r3),
             broadcast:budgetedMedia(owner?.channels,'broadcast'),
             digital:budgetedMedia(owner?.channels,'digital'),
             sharedWith:owner && owner!==row ? String(owner.name || MARKETS[owner.marketId]?.name || owner.marketId) : null,
@@ -239,7 +238,6 @@ export class CampaignPlanner {
     return {
       market:{...market,flight,orderRevision:saved?.revision??null}, campaign:{id:campaign.id,revision:campaign.revision,name:campaign.name,year:scope.year},
       media:input.media, offers, tvNegotiation, savedLines,
-      placedMedia:saved?orderMediaBreakdown(doc.lines):null,
       negotiations,negotiationNeedsVerification:needsVerification, rules:enabled?campaignBuyingRules:[],
       offerRevision:canonicalDigest({offers,tvNegotiation,policy:policy.effective}),
       libraryRevision:library.client?.revision??null, enabled, policy:policy.effective,

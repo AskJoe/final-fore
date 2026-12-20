@@ -78,6 +78,20 @@ export function rankSpots(spots: Spot[], limit: number) {
     }).slice(0, limit);
 }
 
+export function selectedOfferTotal(ids: readonly string[], offers: readonly Pick<Spot,'id'|'rate'>[]) {
+  const rates=new Map(offers.map(offer=>[offer.id,offer.rate]));
+  const total={amount:0,priced:0,unpriced:0};
+  for (const id of new Set(ids)) {
+    const rate=rates.get(id);
+    if (rate==null) total.unpriced++;
+    else {
+      total.amount+=rate;
+      total.priced++;
+    }
+  }
+  return total;
+}
+
 function daysInFlight(flight: Flight, days: number[]) {
   const from = Date.parse(flight.start);
   const through = Date.parse(flight.end);
