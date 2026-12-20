@@ -1246,7 +1246,7 @@ function detail(r,focusRate=false,editingRate=false){
   '<div class="rateActions"><button type="button" class="secondary" id="cancelRateEdit">Cancel</button>'+
   '<button type="submit" class="primary">Save</button></div>'+
   (editor.proposal?'<label><input id="needsNegotiation" type="checkbox" '+(offerStatus(r)==='Negotiate'?'checked':'')+'> Needs negotiation</label>':'')+
-  '<small id="negotiationStatus">'+(editor.proposal?'Leave the rate blank to flag a placement without a target.':'Save a blank or zero to clear the proposal.')+'</small></form>':
+  '<small id="negotiationStatus">'+(editor.proposal?'Leave the rate blank to flag a placement without a target.':'Save a blank or zero to clear the proposal.')+'</small><small id="negotiationSaveStatus" role="status"></small></form>':
   '<div id="rateNegotiation"><div class="rateActions"><span>'+esc(rateDisplay)+'</span>'+
   '<button type="button" class="secondary" id="editNegotiatedRate" aria-label="Edit negotiated rate">Edit</button>'+
   (pick(r)?'<button type="button" class="primary" id="approveRate" '+(proposed==null?'disabled':'')+'>'+ (editor.proposal?'Use rate in draft':'Approve rate')+'</button>':'')+'</div>'+
@@ -1266,14 +1266,19 @@ function detail(r,focusRate=false,editingRate=false){
   const input=$('#negotiatedRate');
   $('#cancelRateEdit').onclick=()=>detail(r,true);
   if(editor.proposal)input.oninput=()=>{if(input.valueAsNumber>0)$('#needsNegotiation').checked=true};
-  $('#rateNegotiation').onsubmit=event=>{
+  $('#rateNegotiation').onsubmit=async event=>{
    event.preventDefault();
    const next=positiveRate(Math.round(input.valueAsNumber*100));
    if(editor.proposal){
     const active=$('#needsNegotiation').checked;
     const target=active?next:null;
-    saveChange(()=>{state.negotiations[r.id]={proposed:target,active}},'Draft negotiation updated');
-    editor.onNegotiation(pick(r).original.id,{target,active});
+    const status=$('#negotiationSaveStatus');
+    modalBusy(true);
+    status.textContent='Saving negotiation…';
+    const error=await editor.onNegotiation(pick(r).original.id,{target,active});
+    modalBusy(false);
+    if(error){status.textContent=error;return}
+    saveChange(()=>{state.negotiations[r.id]={proposed:target,active}},'Draft negotiation saved');
    }else if(next!==proposed)saveChange(()=>{
     state.negotiations[r.id]={proposed:next};
    },next==null?'Negotiation proposal cleared':'Negotiation proposal saved');

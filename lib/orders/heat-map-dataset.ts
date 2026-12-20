@@ -62,14 +62,15 @@ function card(input:{id:string;medium:Medium;station:string;program:string;slot:
 type DatasetOptions={
  market:string;marketId:string;orderId:string;campaign:string;revision:number;year:number;budget:number;
  sheets?:Sheets;unavailable?:Medium[];priorRates?:Partial<Record<Medium,PriorRate[]>>;
- includeResearch?:boolean;
+ includeResearch?:boolean;orderSource?:string;
  priorPlacements?:PriorBroadcastPlacement[];
 };
 
 export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
  const {market,marketId,orderId,campaign,revision,year,budget,sheets,unavailable}=options;
  const flight=dateRange(doc);
- const sources:Record<string,{name:string}>={saved:{name:'Saved market order'}};
+ const orderSource=options.orderSource??'Saved market order';
+ const sources:Record<string,{name:string}>={saved:{name:orderSource}};
  const columns={TV:[] as string[],Radio:[] as string[]};
  const records:{id:string;source:string;loc:string;market:string;med:Medium;kind:string;c:CellValue[];card:string|null}[]=[];
  const cards:ReturnType<typeof card>[]=[];
@@ -151,7 +152,7 @@ export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
   const c=columns[medium].map(label=>label==='Station'?line.station:label==='Program'?detail.program:
    label==='Schedule'||label==='Daypart'?slot:label==='Spot rate'&&line.rate!=null?{value:line.rate/100,unit:'USD',locator:'',raw:String(line.rate/100)}:
    label==='Audience count'||label==='AQH (people)'?audience:null);
-  records.push({id:researchKey,source:'saved',loc:'Revision '+revision,market,med:medium,kind:'Saved order',c,card:id});
+  records.push({id:researchKey,source:'saved',loc:(options.orderSource?'Source revision ':'Revision ')+revision,market,med:medium,kind:options.orderSource??'Saved order',c,card:id});
   const prior=priorRate[medium](line.station,detail.program,line.days,slot,line.format);
   cards.unshift(card({id,medium,station:line.station,program:detail.program,slot,window,rate:line.rate,quoted:line.rateApproval?.originalRate??line.rate,approvedRate:line.rateApproval?.rate,audience,
    source:'saved',record:researchKey,scheduleWindow,book:sourceFact(line,'Book'),flight:[line.start,line.end].filter(Boolean).join(' – '),

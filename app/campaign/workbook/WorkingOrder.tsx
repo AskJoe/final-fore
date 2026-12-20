@@ -34,64 +34,28 @@ function amount(document:OrderDocument) {
   return {known,unpriced};
 }
 
-function editableLine(original:OrderLine,data:FormData,market:string):OrderLine {
+function newLine(original:OrderLine,data:FormData):OrderLine {
   const media=value(data,'media') as OrderLine['media'];
   const digital=media==='Digital';
-  const station=value(data,'station'),program=value(data,'program'),format=value(data,'format'),days=value(data,'days');
-  const start=value(data,'start'),end=value(data,'end');
-  const rate=digital?null:number(data,'rate',100),spots=digital?null:number(data,'quantity');
-  const priorWeekly=original.workbook?.weekly??'';
-  const enteredWeekly=digital?'':value(data,'weekly').replace(/\s+/g,' ');
-  const weekly=enteredWeekly===priorWeekly && spots!==original.quantity?'':enteredWeekly;
+  const weekly=digital?'':value(data,'weekly').replace(/\s+/g,' ');
   if(weekly && (!/^\d{1,6}( \d{1,6})*$/.test(weekly) || weekly.split(' ').length>53))
     throw Error('Enter up to 53 weekly spot counts separated by spaces.');
-
-  const placementChanged=station!==original.station || program!==original.program ||
-    format!==original.format || media!==original.media || days!==original.days;
-  const counts=weekly?weekly.split(' ').map(Number):null;
-  const quantity=counts?counts.reduce((total,count)=>total+count,0):spots;
-  const scheduleChanged=placementChanged || quantity!==original.quantity || start!==original.start ||
-    end!==original.end || weekly!==priorWeekly;
-  const enteredAmount=number(data,'amount',100);
-  const lineAmount=!digital && enteredAmount===original.amount && original.rate!=null && original.quantity!=null &&
-    original.rate*original.quantity===original.amount && (rate!==original.rate || quantity!==original.quantity)
-    ? null : enteredAmount;
-  const fee=digital?number(data,'fee',100):null;
-  const noCharge=data.has('noCharge');
-  const sameCharge=lineAmount===original.amount && fee===(original.feeBasisPoints??null) && noCharge===original.noCharge;
-  const sameRate=rate===original.rate && !placementChanged && start===original.start && end===original.end;
-  const currentNotes=original.workbook?.internalNotes??original.notes;
-  const notes=String(data.get('notes')??'');
-  let impressions=number(data,'impressions');
-  if(impressions===original.impressions && placementChanged)impressions=null;
-  else if(!digital && impressions===original.impressions && quantity!==original.quantity)
-    impressions=original.audience!=null && quantity!=null?original.audience*quantity:null;
-  const next:OrderLine={
-    ...original,marketId:market,media,station,program,format,days,start,end,rate,quantity,
-    amount:lineAmount,feeBasisPoints:fee,noCharge,notes:original.workbook?original.notes:notes,
-    impressions,
+  const counts=weekly?weekly.split(' ').map(Number):[];
+  const station=value(data,'station'),program=value(data,'program');
+  if(!station&&!program)throw Error('Enter a station or placement name.');
+  const line:OrderLine={
+    ...original,media,station,program,format:value(data,'format'),days:value(data,'days'),
+    start:value(data,'start'),end:value(data,'end'),rate:digital?null:number(data,'rate',100),
+    quantity:digital?null:counts.length?counts.reduce((total,count)=>total+count,0):number(data,'quantity'),
+    amount:number(data,'amount',100),feeBasisPoints:digital?number(data,'fee',100):null,
+    noCharge:data.has('noCharge'),notes:String(data.get('notes')??''),impressions:number(data,'impressions'),
   };
-  if(!sameRate)delete next.rateApproval;
-  if(placementChanged){
-    delete next.source;
-    delete next.audience;
-    delete next.cpm;
-    delete next.reportedCpm;
+  if(counts.length){
+    line.weeks=counts.filter(Boolean).length;
+    line.spotsPerWeek=counts.every(count=>count===counts[0])?counts[0]:null;
+    line.workbook={vendor:'',terms:'',fixedCPM:null,weekly,internalNotes:line.notes};
   }
-  if(!sameCharge || !digital)delete next.inclusiveCapCents;
-  if(scheduleChanged){
-    delete next.spotAssignments;
-    next.weeks=counts?.length??null;
-    next.spotsPerDay=null;
-    next.spotsPerWeek=counts?.length && counts.every(count=>count===counts[0])?counts[0]:null;
-  }
-  if(original.workbook || weekly || currentNotes!==notes)next.workbook={
-    vendor:'',terms:'',fixedCPM:null,...original.workbook,weekly,internalNotes:notes,
-  };
-  if(next.workbook && (scheduleChanged || !sameRate || !sameCharge || impressions!==original.impressions))
-    delete next.workbook.approved;
-  next.calculatedCpm=calculatedOrderCpm(next);
-  return next;
+  return {...line,calculatedCpm:calculatedOrderCpm(line)};
 }
 
 function blankLine(market:string,document:OrderDocument):OrderLine {
@@ -108,14 +72,16 @@ export default function WorkingOrder({campaign,market,year,onDirty}: {
   const [rationaleOpen,setRationaleOpen]=useState(false);
   const [latestRationale,setLatestRationale]=useState<SavedRationale>();
   const [currentDocument,setCurrentDocument]=useState<OrderDocument|null>(null);
-  const [document,setDocument]=useState<OrderDocument|null>(null);
-  const [terms,setTerms]=useState<DraftNegotiations>(emptyTerms);
+  const document=draft?.document;
+  const terms=draft?.negotiations??emptyTerms;
+  const sourceRevision=draft?.sourceRevision;
+  const saving=useRef(false);
   const [history,setHistory]=useState<PriorHistory>([]);
   const [modalOpen,setModalOpen]=useState(false);
   const [pdfBusy,setPdfBusy]=useState(false);
   const [proposals,setProposals]=useState<Proposal[]>([]);
   const [proposal,setProposal]=useState('');
-  const [editing,setEditing]=useState<OrderLine|null>(null);
+  const [adding,setAdding]=useState<OrderLine|null>(null);
   const [busy,setBusy]=useState(true);
   const [message,setMessage]=useState('');
   const [error,setError]=useState('');
@@ -124,10 +90,7 @@ export default function WorkingOrder({campaign,market,year,onDirty}: {
 
   function accept(next:Draft) {
     setDraft(next);
-    setDocument(next.document);
-    setTerms(next.negotiations??emptyTerms);
     setLatestRationale(next.rationale);
-    setEditing(null);
   }
 
   useEffect(()=>{
@@ -137,11 +100,8 @@ export default function WorkingOrder({campaign,market,year,onDirty}: {
     openWorkingOrder(reference).then(result=>{
       if(!active)return;
       if(!result.value){setError(result.error);return;}
-      setDraft(result.value.draft);
-      setLatestRationale(result.value.draft.rationale);
+      accept(result.value.draft);
       setCurrentDocument(result.value.currentDocument??result.value.draft.document);
-      setDocument(result.value.draft.document);
-      setTerms(result.value.draft.negotiations??emptyTerms);
       setHistory(result.value.history??[]);
       setProposal('');
       setProposals(result.value.proposals);
@@ -150,19 +110,27 @@ export default function WorkingOrder({campaign,market,year,onDirty}: {
     return ()=>{active=false;};
   },[reference,attempt]);
 
-  async function save() {
-    if(!draft || !document || busy)return;
+  async function save(next:OrderDocument,nextTerms:DraftNegotiations,keepPreview=false) {
+    if(!draft || busy || saving.current)return 'Wait for the current draft save to finish.';
+    saving.current=true;
     setBusy(true);setError('');setMessage('');
     try {
-      const result=await saveWorkingOrder(reference,{revision:draft.revision,sourceRevision:draft.sourceRevision},document,terms);
-      if(result.value){accept(result.value);setMessage('Proposed order saved.');}
-      else setError(result.error);
-    } catch {setError('Unable to save the proposed order. Your edits are still here.');}
-    finally {setBusy(false);}
+      const result=await saveWorkingOrder(reference,{revision:draft.revision,sourceRevision:draft.sourceRevision},next,nextTerms);
+      if(!result.value)return result.error;
+      // A negotiation target alone does not change the print data. Keep the open rate editor mounted.
+      accept(keepPreview?{...result.value,document:draft.document}:result.value);
+      setMessage('Proposed order saved.');
+      return null;
+    } catch {
+      return 'Unable to save the proposed order. Try again.';
+    } finally {
+      saving.current=false;
+      setBusy(false);
+    }
   }
 
   async function importProposal() {
-    if(!draft || document!==draft.document || terms!==(draft.negotiations??emptyTerms) || !proposal || busy)return;
+    if(!draft || !proposal || busy || saving.current)return;
     setBusy(true);setError('');setMessage('');
     try {
       const result=await importFrankiePlacements(reference,{revision:draft.revision,sourceRevision:draft.sourceRevision},proposal);
@@ -172,10 +140,11 @@ export default function WorkingOrder({campaign,market,year,onDirty}: {
     finally {setBusy(false);}
   }
 
-  const dataset=useMemo(()=>document&&draft?heatMapDataset({...document,number:''},{
-    market:market.title,marketId:market.id,orderId:market.order,campaign,revision:draft.revision,year,budget:market.available,
+  const dataset=useMemo(()=>document&&sourceRevision!=null?heatMapDataset({...document,number:''},{
+    market:market.title,marketId:market.id,orderId:market.order,campaign,revision:sourceRevision,year,budget:market.available,
     priorRates:{TV:history.filter(line=>line.media==='TV'),Radio:history.filter(line=>line.media==='Radio')},
-  }):null,[document,draft,campaign,market.id,market.order,market.title,market.available,year,history]);
+    orderSource:'Frankie’s Proposed Order',
+  }):null,[document,sourceRevision,campaign,market.id,market.order,market.title,market.available,year,history]);
 
   async function downloadPdf() {
     if(!document || pdfBusy)return;
@@ -192,8 +161,7 @@ export default function WorkingOrder({campaign,market,year,onDirty}: {
     finally {setPdfBusy(false);}
   }
 
-  const dirty=!!draft&&(document!==draft.document || terms!==(draft.negotiations??emptyTerms));
-  useEffect(()=>{onDirty(dirty||modalOpen||!!editing);},[dirty,modalOpen,editing,onDirty]);
+  useEffect(()=>{onDirty(modalOpen||!!adding||busy);},[modalOpen,adding,busy,onDirty]);
 
   async function showRationale() {
     if(busy)return;
@@ -202,8 +170,7 @@ export default function WorkingOrder({campaign,market,year,onDirty}: {
       const result=await openWorkingOrder(reference);
       if(result.value){
         const {draft:latest,currentDocument:baseline}=result.value;
-        if(!dirty)accept(latest);
-        else setLatestRationale(latest.rationale);
+        accept(latest);
         setCurrentDocument(baseline??latest.document);
       }else setError(result.error);
     } catch {setError('Unable to refresh the saved rationale.');}
@@ -218,14 +185,8 @@ export default function WorkingOrder({campaign,market,year,onDirty}: {
   const proposed=amount(document);
   const currentCount=market.lines.reduce((total,line)=>total+line.amount,0);
   const difference=proposed.known-currentCount;
-  const setNegotiation=(id:string,value:DraftNegotiations[string])=>{
-    setTerms(current=>({...current,[id]:value}));
-    setMessage('');
-  };
-  const update=(lines:OrderLine[])=>{
-    setDocument({...document,lines});
-    setMessage('');
-  };
+  const setNegotiation=(id:string,value:DraftNegotiations[string])=>
+    save(document,{...terms,[id]:value},true);
   const changeBroadcast=async(input:BroadcastChange)=>{
     if(busy)return 'Wait for the current draft save to finish.';
     const parsed=broadcastChangeSchema.safeParse(input);
@@ -242,31 +203,28 @@ export default function WorkingOrder({campaign,market,year,onDirty}: {
       next={...original,rate:change.rate,amount:null};
       delete next.rateApproval;
       next.calculatedCpm=calculatedOrderCpm(next);
-      setNegotiation(original.id,{active:false,target:null});
     }
     if(next.workbook){
       next.workbook={...next.workbook};
       delete next.workbook.approved;
     }
-    update(document.lines.map(line=>line===original?next:line));
-    setModalOpen(false);
-    return null;
+    const nextTerms=change.kind==='rate'?{...terms,[original.id]:{active:false,target:null}}:terms;
+    const error=await save({...document,lines:document.lines.map(line=>line===original?next:line)},nextTerms);
+    if(!error)setModalOpen(false);
+    return error;
   };
-  const startEdit=(line:OrderLine)=>{
-    setEditing(line);
-  };
-  const closeEdit=()=>{
-    setEditing(null);
+  const closeAdd=()=>{
+    setAdding(null);
     setError('');
   };
-  const edit=(event:FormEvent<HTMLFormElement>)=>{
+  const add=async(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault();
-    if(!editing)return;
+    if(!adding || busy)return;
     try {
-      const next=editableLine(editing,new FormData(event.currentTarget),market.id);
-      if(!next.station&&!next.program)throw Error('Enter a station or placement name.');
-      update(document.lines.some(line=>line.id===next.id)?document.lines.map(line=>line.id===next.id?next:line):[...document.lines,next]);
-      setEditing(null);setError('');
+      const line=newLine(adding,new FormData(event.currentTarget));
+      const error=await save({...document,lines:[...document.lines,line]},terms);
+      if(error)setError(error);
+      else closeAdd();
     } catch(problem){setError(problem instanceof Error?problem.message:'Check this placement.');}
   };
 
@@ -278,53 +236,44 @@ export default function WorkingOrder({campaign,market,year,onDirty}: {
     </dl>
     <p className="wb-proposed-version">Copied from order revision {draft.sourceRevision}{draft.sourceRevision!==market.revision?' · Current order revision '+market.revision:''}</p>
     <div className="wb-proposed-tools">
-      <button type="button" className="wb-rationale-trigger" disabled={busy||modalOpen||!!editing} onClick={()=>void showRationale()}>
+      <button type="button" className="wb-rationale-trigger" disabled={busy||modalOpen||!!adding} onClick={()=>void showRationale()}>
         <span aria-hidden="true">ⓘ</span> Why this order
       </button>
-      <button type="button" disabled={pdfBusy || !!editing || modalOpen || !document.lines.length} onClick={()=>void downloadPdf()}>
+      <button type="button" disabled={pdfBusy || !!adding || modalOpen || !document.lines.length} onClick={()=>void downloadPdf()}>
         {pdfBusy?'Preparing PDF…':'Download proposed PDF'}
       </button>
-      <button type="button" disabled={busy || !!editing || modalOpen || document.lines.length>=200} onClick={()=>startEdit(blankLine(market.id,document))}>Add placement</button>
-      <button type="button" className="primary" disabled={busy || !!editing || modalOpen || !dirty && draft.revision>0} onClick={()=>void save()}>
-        {draft.revision>0?'Save proposed order':'Save working copy'}
-      </button>
-      {dirty&&!editing&&<button type="button" disabled={busy||modalOpen} onClick={()=>{accept(draft);setError('');setMessage('');}}>Discard unsaved edits</button>}
-      {!dirty&&!editing&&error&&<button type="button" disabled={busy} onClick={()=>setAttempt(n=>n+1)}>Reload draft</button>}
+      <button type="button" disabled={busy || !!adding || modalOpen || document.lines.length>=200} onClick={()=>{setError('');setAdding(blankLine(market.id,document));}}>Add placement</button>
+      {draft.revision===0&&<button type="button" className="primary" disabled={busy||!!adding||modalOpen}
+        onClick={async()=>{const error=await save(document,terms);if(error)setError(error);}}>Save working copy</button>}
+      {!adding&&error&&<button type="button" disabled={busy} onClick={()=>setAttempt(n=>n+1)}>Reload draft</button>}
     </div>
     {!!proposals.length&&<div className="wb-proposed-tools">
       <select aria-label="Frankie proposal" value={proposal} onChange={event=>setProposal(event.currentTarget.value)} disabled={busy}>
         <option value="">Choose a Frankie proposal</option>
         {proposals.map(item=><option key={item.id} value={item.id}>{item.sheet.toUpperCase()} · {new Date(item.createdAt).toLocaleString()}</option>)}
       </select>
-      <button type="button" disabled={busy || dirty || !!editing || modalOpen || !proposal || draft.revision===0} onClick={()=>void importProposal()}>Add to proposed order</button>
+      <button type="button" disabled={busy || !!adding || modalOpen || !proposal || draft.revision===0} onClick={()=>void importProposal()}>Add to proposed order</button>
     </div>}
     {message&&<p role="status">{message}</p>}
-    {error&&!editing&&<p role="alert">{error}</p>}
-    {editing&&<PlacementForm key={editing.id} line={editing} onSubmit={edit} close={closeEdit} error={error}
-      duplicate={document.lines.length<200&&document.lines.some(line=>line.id===editing.id)?
-        ()=>startEdit({...editing,id:crypto.randomUUID()}):undefined}
-      remove={document.lines.some(line=>line.id===editing.id)?
-        ()=>{update(document.lines.filter(line=>line.id!==editing.id));setEditing(null);}:undefined}/>}
+    {error&&!adding&&<p role="alert">{error}</p>}
+    {adding&&<AddPlacementForm line={adding} onSubmit={add} close={closeAdd} busy={busy} error={error}/>}
     {rationaleOpen&&currentDocument&&<OrderRationale title={market.title} current={currentDocument} draft={document}
-      currentRevision={market.revision} draftRevision={draft.revision} rationale={latestRationale} dirty={dirty}
+      currentRevision={market.revision} draftRevision={draft.revision} rationale={latestRationale} dirty={false}
       onClose={()=>setRationaleOpen(false)}/>}
     <DraftOrderPreview dataset={dataset} terms={terms} onBroadcast={changeBroadcast} onNegotiation={setNegotiation}
-      onModalChange={setModalOpen} editPlacement={id=>{
-        const line=document.lines.find(line=>line.id===id);
-        if(line&&!busy)startEdit(line);
-      }}/>
+      onModalChange={setModalOpen}/>
   </>;
 }
 
-function DraftOrderPreview({dataset,terms,onBroadcast,onNegotiation,onModalChange,editPlacement}:{
+function DraftOrderPreview({dataset,terms,onBroadcast,onNegotiation,onModalChange}:{
   dataset:HeatMapDataset; terms:DraftNegotiations; onBroadcast:(change:BroadcastChange)=>Promise<string|null>;
-  onNegotiation:(id:string,terms:DraftNegotiations[string])=>void;onModalChange:(open:boolean)=>void;editPlacement:(id:string)=>void;
+  onNegotiation:(id:string,terms:DraftNegotiations[string])=>Promise<string|null>;onModalChange:(open:boolean)=>void;
 }) {
   const host=useRef<HTMLDivElement>(null);
   const zoom=useRef<{mode:number|'fit'}>({mode:'fit'});
-  const handlers=useRef({terms,onBroadcast,onNegotiation,onModalChange,editPlacement});
-  useEffect(()=>{handlers.current={terms,onBroadcast,onNegotiation,onModalChange,editPlacement};},
-    [terms,onBroadcast,onNegotiation,onModalChange,editPlacement]);
+  const handlers=useRef({terms,onBroadcast,onNegotiation,onModalChange});
+  useEffect(()=>{handlers.current={terms,onBroadcast,onNegotiation,onModalChange};},
+    [terms,onBroadcast,onNegotiation,onModalChange]);
   useEffect(()=>{
     const node=host.current;
     if(!node)return;
@@ -333,7 +282,6 @@ function DraftOrderPreview({dataset,terms,onBroadcast,onNegotiation,onModalChang
       lines:[],orderOnly:true,proposal:true,zoom:zoom.current,negotiations:handlers.current.terms,
       save:async()=>null,saveBroadcast:change=>handlers.current.onBroadcast(change),
       onEditing:noop,onSelectionTotal:noop,loadResearch:async()=>dataset.research,
-      editPlacement:id=>handlers.current.editPlacement(id),
       onNegotiation:(id,value)=>handlers.current.onNegotiation(id,value),
       onModalChange:open=>handlers.current.onModalChange(open),
     });
@@ -341,15 +289,15 @@ function DraftOrderPreview({dataset,terms,onBroadcast,onNegotiation,onModalChang
   return <div ref={host} className="wb-inline-heat-map"/>;
 }
 
-function PlacementForm({line,onSubmit,close,duplicate,remove,error}: {
-  line:OrderLine;error:string;onSubmit:(event:FormEvent<HTMLFormElement>)=>void;close:()=>void;duplicate?:()=>void;remove?:()=>void;
+function AddPlacementForm({line,onSubmit,close,busy,error}: {
+  line:OrderLine;busy:boolean;error:string;onSubmit:(event:FormEvent<HTMLFormElement>)=>void;close:()=>void;
 }) {
   const [media,setMedia]=useState(line.media);
   const digital=media==='Digital';
   const dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{dialog.current?.showModal();},[]);
-  return <dialog ref={dialog} className="wb-dialog" aria-label="Edit proposed placement" onCancel={event=>{event.preventDefault();close();}}>
-  <form className="wb-proposed-form" aria-label="Edit proposed placement" onSubmit={onSubmit}>
+  return <dialog ref={dialog} className="wb-dialog" aria-label="Add proposed placement" onCancel={event=>{event.preventDefault();if(!busy)close();}}>
+  <form className="wb-proposed-form" aria-label="Add proposed placement" onSubmit={onSubmit}>
     <h3>{line.program||'Add placement'}</h3>
     {error&&<p role="alert">{error}</p>}
     <label>Medium<select name="media" value={media} onChange={event=>setMedia(event.currentTarget.value as OrderLine['media'])}>
@@ -371,9 +319,7 @@ function PlacementForm({line,onSubmit,close,duplicate,remove,error}: {
     <label>Impressions<input name="impressions" type="number" min="0" step="1" defaultValue={line.impressions??''}/></label>
     <label className="wb-proposed-check"><input type="checkbox" name="noCharge" defaultChecked={line.noCharge}/> No charge</label>
     <label className="wb-proposed-notes">Notes<textarea name="notes" rows={2} defaultValue={line.workbook?.internalNotes??line.notes} maxLength={5000}/></label>
-    <div className="wb-proposed-tools"><button type="submit" className="primary">Update placement</button>
-      {duplicate&&<button type="button" onClick={duplicate}>Duplicate</button>}
-      {remove&&<button type="button" onClick={remove}>Remove</button>}
-      <button type="button" onClick={close}>Cancel</button></div>
+    <div className="wb-proposed-tools"><button type="submit" className="primary" disabled={busy}>{busy?'Saving…':'Add placement'}</button>
+      <button type="button" disabled={busy} onClick={close}>Cancel</button></div>
   </form></dialog>;
 }

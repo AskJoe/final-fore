@@ -213,8 +213,6 @@ function drawOrder() {
 }
 
 orderRoot.addEventListener('click',event=>{
-  const placement=event.target.closest('[data-order-placement]');
-  if(placement){editor.editPlacement?.(placement.dataset.orderPlacement);return}
   const button=event.target.closest('[data-order-edit]');
   if(!button)return;
   const offer=offers[Number(button.dataset.orderOffer)];

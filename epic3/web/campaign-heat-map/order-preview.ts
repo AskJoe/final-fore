@@ -36,17 +36,6 @@ export function markup(order: PrintOrder, logo: string, market: string, style: s
     heading.textContent = 'TOTAL IMPs';
   }
 
-  function placementEditor(cell:HTMLTableCellElement,line:PrintOrder['lines'][number]) {
-    if (!proposal) return;
-    const button=sheet.createElement('button');
-    button.type='button';
-    button.className='order-edit';
-    button.dataset.orderPlacement=line.id;
-    button.setAttribute('aria-label','Edit placement '+line.program);
-    button.append(...cell.childNodes);
-    cell.append(button);
-  }
-
   const groups = [
     order.lines.filter(line => line.media === 'Radio'),
     order.lines.filter(line => line.media === 'TV'),
@@ -59,7 +48,6 @@ export function markup(order: PrintOrder, logo: string, market: string, style: s
       const { start, end } = line;
       const format = (value: string) => value.replace(/^\d\d(\d\d)-(\d\d)-(\d\d)$/, '$2/$3/$1');
       row.cells[6].replaceChildren(format(start), sheet.createElement('br'), format(end));
-      placementEditor(row.cells[1],line);
       const controls=actions.get(line.id);
       for (const {kind,column,label} of [
         {kind:'rate',column:2,label:'Edit rate'},
@@ -105,9 +93,6 @@ export function markup(order: PrintOrder, logo: string, market: string, style: s
   });
 
   const digitalWidths = [15, 19.1, 10.4, 8.6, 12.3, 8.4, 7.5, 9.2, 9.5];
-  const digital=order.lines.filter(line=>line.media==='Digital');
-  let digitalIndex=0;
-  const digitalRows=[...digital.filter(line=>line.feeBasisPoints==null),...digital.filter(line=>line.feeBasisPoints!=null)];
   for (const table of sheet.querySelectorAll<HTMLTableElement>('table.buy:not(.air)')) {
     table.querySelectorAll('col').forEach((column, index) => {
       column.style.width = digitalWidths[index] + '%';
@@ -124,8 +109,6 @@ export function markup(order: PrintOrder, logo: string, market: string, style: s
         format.replaceChildren('Ad Sizes: 300×250, 160×600,', sheet.createElement('br'),
           '728×90, 320×50', sheet.createElement('br'), 'Prospecting 80%, Retargeting 20%');
       }
-      const line=digitalRows[digitalIndex++];
-      if (line) placementEditor(placement,line);
     }
   }
 

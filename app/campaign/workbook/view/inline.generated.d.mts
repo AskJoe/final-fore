@@ -13,10 +13,9 @@ export function mountHeatMap(
   orderOnly?: boolean;
   researchOnly?: boolean;
   proposal?: boolean;
-  editPlacement?: (id: string) => void;
   onModalChange?: (open: boolean) => void;
   negotiations?: DraftNegotiations;
-  onNegotiation?: (id: string, terms: DraftNegotiations[string]) => void;
+  onNegotiation?: (id: string, terms: DraftNegotiations[string]) => Promise<string | null>;
   zoom?: {mode: number|'fit'};
   onEditing: (editing: boolean) => void;
   onSelectionTotal: (amount: number, unpriced: boolean) => void;
