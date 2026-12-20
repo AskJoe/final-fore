@@ -125,9 +125,10 @@ export class CampaignPlanner {
     const research = (medium: keyof typeof media) => broadcastOrderResearch(directory, {
       workflow:'broadcast', sheet:media[medium], ...scope, page:1, q:'',
     },load,undefined,true,false);
-    const [saved, library, history, approved, tv, radio] = await Promise.all([
+    const [saved, library, history, priorPlacements, approved, tv, radio] = await Promise.all([
       order(), publishedLibrary(admin,scope.clientId),
       verifiedInputs(admin,{...scope,year:scope.year-1},'past-broadcast'),
+      verifiedInputs(admin,{...scope,year:scope.year-1},'past-broadcast-placement'),
       verifiedInputs(admin,scope,'broadcast-rate'),
       research('TV'), research('Radio'),
     ]);
@@ -141,6 +142,7 @@ export class CampaignPlanner {
     const cards = flight ? heatMapDataset({...doc,start:flight.start,end:flight.end}, {
       market:market.name, marketId:market.id, orderId:saved?.id??'', campaign:campaign.id,
       revision:saved?.revision??0, year:scope.year, budget:0, sheets:{TV:tv,Radio:radio},
+      priorPlacements:priorPlacements.records.map(row=>row.payload),
       priorRates:{
         TV:history.records.map(row=>row.payload).filter(row=>row.media==='TV'),
         Radio:history.records.map(row=>row.payload).filter(row=>row.media==='Radio'),
@@ -182,6 +184,7 @@ export class CampaignPlanner {
         negotiationRate, needsNegotiation:negotiationRate!==null, approved:!!rateApproval, status,
         quoteStart,quoteEnd,source:card.sourceName??'Broadcast research',locator:card.locator??'',
         book:radio && radio.imps?radio.basis:card.book,quality:2,onOrder:!!linked.length,ratingVerified,
+        ...(card.onPriorOrder&&{onPriorOrder:true}),
         quotedSpotsPerWeek:card.quotedSpotsPerWeek??null,cpmTargetRate:targetFromCpm }];
     });
     const offers = rankSpots(candidates.filter(spot => input.media === 'Both' || spot.medium === input.media), 15);
@@ -199,6 +202,7 @@ export class CampaignPlanner {
       offerRevision:canonicalDigest({offers,tvNegotiation,policy:policy.effective}),
       libraryRevision:library.client?.revision??null, enabled, policy:policy.effective,
       historyAvailable:history.records.length>0,
+      priorOrdersAvailable:priorPlacements.records.length>0 || history.records.length>0,
       unavailable:[...(tv.availability!=='available'?['TV']:[]),...(radio.availability!=='available'?['Radio']:[])],
     };
   }

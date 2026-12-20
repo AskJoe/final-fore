@@ -211,6 +211,7 @@ function offerTable(data:Offers,list:Spot[],tv:boolean) {
     const summary=element('summary','Quote details');
     source.append(summary,element('small',[spot.source,spot.locator,spot.book,dateRange(spot.quoteStart&&spot.quoteEnd?
       {start:spot.quoteStart,end:spot.quoteEnd}:null)].filter(Boolean).join(' · ')));
+    if (spot.onPriorOrder) identity.append(element('span',(data.campaign.year-1)+' order','prior-order'));
     identity.append(source);
     const quality=element('td','★'.repeat(spot.quality)+'☆'.repeat(3-spot.quality),'stars');
     quality.setAttribute('aria-label',spot.quality+' of 3, workbook default');
@@ -362,6 +363,7 @@ function renderSpots(campaign:Campaign) {
   if (reviews.has(data.market.id)) controls.append(draft);
   root.append(controls);
   if (!data.enabled) root.append(element('p','This client has no published broadcast spot-planning rules. Offers are available for review.','notice'));
+  if (!data.priorOrdersAvailable) root.append(element('p','Verified '+(data.campaign.year-1)+' order history is unavailable for this market.','muted'));
   if (data.unavailable.length) root.append(element('p',data.unavailable.join(' and ')+' quote records are unavailable.','notice'));
   if (page==='mix') {
     const mix=reviews.get(data.market.id);

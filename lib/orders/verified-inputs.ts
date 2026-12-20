@@ -12,6 +12,12 @@ const digital=period.extend({product:text,vendor:text,format:text,amount:cents,
   feeBasisPoints:z.number().int().min(0).max(10_000),impressions:count.nullable()});
 const schemas={
   'past-broadcast':spot.extend({media:z.enum(['TV','Radio']),quantity:count.optional(),impressions:count.optional()}),
+  'past-broadcast-placement':z.object({
+    media:z.enum(['TV','Radio']),station:text,program:text,
+    days:z.array(z.number().int().min(0).max(6)).max(7),
+    startMinute:z.number().int().min(0).max(1439).nullable(),
+    endMinute:z.number().int().min(1).max(2879).nullable(),
+  }),
   'past-digital':digital,
   'digital-quote':digital,
   'broadcast-rate':period.extend({lineId:text,rate:cents}),
@@ -27,6 +33,8 @@ export type VerifiedInput<K extends Purpose>={
   id:string; source_ref:string; verified_at:string; payload:z.infer<(typeof schemas)[K]>;
 };
 export type OrderInputScope={clientId:string;marketId:string;year:number};
+
+export type PriorBroadcastPlacement=VerifiedInput<'past-broadcast-placement'>['payload'];
 
 export async function verifiedInputs<K extends Purpose>(db:SupabaseClient,scope:OrderInputScope,kind:K) {
   const records:VerifiedInput<K>[]=[];

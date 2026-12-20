@@ -64,7 +64,7 @@ export function createMarketMcpServer(assistant:MarketOrderAssistant|null){
   },async input=>result(await planner().picker(input)));
   server.registerTool('get_campaign_spots',{
     title:'Compare campaign spots',
-    description:'Use the campaign picker’s IDs and revision to list a market’s top 15 broadcast options by estimated impressions per spot and its separate TV negotiation shortlist. Offers and saved placements are distinct.',
+    description:'Use the campaign picker’s IDs and revision to list a market’s top 15 broadcast options by estimated impressions per spot and its separate TV negotiation shortlist. Includes matching prior-year purchase-order evidence when available. Offers and saved placements are distinct.',
     inputSchema:z.strictObject(marketInput),annotations:read,_meta:oauth,
   },async input=>result(await planner().spots(input)));
   server.registerTool('review_campaign_mix',{

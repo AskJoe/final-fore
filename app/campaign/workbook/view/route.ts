@@ -47,14 +47,16 @@ export async function GET(request:Request){
   const mediums=[['TV','tv'],['Radio','radio']] as const;
   const load=part==='offers'||record?marketQuoteLoader(supabase,request.signal,record?.[2]):
    (name:Parameters<typeof loadWorkbookPage>[0],query:Parameters<typeof loadWorkbookPage>[1])=>loadWorkbookPage(name,query,supabase);
+  const historyScope={clientId:plan.clientId,marketId,year:plan.year-1};
   const context=part==='order'?null:Promise.all([
    new Service(new SupabaseStore(supabase)).directory(),part==='offers'?
-    verifiedInputs(db,{clientId:plan.clientId,marketId,year:plan.year-1},'past-broadcast'):null,
-  ]).then(async([{data:directory},history])=>{
+    verifiedInputs(db,historyScope,'past-broadcast'):null,
+   part==='offers'?verifiedInputs(db,historyScope,'past-broadcast-placement'):null,
+  ]).then(async([{data:directory},history,priorPlacements])=>{
    const research=await Promise.allSettled(mediums.map(([medium,sheet])=>record&&record[1]!==medium?null:broadcastOrderResearch(directory,{
     workflow:'broadcast',sheet,marketId,clientId:plan.clientId,year:plan.year,page:1,q:'',
    },load,undefined,true,false)));
-   return {history,research};
+   return {history,research,priorPlacements};
   });
   // The order is checked before returning any research. It can read in
   // parallel with the member-scoped catalogue.
@@ -67,7 +69,7 @@ export async function GET(request:Request){
   const base={market:market.title,marketId,orderId:order.id,campaign,year:plan.year,
    revision:order.revision,budget:market.available};
   if(!context)return Response.json(heatMapDataset(order.document,base),{headers});
-  const {history,research}=await context;
+  const {history,research,priorPlacements}=await context;
   const [tv,radio]=research;
   const unavailable=mediums.filter((_,index)=>research[index].status==='rejected').map(([medium])=>medium);
   if(unavailable.length)console.error('Market workbook research unavailable',{marketId,part,unavailable});
@@ -76,7 +78,7 @@ export async function GET(request:Request){
   const priorRates=Object.fromEntries(mediums.map(([media])=>[
    media,(history?.records??[]).map(record=>record.payload).filter(row=>row.media===media),
   ]));
-  const dataset=heatMapDataset(order.document,{...base,priorRates,includeResearch:part==='research',
+  const dataset=heatMapDataset(order.document,{...base,priorRates,priorPlacements:priorPlacements?.records.map(row=>row.payload),includeResearch:part==='research',
    sheets:{TV:tv.status==='fulfilled'?tv.value:null,Radio:radio.status==='fulfilled'?radio.value:null},
    unavailable});
   if(record){

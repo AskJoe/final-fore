@@ -801,7 +801,7 @@ function rows(){
    (spots?' aria-description="'+num(spots)+' scheduled '+(spots===1?'spot':'spots')+'"':'')+'>Schedule spots</button>';
   return '<div class="lrow row '+(pick?'':'off')+(negotiating?' negotiating':'')+'" data-id="'+n+'">'+
    '<input type="checkbox" aria-label="'+name+' '+when+'" '+(pick?'checked':'')+'>'+
-   '<div class="ident"><button class="program" title="'+esc(flagged(r)?pickHint(r):r.program+' · '+r.slot)+' · View source and pricing"><b>'+(flagged(r)?orderLabel:'')+name+'</b><span class="whenHeat"><small>'+when+'</small>'+timeBands(r)+'</span>'+bandLabel(r)+(weekdayBuy(r)?'<small class="frequency">Order · 1 each weekday · 5/wk</small>':'')+'</button><div class="inline small"><span class="status '+status+'">'+esc(status)+'</span>'+
+   '<div class="ident"><button class="program" title="'+esc(flagged(r)?pickHint(r):r.program+' · '+r.slot)+' · View source and pricing"><b>'+(flagged(r)?orderLabel:'')+name+'</b>'+(r.onPriorOrder?'<span class="orderLabel">'+esc(String(data.year-1))+' order</span>':'')+'<span class="whenHeat"><small>'+when+'</small>'+timeBands(r)+'</span>'+bandLabel(r)+(weekdayBuy(r)?'<small class="frequency">Order · 1 each weekday · 5/wk</small>':'')+'</button><div class="inline small"><span class="status '+status+'">'+esc(status)+'</span>'+
    placementEditButton(pickOrderId(r),identity(r))+'</div></div>'+
    '<span class="num"><b>'+num(r.audience)+'</b>'+(r.audience&&r.medium==='Radio'&&!r.ratingRefs.length?'<small>Proposal</small>':'')+'</span>'+
    '<span class="num rate">'+rateLabel+(rateNote?'<small>'+rateNote+'</small>':'')+'</span>'+

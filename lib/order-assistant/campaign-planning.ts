@@ -31,6 +31,7 @@ export type Spot = {
   book: string;
   quality: number;
   onOrder: boolean;
+  onPriorOrder?: boolean;
   ratingVerified: boolean;
   quotedSpotsPerWeek: number | null;
   cpmTargetRate: number | null;

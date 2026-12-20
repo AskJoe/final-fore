@@ -3,6 +3,7 @@ import test from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { planMix, rankSpots, type Spot } from '../lib/order-assistant/campaign-planning';
+import { priorPlacementMatcher } from '../lib/orders/prior-broadcast';
 import { quotedOrderFlight } from '../lib/orders/dates';
 import { createMarketMcpServer } from '../lib/order-assistant/tools';
 import type { MarketOrderAssistant } from '../lib/order-assistant/service';
@@ -94,4 +95,19 @@ test('a submitted TV price stays in verification until an agreed rate is recorde
   const agreed={...quote,id:'agreed',station:'KVUE',approved:true};
   assert.deepEqual(planMix([quote,agreed],flight,policy).recommendations.map(row=>row.action),['Verify','Compare']);
   assert.equal(planMix([agreed],flight,policy).recommendations[0].action,'Consider');
+});
+
+test('purchase-order badges match the station, program and time without relying on pricing',()=>{
+  const belongs=priorPlacementMatcher([
+    {media:'TV',station:'KVUE-ABC',program:'SU 5:30-6P News',days:[6],startMinute:1050,endMinute:1080},
+    {media:'TV',station:'KXAN-NBC',program:'M-F 6P News',days:[0,1,2,3,4],startMinute:1080,endMinute:null},
+    {media:'Radio',station:'KKMJ-FM Adult Cont.',program:'M-F 10A-3P',days:[0,1,2,3,4],startMinute:600,endMinute:900},
+  ]);
+  assert.ok(belongs('TV','KVUE','KVUE NEWS AT 530P SUN','Su','Su 5:30p-6:00p'));
+  assert.ok(belongs('TV','KXAN','KXAN NEWS 6P','Mo-Fr','Mo-Fr 6:00p-6:30p'));
+  assert.ok(belongs('Radio','KKMJ-FM','Midday','Mon/Wed/Fri','10 AM–3 PM'));
+  assert.equal(belongs('TV','KVUE','KVUE NEWS AT 530P SAT','Sa','Sa 5:30p-6:00p'),false);
+  assert.equal(belongs('TV','KXAN','KXAN SPORTS 6P','M-F','M-F 6:00p-6:30p'),false);
+  assert.equal(belongs('Radio','KKMJ-FM','Midday','M-F','11 AM–3 PM'),false);
+  assert.equal(belongs('Radio','KKMJ-AM','Midday','M-F','10 AM–3 PM'),false);
 });
