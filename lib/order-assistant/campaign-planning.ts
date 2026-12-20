@@ -97,9 +97,12 @@ export function planMix(spots: Spot[], flight: Flight | null, options: {
 }) {
   const recommendations: { spotId: string; action: string; reason: string; days?: number[]; perDay?: number;
     total?: number; cost?: number; impressions?: number }[] = [];
-  const tv = spots.filter(spot => spot.medium === 'TV').sort((a,b) => (a.cpm ?? Infinity) - (b.cpm ?? Infinity) || byAudience(a,b));
   const needsNegotiation = (spot: Spot) => (options.flags[spot.id] ?? 0) > 0 || spot.needsNegotiation;
-  const tvPending = tv.some(spot => needsNegotiation(spot) || !spot.ratingVerified || spot.status!=='Eligible');
+  const pendingTv = (spot: Spot) => !spot.approved || needsNegotiation(spot) || !spot.ratingVerified || spot.status!=='Eligible';
+  // Bring unresolved quotes to the front of the review. Compare cleared offers by CPM.
+  const tv = spots.filter(spot => spot.medium === 'TV').sort((a,b) =>
+    Number(pendingTv(b))-Number(pendingTv(a)) || (a.cpm ?? Infinity)-(b.cpm ?? Infinity) || byAudience(a,b));
+  const tvPending = tv.some(pendingTv);
   const tvKept: Spot[] = [];
   const candidateRadio = [...spots].sort((a,b) => (a.cpm ?? Infinity) - (b.cpm ?? Infinity) || byAudience(a,b))
     .filter(spot => spot.medium === 'Radio');
@@ -120,7 +123,8 @@ export function planMix(spots: Spot[], flight: Flight | null, options: {
       note('Verify', 'Match the audience to the published client ratings rules before using it to buy.'); continue;
     }
     if (spot.medium === 'TV') {
-      if (tvPending) { note('Compare', 'This offer is ready to compare when the other selected TV rates and audience estimates are verified.'); continue; }
+      if (!spot.approved) { note('Verify', 'This is a quoted rate. Confirm the agreed rate before recommending the buy.'); continue; }
+      if (tvPending) { note('Compare', 'Compare the final TV mix after the other selected rates and audience estimates are verified.'); continue; }
       if (tvKept.some(other=>stationKey(spot)===stationKey(other)&&overlaps(spot,other)&&spot.days.some(day=>other.days.includes(day)))) {
         note('Hold', 'A lower-CPM option for this station already covers part of this window.'); continue;
       }

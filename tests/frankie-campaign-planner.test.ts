@@ -3,6 +3,7 @@ import test from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { planMix, rankSpots, type Spot } from '../lib/order-assistant/campaign-planning';
+import { quotedOrderFlight } from '../lib/orders/dates';
 import { createMarketMcpServer } from '../lib/order-assistant/tools';
 import type { MarketOrderAssistant } from '../lib/order-assistant/service';
 
@@ -79,4 +80,18 @@ test('the MCP campaign picker advertises a widget and scopes selectable markets 
     const refused=await client.callTool({name:'get_campaign_spots',arguments:{campaignId:'campaign',marketId:'other',revision:3}});
     assert.equal(refused.isError,true);
   } finally { await client.close();await server.close(); }
+});
+
+test('Austin-style short dates retain coverage without substituting a different order year',()=>{
+  assert.deepEqual(quotedOrderFlight('02/01/27-05/30/27',2027),{start:'2027-02-01',end:'2027-05-30',weeks:null});
+  assert.deepEqual(quotedOrderFlight('2/1/2027 – 5/30/2027, 12 ACTIVE weeks',2027),{start:'2027-02-01',end:'2027-05-30',weeks:12});
+  assert.equal(quotedOrderFlight('02/01/26-05/30/27',2027),null);
+  assert.equal(quotedOrderFlight('02/30/27-05/30/27',2027),null);
+});
+
+test('a submitted TV price stays in verification until an agreed rate is recorded',()=>{
+  const quote={...base,medium:'TV',station:'KXAN',program:'News at 5'} as const;
+  const agreed={...quote,id:'agreed',station:'KVUE',approved:true};
+  assert.deepEqual(planMix([quote,agreed],flight,policy).recommendations.map(row=>row.action),['Verify','Compare']);
+  assert.equal(planMix([agreed],flight,policy).recommendations[0].action,'Consider');
 });

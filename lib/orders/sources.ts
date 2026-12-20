@@ -10,7 +10,7 @@ import assignmentEvidence from '../../data/research-assignment-seed.json';
 import { type ArchiveFile, type ArchiveLine, type ArchiveRecord, type ArchiveReferenceRole, type OrderArchive, type SourceRef } from './archive-source';
 import { marketOrderKey } from './market-order';
 import { orderLineCharges, calculatedOrderCpm } from './metrics';
-import { validOrderDate } from './dates';
+import { quotedOrderFlight, validOrderDate } from './dates';
 import { isResearchSelected, type ResearchSelection } from './research-selection';
 import type {VerifiedInput} from './verified-inputs';
 import type { OrderDocument, OrderLine, OrderSource, OrderSourceFact, OrderWorkflow } from './store';
@@ -889,25 +889,6 @@ function summarizeMarketResearch(rows: ResearchRow[], stationOf: (row: ResearchR
     a.vendor.localeCompare(b.vendor) || a.station.localeCompare(b.station) || a.rep.localeCompare(b.rep))};
 }
 
-function quotedFlight(value: string, year: number) {
-  const iso = value.trim().match(/^(\d{4}-\d\d-\d\d)\s+[-–]\s+(\d{4}-\d\d-\d\d)$/);
-  if (iso) {
-    const [,start,end] = iso;
-    return validOrderDate(start) && validOrderDate(end) && start <= end &&
-      start.startsWith(year + '-') && end.startsWith(year + '-') ? {start,end,weeks:null} : null;
-  }
-  const match = value.match(/\b(\d{1,2}\/\d{1,2}\/\d{4})\s*[-–]\s*(\d{1,2}\/\d{1,2}\/\d{4})(?:,\s*(\d+)\s+ACTIVE weeks?)?/i);
-  if (!match) return null;
-  const asDate = (value: string) => {
-    const [month, day, year] = value.split('/');
-    return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
-  };
-  const start = asDate(match[1]), end = asDate(match[2]);
-  if (!validOrderDate(start) || !validOrderDate(end) || start > end ||
-      Number(start.slice(0, 4)) !== year || Number(end.slice(0, 4)) !== year) return null;
-  return { start, end, weeks: count(match[3]) };
-}
-
 function broadcastResearchRows(view: ResearchPage, reviews: Awaited<ReturnType<WorkbookLoader>>['reviews'],
   query: ResearchQuery & {market:string;rep:string;firm:string}, radioQuoteDetails?: OrderArchive['radioQuoteDetails'],includeFacts=true) {
   const { sheet:name, market, rep, firm } = query;
@@ -932,7 +913,7 @@ function broadcastResearchRows(view: ResearchPage, reviews: Awaited<ReturnType<W
     const quote = cell('Spot rate');
     // The published proposal provides the full flight. Reviewed details may show only active week starts.
     const radioFlight = radio && cellText(cell('Source type') ?? '') === 'Radio proposal'
-      ? quotedFlight(cellText(cell('Quoted flight') ?? ''), query.year) : null;
+      ? quotedOrderFlight(cellText(cell('Quoted flight') ?? ''), query.year) : null;
     const supplement = name === 'radio' ? radioQuoteDetails?.[row.id] : undefined;
     const reviewed = supplement && supplement.marketId === attribution && supplement.locator === row.locator &&
       typeof quote === 'object' && quote && supplement.rateCell === quote.locator && supplement.rate === quote.value
@@ -996,7 +977,7 @@ function broadcastResearchRows(view: ResearchPage, reviews: Awaited<ReturnType<W
           impressions: count(measurementValue(cell('Gross impressions'))) ??
             (draft.audience !== null && quantity !== null ? draft.audience * quantity : null) };
       } else if (reviewed?.year === query.year || row.avail && query.year === 2027) {
-        const tvFlight = name === 'tv' ? quotedFlight(cellText(cell('Effective dates') ?? ''), query.year) : null;
+        const tvFlight = name === 'tv' ? quotedOrderFlight(cellText(cell('Effective dates') ?? ''), query.year) : null;
         line = { ...draft, ...(tvFlight && { start: tvFlight.start, end: tvFlight.end }), rate: cents(measurementValue(quote)) };
       } else {
         // A station schedule can be copied without applying an unverified current rate.

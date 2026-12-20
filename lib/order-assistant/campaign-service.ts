@@ -147,7 +147,7 @@ export class CampaignPlanner {
       },
     }).cards : [];
     const priorMarch = /march|\bmar\b/i.test(policy.effective.ratingPeriod??'');
-    const radioStations = [...new Set(cards.filter(card=>card.medium==='Radio'&&card.status==='Eligible')
+    const radioStations = [...new Set(cards.filter(card=>card.medium==='Radio'&&!card.id.startsWith('saved:')&&card.days.length&&card.audience)
       .flatMap(card=>card.station.match(/^[WK][A-Z]{2,4}(?=-|\b)/)?.[0]??[]))];
     const radioRatings = priorMarch && scope.clientId==='epic3' && scope.year===2027
       ? await stationBooks(admin,scope.marketId,radioStations) : [];
