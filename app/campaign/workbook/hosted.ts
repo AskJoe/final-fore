@@ -38,7 +38,7 @@ export function hostedMarket(plan:Plan,o:Draft):Market{
  }
  return {...m,lines:o.document.lines.map(l=>toLine(l,m))};
 }
-function marketTitle(id:string){
+export function marketTitle(id:string){
  if(id==='epic3-hill-houston')return 'Houston North';
  if(id==='epic3-hill-tampa')return 'Tampa East';
  return String(MARKETS[id]?.name||id);

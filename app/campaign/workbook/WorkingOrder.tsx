@@ -66,8 +66,8 @@ function blankLine(market:string,document:OrderDocument):OrderLine {
   };
 }
 
-export default function WorkingOrder({campaign,market,year,budget,onDirty}: {
-  campaign:string; market:Market; year:number; budget:OrderPaneBudget; onDirty:(dirty:boolean)=>void;
+export default function WorkingOrder({campaign,market,year,budget,onDirty,onOpenRegions}: {
+  campaign:string; market:Market; year:number; budget:OrderPaneBudget; onDirty:(dirty:boolean)=>void; onOpenRegions:()=>void;
 }) {
   const [draft,setDraft]=useState<Draft|null>(null);
   const [rationaleOpen,setRationaleOpen]=useState(false);
@@ -241,6 +241,7 @@ export default function WorkingOrder({campaign,market,year,budget,onDirty}: {
         Download PDF
       </button>
       <button type="button" disabled={busy || !!adding || modalOpen || document.lines.length>=200} onClick={()=>{setError('');setAdding(blankLine(market.id,document));}}>Add placement</button>
+      <button type="button" onClick={onOpenRegions}>Spreadsheet view</button>
       {draft.revision===0&&<button type="button" className="primary" disabled={busy||!!adding||modalOpen}
         onClick={async()=>{const error=await save(document,terms);if(error)setError(error);}}>Save working copy</button>}
       {!adding&&error&&<button type="button" disabled={busy} onClick={()=>setAttempt(n=>n+1)}>Reload draft</button>}
@@ -257,7 +258,7 @@ export default function WorkingOrder({campaign,market,year,budget,onDirty}: {
     <div className="wb-order-pane-body">
       {adding&&<AddPlacementForm line={adding} onSubmit={add} close={closeAdd} busy={busy} error={error}/>}
       {rationaleOpen&&currentDocument&&<OrderRationale title={market.title} current={currentDocument} draft={document}
-        currentRevision={market.revision} draftRevision={draft.revision} rationale={latestRationale} dirty={false}
+        currentRevision={market.revision} draftRevision={draft.revision} rationale={latestRationale} dirty={false} reference={reference}
         onClose={()=>setRationaleOpen(false)}/>}
       <DraftOrderPreview dataset={dataset} terms={terms} onBroadcast={changeBroadcast} onNegotiation={setNegotiation}
         onModalChange={setModalOpen}/>

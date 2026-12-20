@@ -8,6 +8,7 @@ import MarketNavigation from './MarketNavigation';
 import HeatMap from './HeatMap';
 import WorkingOrder from './WorkingOrder';
 import OrderPaneHeader from './OrderPaneHeader';
+import RegionsSheet,{type RegionsMode} from './RegionsSheet';
 import type {HeatMapDataset} from './view/dataset';
 import {spring,type Rating} from './spring';
 import {radioMarket,followUp,type Offer} from '@/lib/orders/radio-market';
@@ -45,6 +46,7 @@ export default function Workbook({live,heatMap,initialMarket,initial,initialOrde
  const [proposed,setProposed]=useState(false);
  const [compare,setCompare]=useState(false);
  const [proposalDirty,setProposalDirty]=useState(false);
+ const [regionsMode,setRegionsMode]=useState<RegionsMode>();
  const [checkedCost,setCheckedCost]=useState<{marketKey:string;amount:number;unpriced:boolean}>();
  const m=markets.find(x=>x.id===id)!;
  const marketKey=m.id+':'+m.revision;
@@ -241,6 +243,7 @@ export default function Workbook({live,heatMap,initialMarket,initial,initialOrde
     actions={<>
       <a href={savedOrderHref}>Open saved order</a>
       <a href={savedPdfHref} aria-label="Download saved PDF" download>Download PDF</a>
+      <button type="button" onClick={()=>setRegionsMode('current')}>Spreadsheet view</button>
       {hasHeatMap&&!draft&&<button type="button" disabled={inlineEditing||busy} onClick={()=>setDraft(m.edits)}>Edit current placements</button>}
     </>}/>}
   <div className={proposed?'wb-order-pane-body':undefined}>
@@ -248,6 +251,7 @@ export default function Workbook({live,heatMap,initialMarket,initial,initialOrde
   <div className="wb-head"><div className="wb-market-heading">{!hasHeatMap&&!proposed&&menuButton}<div><h2 id="workbook-market-title">{m.title}</h2><span>{m.flight} · {lines.length} placements · Revision {m.revision}</span></div></div>
    <div className="wb-edit"><span role="status">{!valid?'Check rates, amounts or weekly counts':status}</span>
     {m.unified&&!draft&&<a href={'/campaign/orders?'+scope+'&id='+m.order+'&marketId='+m.id}>Open saved order</a>}
+    {live&&m.unified&&!hasHeatMap&&<button type="button" onClick={()=>setRegionsMode('current')}>Spreadsheet view</button>}
     {live&&m.unified&&!draft&&<a href={'/campaign/digital-performance?id='+encodeURIComponent(m.order)+'&back=workbook'}>Digital performance</a>}
     {removed.length>0&&<button disabled={busy} onClick={()=>restore(removed[removed.length-1])}>Undo removal</button>}
     {draft?<><button disabled={busy} onClick={()=>{setDraft(null);setRemoved([]);setStatus('')}}>Cancel</button><button className="primary" disabled={busy||!valid} onClick={commit}>{busy?'Saving…':'Save changes'}</button></>:<button className="primary" onClick={()=>setDraft(m.edits)}>Edit order</button>}
@@ -322,14 +326,18 @@ export default function Workbook({live,heatMap,initialMarket,initial,initialOrde
     orderLink={proposed?null:<span slot="workbook-order-link" style={{display:'inline-flex',gap:'1em',flexWrap:'wrap'}}>
       <a href={savedOrderHref}>Open saved order</a>
       <a href={savedPdfHref} download>Download saved PDF</a>
+      <button type="button" onClick={()=>setRegionsMode('current')}>Spreadsheet view</button>
     </span>}/>
   </>}
   </div>
   </div>
   {proposed&&<section className="wb-proposal-pane" aria-label="Frankie’s proposed order">
-   <WorkingOrder key={m.order} market={m} campaign={campaign} year={year} budget={paneBudget} onDirty={setProposalDirty}/>
+   <WorkingOrder key={m.order} market={m} campaign={campaign} year={year} budget={paneBudget} onDirty={setProposalDirty}
+    onOpenRegions={()=>setRegionsMode('proposed')}/>
   </section>}
   </div>
   </section>
+ {regionsMode&&<RegionsSheet key={m.id} campaign={campaign} name={name} year={year} market={m.id} mode={regionsMode}
+  onClose={()=>setRegionsMode(undefined)}/>}
  </main>
 }

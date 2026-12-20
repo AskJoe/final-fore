@@ -9,6 +9,7 @@ import {SupabaseStore} from '@/lib/store';
 import {createClient} from '@/utils/supabase/server';
 import {campaignTabs,hostedMarket,pilotCampaign} from '../hosted';
 import {usesMarketOrderWorkbook,workbookHeatMapEnabled} from '../local';
+import {regionsOffers} from '../regions-data';
 import {heatMapDataset} from './dataset';
 
 export const dynamic='force-dynamic';
@@ -18,16 +19,18 @@ const headers={
  'X-Content-Type-Options':'nosniff',
 };
 export async function GET(request:Request){
- if(!workbookHeatMapEnabled()||!usesMarketOrderWorkbook(request.headers.get('host')))return new Response('Not found',{status:404,headers});
  const params=new URL(request.url).searchParams;
+ const part=params.get('part')??'offers';
+ if(!usesMarketOrderWorkbook(request.headers.get('host'))||part!=='regions'&&!workbookHeatMapEnabled())
+  return new Response('Not found',{status:404,headers});
  const marketId=params.get('market'),campaign=params.get('campaign');
  if(!marketId||campaign!==pilotCampaign)return new Response('Market not found',{status:404,headers});
- const part=params.get('part')??'offers';
+ const offers=part==='offers'||part==='regions';
  const expectedRevision=Number(params.get('revision'));
  const expectedOrder=params.get('order');
  const recordId=params.get('record');
  const record=recordId?.match(/^(TV|Radio):([^\r\n]{1,500})$/);
- if(!['order','offers','research'].includes(part)||!Number.isSafeInteger(expectedRevision)||expectedRevision<1||
+ if(!['order','offers','research','regions'].includes(part)||!Number.isSafeInteger(expectedRevision)||expectedRevision<1||
     (recordId!==null&&(part!=='research'||!record)))
   return new Response('Invalid market view request.',{status:400,headers});
  try{
@@ -45,13 +48,13 @@ export async function GET(request:Request){
     .eq('client_id',plan.clientId).eq('year',plan.year).eq('workflow','broadcast')
     .eq('origin_key',marketOrderKey(plan.clientId,plan.year,marketId)).maybeSingle().throwOnError();
   const mediums=[['TV','tv'],['Radio','radio']] as const;
-  const load=part==='offers'||record?marketQuoteLoader(supabase,request.signal,record?.[2]):
+  const load=offers||record?marketQuoteLoader(supabase,request.signal,record?.[2]):
    (name:Parameters<typeof loadWorkbookPage>[0],query:Parameters<typeof loadWorkbookPage>[1])=>loadWorkbookPage(name,query,supabase);
   const historyScope={clientId:plan.clientId,marketId,year:plan.year-1};
   const context=part==='order'?null:Promise.all([
-   new Service(new SupabaseStore(supabase)).directory(),part==='offers'?
+   new Service(new SupabaseStore(supabase)).directory(),offers?
     verifiedInputs(db,historyScope,'past-broadcast'):null,
-   part==='offers'?verifiedInputs(db,historyScope,'past-broadcast-placement'):null,
+   offers?verifiedInputs(db,historyScope,'past-broadcast-placement'):null,
   ]).then(async([{data:directory},history,priorPlacements])=>{
    const research=await Promise.allSettled(mediums.map(([medium,sheet])=>record&&record[1]!==medium?null:broadcastOrderResearch(directory,{
     workflow:'broadcast',sheet,marketId,clientId:plan.clientId,year:plan.year,page:1,q:'',
@@ -73,10 +76,10 @@ export async function GET(request:Request){
   const [tv,radio]=research;
   const unavailable=mediums.filter((_,index)=>research[index].status==='rejected').map(([medium])=>medium);
   if(unavailable.length)console.error('Market workbook research unavailable',{marketId,part,unavailable});
-  if(part==='offers'&&unavailable.length===mediums.length)
+  if(offers&&unavailable.length===mediums.length)
    return new Response('Unable to load the heat map.',{status:503,headers});
   const priorRates=Object.fromEntries(mediums.map(([media])=>[
-   media,(history?.records??[]).map(record=>record.payload).filter(row=>row.media===media),
+   media,(history?.records??[]).filter(record=>record.payload.media===media).map(record=>({...record.payload,source:record.source_ref})),
   ]));
   const dataset=heatMapDataset(order.document,{...base,priorRates,priorPlacements:priorPlacements?.records.map(row=>row.payload),includeResearch:part==='research',
    sheets:{TV:tv.status==='fulfilled'?tv.value:null,Radio:radio.status==='fulfilled'?radio.value:null},
@@ -88,6 +91,7 @@ export async function GET(request:Request){
    return Response.json({...dataset.research,records,revision:order.revision},{headers});
   }
   if(part==='research')return Response.json({...dataset.research,revision:order.revision},{headers});
+  if(part==='regions')return Response.json(regionsOffers(dataset),{headers});
   return Response.json(dataset,{headers});
  }catch(error){
   if(error instanceof AccessError)return new Response('Sign in to view this campaign order.',{status:error.status,headers});

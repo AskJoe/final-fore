@@ -1,15 +1,15 @@
 'use client';
 
 import {useEffect,useRef} from 'react';
-import {compareProposedOrder,type SavedRationale} from '@/lib/order-assistant/order-rationale';
+import {compareProposedOrder,rationaleMetricLabels as labels,rationaleMetricOrder as tableOrder,
+  rationaleScopeNames as scopeName,type SavedRationale} from '@/lib/order-assistant/order-rationale';
 import type {OrderDocument} from '@/lib/orders/store';
+import type {WorkingOrderReference} from '@/lib/order-assistant/working-order-store';
 import {money} from './model';
+import RationaleSheetAction from './RationaleSheetAction';
 
-const labels={impressions:'Estimated impressions',spots:'Spots',cost:'Cost',cpm:'CPM',weeklySpots:'Average spots per week'};
 const values=new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
 const percents=new Intl.NumberFormat('en-US',{maximumFractionDigits:1});
-const tableOrder=['cost','impressions','spots','cpm','weeklySpots'] as const;
-const scopeName={TV:'TV',Radio:'Radio',Broadcast:'Broadcast',All:'Whole order'};
 
 export function ComparisonReport({market,comparison,rationale}:{
   market:string;comparison:ReturnType<typeof compareProposedOrder>;rationale?:SavedRationale;
@@ -72,9 +72,9 @@ function Bar({side,size,text}:{side:'Current'|'Proposed';size:number;text:string
   </div>;
 }
 
-export default function OrderRationale({title,current,draft,currentRevision,draftRevision,rationale,dirty,onClose}:{
+export default function OrderRationale({title,current,draft,currentRevision,draftRevision,rationale,dirty,reference,onClose}:{
   title:string;current:OrderDocument;draft:OrderDocument;currentRevision:number;draftRevision:number;
-  rationale?:SavedRationale;dirty:boolean;onClose:()=>void;
+  rationale?:SavedRationale;dirty:boolean;reference:WorkingOrderReference;onClose:()=>void;
 }){
   const dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{dialog.current?.showModal();},[]);
@@ -85,6 +85,7 @@ export default function OrderRationale({title,current,draft,currentRevision,draf
     onCancel={event=>{event.preventDefault();onClose();}}>
     <header><h2>Why this order</h2><button type="button" onClick={onClose}>Close</button></header>
     {stale&&<p role="status">This rationale covers current order revision {rationale.currentRevision} and proposed order revision {rationale.draftRevision}. The orders have since changed.</p>}
+    {rationale&&<RationaleSheetAction reference={reference} savedAt={rationale.createdAt}/>}
     <ComparisonReport market={title} comparison={comparison} rationale={rationale}/>
   </dialog>;
 }

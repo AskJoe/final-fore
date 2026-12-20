@@ -42,7 +42,7 @@ export async function workingOrder(runtime:OrderRuntime,ref:WorkingOrderReferenc
   return {runtime,assistant,current,key,draft:draft??fallback};
 }
 
-function readDraft(row: WorkingOrder) {
+export function readDraft(row: WorkingOrder) {
   const {proposalNegotiations,proposalRationale,...document}=row.document as OrderDocument &
     {proposalNegotiations?:DraftNegotiations;proposalRationale?:SavedRationale};
   return {...row,document,negotiations:proposalNegotiations??{},rationale:proposalRationale};

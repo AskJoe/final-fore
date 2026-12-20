@@ -1,0 +1,68 @@
+.regions-sheet {
+  --regions-ink:#1d3048;
+  --regions-navy:#20334c;
+  --regions-stripe:#f3f6fa;
+  --regions-blue:#e7eff9;
+  --regions-green:#00685c;
+  --regions-green-fill:#e2f5ee;
+  width:calc(100vw - 24px);
+  max-width:none;
+  height:calc(100dvh - 24px);
+  max-height:none;
+  padding:10px;
+  border:1px solid #d6e2f1;
+  color:var(--regions-ink);
+  background:#fff;
+  font:13.33px/1.3 Arial,sans-serif;
+}
+.regions-sheet,.regions-sheet * {box-sizing:border-box}
+.regions-sheet[open] {display:flex;flex-direction:column;gap:6px}
+.regions-sheet::backdrop {background:#23142866}
+.regions-toolbar {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.regions-sheet :is(button,select) {font:inherit;color:inherit;border:1px solid #d6e2f1;border-radius:4px;background:white;padding:7px 10px}
+.regions-sheet button {font-weight:600;cursor:pointer}
+.regions-sheet button:hover {background:var(--regions-stripe)}
+.regions-sheet button:disabled {opacity:.6;cursor:wait}
+.regions-rationale p {margin:0}
+.regions-toolbar label {margin-left:auto}
+.regions-scroll {flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;border:1px solid #d6e2f1}
+.regions-grid {border-spacing:0;table-layout:fixed;font-size:13.33px;font-variant-numeric:tabular-nums}
+.regions-grid > :is(tbody,thead,tfoot) > tr > :is(th,td) {
+  box-sizing:border-box;text-align:left;overflow-wrap:anywhere;padding:4px;line-height:1.25;vertical-align:middle;
+}
+.regions-grid > thead {position:sticky;top:0;z-index:3}
+.regions-title,.regions-columns {background:var(--regions-navy);color:#fff}
+.regions-title {height:38px}
+.regions-note {height:32px;background:var(--regions-blue)}
+.regions-note + .regions-note {background:var(--regions-stripe)}
+.regions-grid .regions-title h2,.regions-note span {
+  position:sticky;left:0;display:block;width:min(1564px,calc(100vw - 56px));margin:0;padding-inline:12px;
+}
+.regions-title h2 {font-size:18.67px}
+.regions-columns {height:34px}
+.regions-columns > th {background:var(--regions-navy)}
+.regions-grid .regions-columns > th:nth-child(n+4):nth-child(-n+8) {text-align:center}
+.regions-columns > th.regions-negotiated {background:var(--regions-green)}
+.regions-grid > tbody > tr {height:39px}
+.regions-grid > tbody + tbody > tr:first-child > :is(th,td) {border-top:1px solid #d6e2f1}
+.regions-grid .regions-market-col {position:sticky;left:0;z-index:1;background:#fff;font-weight:normal}
+.regions-grid .regions-columns > th:first-child {background:var(--regions-navy);font-weight:bold;z-index:4}
+.regions-grid .regions-striped > td,.regions-grid .regions-striped > th {background:var(--regions-stripe)}
+.regions-grid .regions-selected > tr:first-child > .regions-market-col {box-shadow:inset 3px 0 var(--regions-green);font-weight:bold}
+.regions-grid .regions-subtotal > :is(th,td):not(.regions-split) {background:var(--regions-blue);font-weight:bold}
+.regions-grid tfoot > tr {height:39px}
+.regions-grid > :is(tbody,tfoot) > tr > td.regions-numeric {text-align:right}
+.regions-grid > tbody > tr > td.regions-order-rate {background:var(--regions-blue);font-weight:bold}
+.regions-grid > tbody > tr > td.regions-negotiated {background:var(--regions-green-fill);color:var(--regions-green);font-weight:bold}
+.regions-grid > tbody > tr > td.regions-target {background:#fff0c6;color:#633900;font-weight:bold}
+.regions-grid .regions-split {border-left:1px solid #c4d4e6}
+.regions-grid > tbody > tr > td.regions-rationale {background:var(--regions-stripe);vertical-align:top;border-left:1px solid #c4d4e6}
+.regions-rationale-scroll {position:relative;max-height:530px;overflow:auto;padding:8px;background:#fff}
+.regions-rationale-scroll .wb-rationale-content h3 {margin:8px 0 4px}
+.wb-rationale-sheet-action p {margin:5px 0}
+.regions-tab {align-self:flex-start;padding:5px 12px;background:var(--regions-blue);border-top:2px solid var(--regions-navy);font-weight:bold}
+@media (max-width:680px) {
+  .regions-sheet {width:calc(100vw - 10px);height:calc(100dvh - 10px);padding:6px}
+  .regions-toolbar label {margin-left:0}
+  .regions-rationale-scroll {max-width:calc(100vw - 158px)}
+}

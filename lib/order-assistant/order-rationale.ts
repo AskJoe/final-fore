@@ -4,6 +4,9 @@ import {orderLineCharges} from '../orders/metrics';
 import type {OrderDocument} from '../orders/store';
 
 export const comparisonScope=z.enum(['TV','Radio','Broadcast','All']);
+export const rationaleMetricLabels={impressions:'Estimated impressions',spots:'Spots',cost:'Cost',cpm:'CPM',weeklySpots:'Average spots per week'};
+export const rationaleMetricOrder=['cost','impressions','spots','cpm','weeklySpots'] as const;
+export const rationaleScopeNames={TV:'TV',Radio:'Radio',Broadcast:'Broadcast',All:'Whole order'};
 export type ComparisonScope=z.infer<typeof comparisonScope>;
 export const rationaleInput=z.strictObject({
   summary:z.string().trim().min(1).max(500),
