@@ -24,6 +24,10 @@ export function scheduleTier(offer, date, weekday, groups, saved) {
   return first && matches.every(tier => tier.rate === first.rate && tier.audience === first.audience) ? first : null;
 }
 
+export function scheduleDays(offer) {
+  return offer.scheduleWindow?.days ?? offer.days;
+}
+
 export function priceSchedule(offer, assignments, weeks, groups, saved) {
   const byTier = new Map();
   function add(tier, count, week, dates) {
@@ -41,8 +45,9 @@ export function priceSchedule(offer, assignments, weeks, groups, saved) {
     }
   }
 
+  const runDays = scheduleDays(offer);
   weeks.forEach((days, week) => {
-    const available = days.flatMap((date, day) => date && offer.days.includes(day)
+    const available = days.flatMap((date, day) => date && runDays.includes(day)
       ? [{ date, day, tier: scheduleTier(offer, date, day, groups, saved) }] : []);
     for (const slot of available) add(slot.tier, assignments[slot.date], week, [slot]);
     const first = available[0]?.tier;

@@ -8,7 +8,7 @@ const [app,pane,shows,style,showsStyle,template,orderStyle]=await Promise.all(
 );
 const orderAssets={logo:'/brand/media-order-logo.png',style:orderStyle};
 const ui={template,style:style+'\n'+showsStyle};
-const contents="import * as heatMapOrder from './order-preview';\nimport {groupScheduleTiers, scheduleTier, priceSchedule} from './schedule.js';\n"+app
+const contents="import * as heatMapOrder from './order-preview';\nimport {groupScheduleTiers, scheduleDays, scheduleTier, priceSchedule} from './schedule.js';\n"+app
   .replace('/*UI_ASSETS*/ null',()=>JSON.stringify(ui))
   .replace('/*SHOWS*/',()=>shows)
   .replace('/*PANE*/',()=>pane.replace('/*ORDER_ASSETS*/ null',()=>JSON.stringify(orderAssets)));

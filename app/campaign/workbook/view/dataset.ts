@@ -18,6 +18,10 @@ const dayName=new RegExp('^(?:'+dayPattern+')$', 'i');
 const dayPrefix=new RegExp('^((?:'+dayPattern+')(?:\\s*[-/,]\\s*(?:'+dayPattern+'))*)\\b','i');
 const dayIndex=(text:string)=>names.findIndex(days=>days.split(' ').includes(text.toLowerCase()));
 const timeRange=/\b(\d{1,2})(?::(\d{2}))?\s*([apnm])?\s*-\s*(\d{1,2})(?::(\d{2}))?\s*([apnm])(?=\s|$|[^a-z])/i;
+const clockTime=/\b(\d{1,2})(?::(\d{2}))?\s*([apnm])(?=\s|$|[^a-z])/i;
+const cleanTime=(slot:string)=>slot.toLowerCase().replace(/([ap])\.?m\.?\b/g,'$1').replace(/noon/g,'12n')
+ .replace(/12mid(?:night)?/g,'12m').replace(/[–—]/g,'-');
+const clock=(h:string,m:string|undefined,period:string)=>(Number(h)%12+(period==='p'||period==='n'?12:0))*60+Number(m??0);
 function dateAt(start:string,day:number){
  return new Date(Date.parse(start)+day*86400000).toISOString().slice(0,10);
 }
@@ -46,8 +50,7 @@ function parseDays(value:string){
  return [...new Set(parts)].sort((a,b)=>a-b);
 }
 export function offerWindow(days:string,...slots:string[]){
- const cleaned=slots.map(slot=>slot.toLowerCase().replace(/([ap])\.?m\.?\b/g,'$1').replace(/noon/g,'12n')
-  .replace(/12mid(?:night)?/g,'12m').replace(/[–—]/g,'-'));
+ const cleaned=slots.map(cleanTime);
  const recurring=parseDays(days);
  const match=cleaned.map(slot=>slot.match(timeRange)).find(Boolean);
  const selectedDays=recurring.length?recurring:cleaned.map(parseDays).find(days=>days.length)??[];
@@ -55,13 +58,26 @@ export function offerWindow(days:string,...slots:string[]){
  const [,startHour,startMinute,meridiem,endHour,endMinute,endMeridiem]=match;
  if(+startHour<1||+startHour>12||+endHour<1||+endHour>12||Number(startMinute)>59||Number(endMinute)>59)
   return {days:[],start:0,end:0,rotation:false};
- const clock=(h:string,m:string|undefined,period:string)=>(Number(h)%12+(period==='p'||period==='n'?12:0))*60+Number(m??0);
  const stop=clock(endHour,endMinute,endMeridiem);
  let start=clock(startHour,startMinute,meridiem||endMeridiem);
  if(!meridiem&&start>stop)start=(start+720)%1440;
  const end=stop<=start?stop+1440:stop;
  if(end-start>=1440)return {days:[],start:0,end:0,rotation:false};
  return {days:selectedDays,start,end,rotation:end>1440||cleaned.some(slot=>/\bros\b/i.test(slot))};
+}
+export function orderTime(days:string,...slots:string[]){
+ const window=offerWindow(days,...slots);
+ if(window.days.length)return {days:window.days,start:window.start,end:window.end};
+ const cleaned=slots.map(cleanTime);
+ const selectedDays=parseDays(days);
+ const runDays=selectedDays.length?selectedDays:cleaned.map(parseDays).find(value=>value.length)??[];
+ for(const slot of cleaned){
+  if(slot.match(timeRange)||/\bros\b/.test(slot))continue;
+  const match=slot.match(clockTime);
+  if(match&&+match[1]>=1&&+match[1]<=12&&Number(match[2]??0)<60)
+   return {days:runDays,start:clock(match[1],match[2],match[3]),end:null};
+ }
+ return {days:runDays,start:null,end:null};
 }
 const number=(value:number|null|undefined)=>value!=null&&Number.isFinite(value)&&value>0?value:null;
 const money=(value:CellValue|undefined)=>typeof value==='object'&&value!==null&&/^USD(?:\s*(?:\/|per)\s*spot)?$/i.test(value.unit)
@@ -82,39 +98,47 @@ function printFields(line:OrderLine,year:number){
 }
 function card(input:{id:string;medium:Medium;station:string;program:string;slot:string;window:ReturnType<typeof offerWindow>;
  rate:number|null;audience:number|null;quoted:number|null;status:string;genre:string;source:string;record:string;book:string;
- flight:string;quoteStart?:string;quoteEnd?:string;tieredQuote?:boolean;reason:string;fixed?:boolean;negotiationTarget?:number|null;
- locator?:string;sourceName?:string}){
+ flight:string;quoteStart?:string;quoteEnd?:string;tieredQuote?:boolean;reason:string;fixed?:boolean;priorRate?:number|null;
+ locator?:string;sourceName?:string;scheduleWindow?:ReturnType<typeof orderTime>}){
  const {window,quoted,reason,...fields}=input;
  return {...fields,...window,quote:quoted,negotiated:quoted!=null&&input.rate!=null&&input.rate<quoted?input.rate:null,
+  negotiationTarget:input.priorRate!=null&&input.rate!=null&&input.rate>input.priorRate?input.priorRate:null,
   cpm:input.audience&&input.rate!=null?input.rate*1000/input.audience:null,submitted:input.audience,
   basis:input.book||'Saved order or submitted quote',demo:'See source',coverage:null,mapping:'',ratingRefs:[],
   why:reason?[reason]:[],components:{audience:0,efficiency:0,price:0},shortlist:false};
 }
 const normalizedName=(value:string)=>value.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-const callSign=(value:string)=>value.trim().toUpperCase().match(/^[WK][A-Z]{2,4}(?:-(?:AM|FM))?\b/)?.[0];
+const callSign=(value:string)=>value.trim().toUpperCase().match(/^([WK][A-Z]{2,4})(?:[- ](AM|FM))?\b/)?.slice(1).filter(Boolean).join('-');
 const spotLength=(value:string)=>value.trim().match(/^:?(\d+)(?:\s*(?:s|sec(?:onds?)?|["”]))?$/i)?.[1];
 function comparableRates(medium:Medium,lines:PriorRate[]){
- const rates=new Map<string,Set<number>>();
- const key=(station:string,program:string,window:ReturnType<typeof offerWindow>,format:string)=>{
-  const call=callSign(station);
-  const title=medium==='TV'?normalizedName(program):'';
-  if(!call||!window.days.length||medium==='TV'&&!title)return null;
-  return JSON.stringify([call,title,window.days,window.start,window.end,spotLength(format)??'']);
+ const title=(program:string)=>normalizedName(cleanTime(program).replace(dayPrefix,'').replace(timeRange,'').replace(clockTime,''));
+ const rateKey=(station:string,format:string)=>{
+  const call=callSign(station),length=spotLength(format);
+  return call&&length?call+'|'+length:null;
  };
+ const rates=new Map<string,{title:string;days:number[];start:number|null;end:number|null;rate:number}[]>();
  for(const line of lines){
   if(line.rate==null||line.rate<=0)continue;
-  const match=key(line.station,line.program,offerWindow(line.days,line.program),line.format);
-  if(!match)continue;
-  const candidates=rates.get(match)??new Set<number>();
-  candidates.add(line.rate);
-  rates.set(match,candidates);
+  const key=rateKey(line.station,line.format),window=orderTime(line.days,line.program);
+  if(!key||!window.days.length||window.start==null)continue;
+  const candidates=rates.get(key)??[];
+  candidates.push({...window,title:title(line.program),rate:line.rate});
+  rates.set(key,candidates);
  }
- return (station:string,program:string,window:ReturnType<typeof offerWindow>,format:string,rate:number|null)=>{
-  const match=key(station,program,window,format);
-  const candidates=match?rates.get(match):undefined;
-  if(candidates?.size!==1||rate==null)return null;
-  const [target]=candidates;
-  return target<rate?target:null;
+ return (station:string,program:string,days:string,slot:string,format:string)=>{
+  const key=rateKey(station,format),window=orderTime(days,slot,program);
+  if(!key||!window.days.length||window.start==null)return null;
+  const name=title(program);
+  const matches=(rates.get(key)??[]).filter(prior=>{
+   if(prior.start!==window.start)return false;
+   const sameWindow=prior.end!=null&&prior.end===window.end;
+   if(medium==='Radio')return sameWindow;
+   if(prior.end!=null&&window.end!=null&&!sameWindow)return false;
+   return (name&&prior.title===name)||(sameWindow&&(!name||!prior.title));
+  });
+  const candidates=new Set(matches.filter(prior=>prior.days.some(day=>window.days.includes(day))).map(prior=>prior.rate));
+  if(candidates.size!==1||!window.days.every(day=>matches.some(prior=>prior.days.includes(day))))return null;
+  return [...candidates][0];
  };
 }
 
@@ -131,10 +155,10 @@ export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
  const columns={TV:[] as string[],Radio:[] as string[]};
  const records:{id:string;source:string;loc:string;market:string;med:Medium;kind:string;c:CellValue[];card:string|null}[]=[];
  const cards:ReturnType<typeof card>[]=[];
+ const priorRate={TV:comparableRates('TV',options.priorRates?.TV??[]),Radio:comparableRates('Radio',options.priorRates?.Radio??[])};
  for(const medium of media){
   const sheet=sheets?.[medium];
   if(!sheet)continue;
-  const negotiationTarget=comparableRates(medium,options.priorRates?.[medium]??[]);
   const labels=sheet.columns.map(c=>c.label);
   columns[medium]=labels;
   for(const row of sheet.rows){
@@ -164,7 +188,7 @@ export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
       quoteStart:line?.start&&validOrderDate(line.start)?line.start:undefined,
       quoteEnd:line?.end&&validOrderDate(line.end)?line.end:undefined,
       tieredQuote:choices.length>1,
-      negotiationTarget:negotiationTarget(station,program,window,line?.format||text(value('Spot (sec)')),rate),
+      priorRate:priorRate[medium](station,program,line?.days??'',slot,line?.format||text(value('Spot (sec)'))),
       reason:eligible?'':'Confirm the quote, applicable dates, or ratings before buying.'}));
    }
    if(options.includeResearch)records.push({id,source,loc:row.source?.locator??'',market,med:medium,kind,c:row.cells,
@@ -186,6 +210,7 @@ export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
   const slot=sourceFact(line,'Schedule')||sourceFact(line,'Daypart')||line.program;
   const audience=number(line.audience)??(line.quantity&&line.impressions!=null?number(line.impressions/line.quantity):null);
   const window=offerWindow(line.days,slot,line.program);
+  const scheduleWindow=window.days.length?undefined:orderTime(line.days,slot,line.program);
   const start=validOrderDate(line.start)?monday(line.start):flight.start;
   const end=line.end||flight.end;
   const spots=line.quantity??0;
@@ -204,7 +229,8 @@ export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
    label==='Audience count'||label==='AQH (people)'?audience:null);
   records.push({id:researchKey,source:'saved',loc:'Revision '+revision,market,med:medium,kind:'Saved order',c,card:id});
   cards.unshift(card({id,medium,station:line.station,program:detail.program,slot,window,rate:line.rate,quoted:line.rate,audience,
-   source:'saved',record:researchKey,book:sourceFact(line,'Book'),flight:[line.start,line.end].filter(Boolean).join(' – '),
+   source:'saved',record:researchKey,scheduleWindow,book:sourceFact(line,'Book'),flight:[line.start,line.end].filter(Boolean).join(' – '),
+   priorRate:priorRate[medium](line.station,detail.program,line.days,slot,line.format),
    genre:detail.plan.genre,status:'Scheduled',reason:line.quantity?'Saved placement':'Schedule pending',
    fixed:line.noCharge||line.rate==null||line.amount!=null&&line.amount!==spots*line.rate}));
  }

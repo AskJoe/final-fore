@@ -25,7 +25,14 @@ const pct=(v,b)=>b?(v===b?'100':(100*v/b).toFixed(1).replace(/\.0$/,''))+'%':'0%
 const hours=n=>Math.floor(n/60)+'h'+(n%60?' '+n%60+'m':'');
 const time=t=>(Math.floor(t/60)%12||12)+(t%60?':'+String(t%60).padStart(2,'0'):'')+(t%1440>=720?' PM':' AM');
 const range=(a,b)=>time(a).replace(Math.floor(a/720)===Math.floor(b/720)?/ [AP]M$/:/^$/,'')+'–'+time(b);
-const windowOf=r=>!r.days.length?'Time window unavailable':(r.days.length===5?'Mon–Fri':r.days.length===7?'Daily':r.days.map(i=>day[i]).join(', '))+' '+range(r.start,r.end);
+function windowOf(r){
+ const days=scheduleDays(r);
+ if(!days.length)return 'Time window unavailable';
+ const label=days.join(',')==='0,1,2,3,4'?'Mon–Fri':days.length===7?'Daily':days.map(i=>day[i]).join(', ');
+ if(r.days.length)return label+' '+range(r.start,r.end);
+ const start=r.scheduleWindow.start;
+ return label+(start==null?' · Time unavailable':' '+time(start)+' · End time unknown');
+}
 const titleCase=s=>s.toLowerCase().replace(/\b[a-z]/g,t=>t.toUpperCase()).replace(/\b(nbc|abc|gma|kvue|kxan)\b/gi,t=>t.toUpperCase());
 function label(r){
  if(r.medium==='Radio')return r.genre||'Radio';
@@ -176,7 +183,7 @@ function calendar(){
  const metrics=[[hasOpenWeeks?'Dated weeks':'Active weeks',totals.filter(Boolean).length+' <small>of '+weeks.length+'</small>'],['Spots',num(sum(totals,n=>n)+waiting)],['Est. impressions',num(impressions)+(lines.some(r=>!r.audience)?'<small> known only</small>':'')],['Broadcast cost',cost]];
  $('#metrics').innerHTML=metrics.map(([label,value])=>'<div class="metric"><span>'+label+'</span><b>'+value+'</b></div>').join('');
  $('#campaign').innerHTML='<div class="bar calendarHead"><div class="switch"><button data-mode="program" aria-pressed="'+!byDay+'">By program</button><button data-mode="day" aria-pressed="'+byDay+'">By day</button></div><button id="manage" class="link">Scheduled lines ('+lines.length+')</button></div>'+
- (!byDay?programMatrix(lines):'<div class="weekMatrix '+(showKrista?'withK':'')+'"><b>Week of</b>'+day.map(d=>'<b>'+d+'</b>').join('')+'<b title="Weekly spots without assigned weekdays">Open</b><b>Spots</b>'+(showKrista?'<b title="Order spots per week">Order</b>':'')+
+ (!byDay?programMatrix(lines):'<div class="weekMatrix '+(showKrista?'withK':'')+'"><b>Week of</b>'+day.map(d=>'<b>'+d+'</b>').join('')+'<b title="Weekly spots without assigned weekdays">Not scheduled</b><b>Spots</b>'+(showKrista?'<b title="Order spots per week">Order</b>':'')+
  counts.map((w,i)=>{
   const kn=sum(refs,r=>weeklyK(r,i));
   return '<button class="weekKey '+(baseWeeks.includes(i)?'base':'')+'" data-week="'+i+'" title="Open '+weekLabel(i)+'"><strong>W'+(i+1)+'</strong> '+short(w[0].date)+'</button>'+
@@ -195,8 +202,8 @@ function calendar(){
   pm.style.gridTemplateColumns=columns.join(' ');
  }
  $('#manage').onclick=()=>manageLines(lines);
- $('#readout').innerHTML=waiting?'<strong>'+waiting+' spots need weeks</strong> · Included in totals. '+(byDay?'Choose Scheduled lines to assign weeks.':'Click a Week TBD count to assign dates.'):lines.length?(byDay?'<strong>Daily spots</strong> · Open counts spots without a specified weekday. Select a date to edit it.':'<strong>Spots per week</strong> · Click a count to edit or a week to see the hourly map. Empty weeks have no broadcast.')+(warnings.length?' '+warnings.length+' need review.':''):'<strong>No '+(med==='Both'?'broadcast':esc(med))+' spots scheduled.</strong> Choose Schedule spots on an offer.';
- $('#source').innerHTML=hasOpenWeeks?'<span>Pink marks dated order weeks. Open counts have a week but no weekday.</span><span>Local draft · '+med+'</span>':'<span>Pink marks the original broadcast weeks.'+(showKrista?' Order shows the original weekly totals.':'')+'</span><span>Local draft · '+med+'</span>';
+ $('#readout').innerHTML=waiting?'<strong>'+waiting+' spots need weeks</strong> · Included in totals. '+(byDay?'Choose Scheduled lines to assign weeks.':'Click a Week TBD count to assign dates.'):lines.length?(byDay?'<strong>Daily spots</strong> · Not scheduled spots count toward the week without a day assigned. Select a date to edit it.':'<strong>Spots per week</strong> · Click a count to edit or a week to see the hourly map. Empty weeks have no broadcast.')+(warnings.length?' '+warnings.length+' need review.':''):'<strong>No '+(med==='Both'?'broadcast':esc(med))+' spots scheduled.</strong> Choose Schedule spots on an offer.';
+ $('#source').innerHTML=hasOpenWeeks?'<span>Pink marks dated order weeks. Not scheduled spots still count toward their week.</span><span>Local draft · '+med+'</span>':'<span>Pink marks the original broadcast weeks.'+(showKrista?' Order shows the original weekly totals.':'')+'</span><span>Local draft · '+med+'</span>';
 }
 $('#campaign').onclick=e=>{
  if(e.target.dataset.openweek!=null){manageLines(flightRows().filter(r=>floating(r,+e.target.dataset.openweek)));return}
@@ -215,27 +222,35 @@ function manageLines(rows){
  for(const el of $$('[data-edit]'))el.onclick=()=>editFlight(offers[+el.dataset.edit]);
 }
 function dayList(i,j){
- const date=weeks[i][j],all=scope.filter(r=>r.days.includes(j)&&r.status!=='Excluded'&&(qty(r,date)||active.includes(r))).sort((a,b)=>qty(b,date)-qty(a,date)||a.start-b.start||b.audience-a.audience);
+ const date=weeks[i][j],all=scope.filter(r=>scheduleDays(r).includes(j)&&r.status!=='Excluded'&&(qty(r,date)||active.includes(r))).sort((a,b)=>qty(b,date)-qty(a,date)||a.start-b.start||b.audience-a.audience);
  modal(day[j]+' '+short(date)+' · Week '+(i+1),'<p>Scheduled lines first, then checked offers that air on this weekday. Choose one to review the date and quantity.</p>'+
  (all.length?'<table><tr><th>Program</th><th>Time</th><th>Rate</th><th>Spots</th><th></th></tr>'+all.map(r=>'<tr><td>'+esc(identity(r))+'<small>'+esc(r.status)+'</small></td><td>'+windowOf(r)+'</td><td>'+usd(r.rate)+'</td><td>'+qty(r,date)+'</td><td><button class="link" data-daily="'+id(r)+'">'+(qty(r,date)?'Edit':'+ Add')+'</button></td></tr>').join('')+'</table>':'<p>No checked, schedulable programs. Check your filters or select a different day.</p>'),[['Back',close],['See week',()=>{close();setView('campaign',i)},true]]);
  for(const b of $$('[data-daily]'))b.onclick=()=>editFlight(offers[+b.dataset.daily],{preferred:date});
 }
-function editFlight(r,{preferred,period=null,session=new Map(),includeInOrder=selected(r)}={}){
+function editFlight(r,{preferred,period=null,session=new Map()}={}){
  if(r.fixed){
   modal('Saved placement','<p>Use Edit order above the heat map to change this placement.</p>',[['Close',close]]);
   return;
  }
 
  if(r.fixed||r.status==='Excluded')return detail(r);
- const entry=session.get(r.id)??{offer:r,assignments:{...draft(r)},included:includeInOrder};
- const current=entry.assignments;
- session.set(r.id,entry);
+ const current=session.get(r)??{...draft(r)};
+ session.set(r,current);
+ const scheduleChanges=()=>[...session].flatMap(([offer,assignments])=>{
+  const dates=Object.fromEntries(Object.entries(assignments).filter(([,n])=>n>0));
+  const previous=draft(offer);
+  const keys=Object.keys(dates);
+  const changed=keys.length!==Object.keys(previous).length||keys.some(date=>dates[date]!==previous[date]);
+  return changed||offer===r&&keys.length&&!selected(offer)?[{offer,dates}]:[];
+ });
  if(preferred&&!current[preferred]){
   current[preferred]=1;
   const k=floatingKey(weeks.findIndex(w=>w.includes(preferred)));
   if(current[k])current[k]--;else if(current.unplaced)current.unplaced--;
  }
- const available=(w)=>w.filter((date,j)=>date&&r.days.includes(j));
+ const runDays=scheduleDays(r);
+ const showOpen=runDays.length>1||!r.days.length&&runDays.length>0;
+ const available=(w)=>w.filter((date,j)=>date&&runDays.includes(j));
  const options=weeks.map((w,i)=>'<option value="'+i+'">'+weekLabel(i)+'</option>').join('');
  const reference=pick(r);
  const alternatives=reference?[r]:offers.filter(offer=>offer===r||(offer.station===r.station&&offer.medium===r.medium&&
@@ -243,24 +258,24 @@ function editFlight(r,{preferred,period=null,session=new Map(),includeInOrder=se
  const quoteOptions=alternatives.map(offer=>'<option value="'+id(offer)+'" '+(offer===r?'selected':'')+'>'+
   esc(windowOf(offer)+' · '+usd(offer.rate,true)+' · '+(offer.flight||'Dates unconfirmed'))+'</option>').join('');
  const cells=weeks.map((w,i)=>'<strong class="'+(i===period?'target ':'')+((hasOpenWeeks?weeklyK(r,i)>0:baseWeeks.includes(i))?'base':'')+'">'+weekLabel(i)+'</strong>'+w.map((date,j)=>{
-  if(!date||!r.days.includes(j))return '<span class="na">·</span>';
+  if(!date||!runDays.includes(j))return '<span class="na">·</span>';
   const label=day[j]+' '+short(date)+' spots';
   const tier=scheduleTier(r,date,j,scheduleTiers,Boolean(reference));
   const rate=tier?usd(tier.rate,true):'Rate TBD';
   return '<label class="scheduledDate"><input type="number" min="0" step="1" placeholder="0" data-date="'+date+'" title="'+label+' · '+rate+' per spot" aria-label="'+label+'" class="'+(date===preferred?'target':'')+'">'+
    (tier?.rate===r.rate?'':'<small class="dateRate">'+rate+'</small>')+'</label>';
- }).join('')+(r.days.length>1?'<input type="number" min="0" step="1" placeholder="0" data-date="'+floatingKey(i)+'" aria-label="Open spots for week '+(i+1)+'">':'<span class="na">·</span>')+'<b id="sum'+i+'"></b>'+(reference?'<small class="compareK">'+(weeklyK(r,i)||'·')+'</small>':'')).join('');
+ }).join('')+(showOpen?'<input type="number" min="0" step="1" placeholder="0" data-date="'+floatingKey(i)+'" aria-label="Not scheduled spots for week '+(i+1)+'">':'<span class="na">·</span>')+'<b id="sum'+i+'"></b>'+(reference?'<small class="compareK">'+(weeklyK(r,i)||'·')+'</small>':'')).join('');
  modal('Schedule · '+identity(r),'<p>'+esc(windowOf(r))+(weekdayBuy(r)?' · <b>1 each weekday · 5 per week</b>':'')+' · '+usd(r.rate,true)+' per spot · Submitted flight '+esc(r.flight||'Dates unconfirmed')+'</p>'+
  (alternatives.length>1?'<label class="scheduleQuote">Station quote <select id="scheduleQuote">'+quoteOptions+'</select></label>':'')+
- '<label class="scheduleIncluded"><input id="scheduleIncluded" type="checkbox" '+(entry.included?'checked':'')+'> Include this quote in the order preview</label>'+
  (r.status==='Eligible'?'':'<p class="note">Research draft only · '+esc(r.status)+' · '+esc(r.why.join('. '))+'</p>')+
  (reference?.pending?'<div class="pendingEdit"><label>Week TBD <input type="number" min="0" step="1" data-date="unplaced" placeholder="0"></label><span>Order · '+reference.timing+'<br>Adding spots to weeks draws from this count first.</span></div>':'')+
  '<div class="applyLine"><label>Spots / week<input type="number" min="0" step="1" id="pace" value="'+(reference?.pending?reference.weekly[0]:r.medium==='TV'?1:5)+'"></label><label>From<select id="fromW">'+options+'</select></label><label>Through<select id="toW">'+options+'</select></label><label>Repeat<select id="skip"><option value="1">Weekly</option><option value="2">Every other week</option></select></label><button class="secondary" id="fill">Fill weeks</button></div>'+
- '<div class="bar"><small>Open spots have no weekday set. Enter a day to assign them.</small><div class="inline">'+(reference?'<button class="link" id="matchK">Use order counts</button>':'')+'<button class="link" id="zero">Clear dates</button></div></div>'+
- '<div class="editMatrix '+(reference?'withK':'')+'"><b>Week</b>'+day.map(d=>'<b>'+d+'</b>').join('')+'<b title="Spots without a specified weekday">Open</b><b>Total</b>'+(reference?'<b title="Order spots per week">Order</b>':'')+cells+'</div>'+
- '<div id="estimate"></div><p id="timing"></p><small>Checked offers update the order preview when you save the schedule.</small>',
+ '<div class="bar"><small>Not scheduled spots count toward the weekly total. Enter a number under a day to assign them.</small><div class="inline">'+(reference?'<button class="link" id="matchK">Use order counts</button>':'')+'<button class="link" id="zero">Clear dates</button></div></div>'+
+ '<div class="editMatrix '+(reference?'withK':'')+'"><b>Week</b>'+day.map(d=>'<b>'+d+'</b>').join('')+'<b title="Spots without a specified weekday">Not scheduled</b><b>Total</b>'+(reference?'<b title="Order spots per week">Order</b>':'')+cells+'</div>'+
+ '<div id="estimate"></div><p id="timing"></p><small>Saving applies these spot counts to the order preview.</small>',
  [['Cancel',close],['Save schedule',commit,true]]);
  const fields=$$('[data-date]'),save=$('#actions .primary');
+ let validSchedule=true;
  $('#toW').value=String(baseWeeks.at(-1)??(weeks.length-1));
  if(reference?.pending){
   for(const select of [$('#fromW'),$('#toW')]){
@@ -284,11 +299,13 @@ function editFlight(r,{preferred,period=null,session=new Map(),includeInOrder=se
   });
   const n=sum(totals,v=>v)+(current.unplaced||0);
   const price=schedulePrice(r,current);
-  const prices=flightRows().filter(offer=>!session.has(offer.id)).map(offer=>schedulePrice(offer));
-  for(const entry of session.values())prices.push(schedulePrice(entry.offer,entry.assignments));
+  const changes=new Map(scheduleChanges().map(({offer,dates})=>[offer,dates]));
+  const prices=offers.filter(offer=>inScope(offer)&&(selected(offer)||changes.has(offer)))
+   .map(offer=>schedulePrice(offer,changes.get(offer)??draft(offer)));
   const cost=scheduledAmount(price.amount,price.unpriced);
   const draftCost=scheduledAmount(sum(prices,p=>p.amount),sum(prices,p=>p.unpriced));
-  save.disabled=!valid||!Number.isSafeInteger(n)||!Number.isSafeInteger(price.amount);
+  validSchedule=valid&&Number.isSafeInteger(n)&&Number.isSafeInteger(price.amount);
+  save.disabled=!validSchedule||!selected(r)&&!changes.size;
   const activeWeeks=totals.filter(Boolean).length;
   $('#estimate').innerHTML='<b>'+num(n)+' '+(n===1?'spot':'spots')+' · '+activeWeeks+' '+(activeWeeks===1?'week':'weeks')+(current.unplaced?' assigned · '+current.unplaced+' TBD':'')+'</b><span>'+num(price.impressions)+' est. impressions</span><b>'+cost+' line</b><span>'+draftCost+' '+(med==='Both'?'broadcast':med)+' draft</span>';
   const notes=[];
@@ -303,9 +320,8 @@ function editFlight(r,{preferred,period=null,session=new Map(),includeInOrder=se
   $('#timing').textContent=notes.join(' ')||'Confirm inventory and rate validity before buying.';
  }
  const quoteSelect=$('#scheduleQuote');
- $('#scheduleIncluded').onchange=event=>{entry.included=event.currentTarget.checked};
  if(quoteSelect)quoteSelect.onchange=()=>{
-  if(save.disabled){quoteSelect.value=String(id(r));return}
+  if(!validSchedule){quoteSelect.value=String(id(r));return}
   const next=offers[Number(quoteSelect.value)];
   close();editFlight(next,{session});
  };
@@ -350,11 +366,11 @@ function editFlight(r,{preferred,period=null,session=new Map(),includeInOrder=se
  function commit(){
   close();
   saveChange(()=>{
-   for(const {offer,assignments,included} of session.values()){
-    const saved=Object.fromEntries(Object.entries(assignments).filter(([,n])=>n>0));
-    if(Object.keys(saved).length)state.dates[offer.id]=saved;
-    else delete state.dates[offer.id];
-    if(selected(offer)!==included)toggle([offer],included);
+   for(const {offer,dates} of scheduleChanges()){
+    if(Object.keys(dates).length){
+     state.dates[offer.id]=dates;
+     toggle([offer],true);
+    }else delete state.dates[offer.id];
    }
   },'Schedule updated');
  }
@@ -1196,7 +1212,8 @@ function detail(r,focusRate=false,editingRate=false){
  const proposed=proposedRate(r),recorded=proposed??terms?.approved??r.negotiated;
  const rateDisplay=recorded==null?'None recorded':usd(recorded,true);
  const source=[x?srcLabel(x,data.research):r.sourceName,x?.loc||r.locator].filter(Boolean).join(' · ');
- const values=[['Status',offerStatus(r)],['Submitted time',r.originalSlot||r.slot],...(r.originalSlot&&r.originalSlot!==r.slot?[['Negotiated time',r.slot]]:[]),['Submitted audience',num(r.submitted)],['Map audience per spot',num(r.audience)],['Audience source',r.basis+' · '+r.demo],['Submitted rate',usd(submittedRate(r),true)],['Negotiated rate',rateDisplay],['Effective rate',usd(r.rate,true)],['Gross CPM',usd(r.cpm,true)],['Signal coverage',r.coverage==null?'Unverified':r.coverage+'%'+(r.mapping?' · '+r.mapping:'')],['Submitted flight',r.flight||'Unknown'],['Buyer quality',stars(r)+' / 3'],['Source',source||'Broadcast research']];
+ const prior=r.priorRate==null?[]:[[(data.year-1)+' order rate',usd(r.priorRate,true)]];
+ const values=[['Status',offerStatus(r)],['Submitted time',r.originalSlot||r.slot],...(r.originalSlot&&r.originalSlot!==r.slot?[['Negotiated time',r.slot]]:[]),['Submitted audience',num(r.submitted)],['Map audience per spot',num(r.audience)],['Audience source',r.basis+' · '+r.demo],['Original price per spot',usd(submittedRate(r),true)],...prior,['Negotiated rate',rateDisplay],['Price used for the order',usd(r.rate,true)],['Gross CPM',usd(r.cpm,true)],['Signal coverage',r.coverage==null?'Unverified':r.coverage+'%'+(r.mapping?' · '+r.mapping:'')],['Submitted flight',r.flight||'Unknown'],['Buyer quality',stars(r)+' / 3'],['Source',source||'Broadcast research']];
  const rateEditor=editingRate?'<form id="rateNegotiation" aria-label="Edit negotiated rate">'+
   '<label class="rateInput"><span aria-hidden="true">$</span><input id="negotiatedRate" type="number" aria-label="Negotiated rate per spot" aria-describedby="negotiationStatus" min="0" max="1000000" step="0.01" value="'+(proposed==null?'':(proposed/100).toFixed(2))+'"></label>'+
   '<div class="rateActions"><button type="button" class="secondary" id="cancelRateEdit">Cancel</button>'+
@@ -1212,7 +1229,7 @@ function detail(r,focusRate=false,editingRate=false){
  '<dl>'+values.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+(k==='Negotiated rate'&&canNegotiate(r)?rateEditor:
   k==='Status'&&v==='Negotiate'?'<span class="status Negotiate">Negotiate</span>':esc(v))+'</dd>').join('')+'</dl>'+
  (r.ratingRefs.length?'<h3>March hourly audience</h3>'+r.ratingRefs.map(key=>{const z=byId.get(key);return '<button class="link refHour" data-hour="'+esc(key)+'">'+esc(z.c[3])+' · '+num(z.c[5].value)+'</button>'}).join(''):''),
- [['Source row',()=>openSource(r.record,()=>detail(r))],[selected(r)?'Uncheck':'Check on map',()=>{close();saveChange(()=>toggle([r],!selected(r)))}],...(r.fixed||r.status==='Excluded'?[]:[['Add to order',()=>editFlight(r,{includeInOrder:true}),true]])]);
+ [['Source row',()=>openSource(r.record,()=>detail(r))],[selected(r)?'Uncheck':'Check on map',()=>{close();saveChange(()=>toggle([r],!selected(r)))}],...(r.fixed||r.status==='Excluded'?[]:[['Add to order',()=>editFlight(r),true]])]);
  for(const b of $$('[data-hour]'))b.onclick=()=>openSource(b.dataset.hour,()=>detail(r));
  if(!canNegotiate(r))return;
  if(editingRate){

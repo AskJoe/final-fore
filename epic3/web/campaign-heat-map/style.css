@@ -225,8 +225,6 @@ select,.rFilters input,.applyLine input{border:1px solid #d7d3db;border-radius:6
 .applyLine label,.rFilters>*{flex:1}.rFilters input{flex:1.3}
 .scheduleQuote{display:grid;gap:4px;margin:8px 0;color:var(--sub);font-size:12px;font-weight:600}
 .scheduleQuote select{width:100%;color:var(--ink)}
-.scheduleIncluded{display:flex;align-items:center;gap:6px;font-size:12px}
-.scheduleIncluded input{margin:0;accent-color:var(--action)}
 .scheduledDate{display:grid;gap:1px;min-width:0;align-content:start}
 .dateRate{font-size:9px;color:#935911;line-height:1.1}
 .rFilters{margin-bottom:6px}
@@ -260,8 +258,8 @@ select,.rFilters input,.applyLine input{border:1px solid #d7d3db;border-radius:6
 #grid .cell.radioBlock.picked:before{top:3px;transform:none;height:12px}
 #grid .cell.empty:hover{color:var(--sub)}
 .program .frequency{font-weight:600;color:#8a1051;font-size:11px}
-.weekMatrix{grid-template-columns:79px repeat(7,1fr) 38px 40px}
-.weekMatrix.withK{grid-template-columns:79px repeat(7,1fr) 38px 40px 42px}
+.weekMatrix{grid-template-columns:79px repeat(7,1fr) 64px 40px;grid-template-rows:minmax(28px,auto)}
+.weekMatrix.withK{grid-template-columns:79px repeat(7,1fr) 64px 40px 42px}
 .openSpots{background:#f3eff9;color:#684494;border-radius:4px}
 .editMatrix{grid-template-columns:115px repeat(8,1fr) 40px}
 .editMatrix.withK{grid-template-columns:115px repeat(8,1fr) 40px 42px}

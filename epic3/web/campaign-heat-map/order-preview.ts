@@ -51,6 +51,7 @@ export function markup(order: PrintOrder, logo: string, market: string, style: s
       const controls=actions.get(line.id);
       for (const {kind,column,label} of [
         {kind:'rate',column:2,label:'Edit rate'},
+        {kind:'spots',column:5,label:'Edit scheduled weeks'},
         {kind:'spots',column:7,label:'Schedule spots'},
       ] as const) {
         const offer=controls?.[kind];

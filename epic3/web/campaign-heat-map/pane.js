@@ -111,11 +111,11 @@ function printLines(offer) {
     const last = weekly.findLastIndex(Boolean);
     const activeWeeks=weekly.filter(Boolean);
     const sortedDates=dates.slice().sort();
-    const indices=days.size?[...days].sort((a,b)=>a-b):offer.days;
+    const indices=days.size?[...days].sort((a,b)=>a-b):scheduleDays(offer);
     const labels=indices.map(day=>['M','Tu','W','Th','F','Sa','Su'][day]).join('/');
     const runDays=labels==='M/Tu/W/Th/F'?'M-F':labels==='M/Tu/W/Th/F/Sa/Su'?'M-Su':labels;
     const clock=minutes=>time(minutes).replace(' AM','A').replace(' PM','P');
-    const window=runDays+' '+clock(offer.start)+'–'+clock(offer.end);
+    const window=offer.days.length?runDays+' '+clock(offer.start)+'–'+clock(offer.end):'';
     const name=programName(offer);
     const part=offer.start<600?'Morning drive':offer.start<900?'Midday':'Afternoon drive';
     const isRadio=offer.medium==='Radio';
@@ -123,7 +123,8 @@ function printLines(offer) {
     const line = {
       id:offer.id+':schedule:'+index, marketId:data.marketId, media:offer.medium,
       station:reference?.station||offer.station,
-      program:isRadio?(offer.genre||'Radio')+' · '+(name===(offer.genre||'Radio')?part:name)+' · '+window:name+' · '+window,
+      program:!window?(reference?.original.program||name):
+        isRadio?(offer.genre||'Radio')+' · '+(name===(offer.genre||'Radio')?part:name)+' · '+window:name+' · '+window,
       days:runDays, start:sortedDates[0]||'TBD', end:sortedDates.at(-1)||'TBD',
       quantity:count, rate:tier?.rate??null, audience:audience||null,
       impressions:count!=null&&audience>0?Math.round(audience*count):null,
