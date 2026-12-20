@@ -319,7 +319,7 @@ export default function Workbook({live,heatMap,initialMarket,initial,initialOrde
   </div>
   {proposed&&<section className="wb-proposal-pane" aria-label="Frankie’s proposed order">
    <div className="wb-proposal-pane-heading"><h3>Frankie’s Proposed Order</h3></div>
-   <WorkingOrder key={m.order} market={m} campaign={campaign} onDirty={setProposalDirty}/>
+   <WorkingOrder key={m.order} market={m} campaign={campaign} year={year} onDirty={setProposalDirty}/>
   </section>}
   </div>
   </section>

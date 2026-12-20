@@ -1,6 +1,8 @@
 import {z} from 'zod/v4';
 import {validOrderDate} from './dates';
-import type {OrderLine} from './store';
+import {orderTime} from './order-time';
+import {calculatedOrderCpm} from './metrics';
+import type {OrderDocument,OrderLine} from './store';
 
 const date=z.string().refine(validOrderDate);
 const count=z.number().int().positive().max(100_000);
@@ -45,4 +47,33 @@ export type BroadcastChange=z.infer<typeof broadcastChangeSchema>;
 export function canSaveBroadcastSchedule(line:OrderLine){
   return line.media!=='Digital'&&!line.noCharge&&line.rate!==null&&line.rate>0&&
     (line.amount==null||line.amount===line.rate*(line.quantity??0));
+}
+
+const dayMs=86_400_000;
+const datePlus=(date:string,days:number)=>new Date(Date.parse(date)+days*dayMs).toISOString().slice(0,10);
+const weekday=(date:string)=>(new Date(date).getUTCDay()+6)%7;
+const monday=(date:string)=>datePlus(date,-weekday(date));
+
+export function projectBroadcastSchedule(line:OrderLine,flight:Pick<OrderDocument,'start'|'end'>,spots:SpotAssignments){
+  const start=line.start||flight.start,end=line.end||flight.end;
+  if(!validOrderDate(start)||!validOrderDate(end)||start>end)
+    return {error:'The placement is missing valid flight dates.'};
+  const sourceSchedule=line.source?.facts?.find(fact=>fact.label==='Schedule'||fact.label==='Daypart')?.value;
+  const {days}=orderTime(line.days,typeof sourceSchedule==='string'?sourceSchedule:'',line.program);
+  if(!days.length)return {error:'The placement is missing run days.'};
+  const eligible=(date:string)=>date>=start&&date<=end&&days.includes(weekday(date));
+  if(Object.keys(spots.dated).some(date=>!eligible(date))||
+     Object.keys(spots.weekly).some(date=>!days.some(day=>eligible(datePlus(date,day)))))
+    return {error:'Use only the run days and dates covered by this placement.'};
+  const totals=weeklyAssignmentCounts(spots);
+  const total=assignmentCount(spots);
+  const count=Math.floor((Date.parse(end)-Date.parse(monday(start)))/(dayMs*7))+1;
+  if(count>53||total>1_000_000_000)return {error:'This placement exceeds the supported schedule range.'};
+  const weekly=Array.from({length:count},(_,index)=>totals[datePlus(monday(start),index*7)]??0);
+  const next:OrderLine={...line,amount:null,spotAssignments:spots,quantity:total,
+    impressions:line.quantity===total?line.impressions:line.audience==null?null:line.audience*total,
+    weeks:weekly.filter(Boolean).length,spotsPerDay:null,
+    spotsPerWeek:weekly.length&&weekly[0]>0&&weekly.every(value=>value===weekly[0])?weekly[0]:null,
+    workbook:{vendor:'',internalNotes:'',terms:'',fixedCPM:null,...line.workbook,weekly:weekly.join(' ')}};
+  return {line:{...next,calculatedCpm:calculatedOrderCpm(next)},totals};
 }

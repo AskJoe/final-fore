@@ -1,12 +1,17 @@
 import { Conflict, check } from '../domain/types';
 import type { OrderDocument, OrderLine } from '../orders/store';
 import { canonicalDigest } from './digest';
+import type { SavedRationale } from './order-rationale';
 import type { MarketProposal } from './types';
+
+export type DraftNegotiations = Record<string,{active:boolean;target:number|null}>;
 
 export type WorkingOrder = {
   revision: number;
   sourceRevision: number;
   document: OrderDocument;
+  negotiations?: DraftNegotiations;
+  rationale?: SavedRationale;
 };
 
 export function mergeFrankiePlacements(document: OrderDocument, proposal: Pick<MarketProposal,'before'|'after'>): OrderDocument {

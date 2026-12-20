@@ -1,6 +1,7 @@
 import {offerWindow,orderTime} from '@/lib/orders/order-time';
 export {offerWindow,orderTime} from '@/lib/orders/order-time';
-import {createHash} from 'node:crypto';
+import {sha256} from '@noble/hashes/sha2.js';
+import {bytesToHex} from '@noble/hashes/utils.js';
 import {cellText,measurementValue} from '@/lib/broadcast/view';
 import type {CellValue} from '@/lib/broadcast/workbook';
 import {orderLineCharges} from '@/lib/orders/metrics';
@@ -9,7 +10,8 @@ import {placementLabel} from '@/lib/orders/placement-label';
 import type {broadcastOrderResearch} from '@/lib/orders/sources';
 import type {PriorBroadcastPlacement} from '@/lib/orders/verified-inputs';
 import {priorPlacementMatcher,priorRateMatcher,type PriorRate} from '@/lib/orders/prior-broadcast';
-import {validOrderDate,type OrderDocument,type OrderLine} from '@/lib/orders/store';
+import {validOrderDate} from '@/lib/orders/dates';
+import type {OrderDocument,OrderLine} from '@/lib/orders/store';
 
 type Medium='TV'|'Radio';
 type Research=Awaited<ReturnType<typeof broadcastOrderResearch>>;
@@ -168,7 +170,7 @@ export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
   rows.filter(item=>item.status==='Eligible').sort((a,b)=>(b.audience??0)-(a.audience??0)).slice(0,15)
    .forEach(item=>{item.shortlist=true});
  }
- const source=createHash('sha256').update(JSON.stringify([campaign,orderId,revision,cards.map(item=>item.id),digital.map(item=>item.id)])).digest('hex').slice(0,16);
+ const source=bytesToHex(sha256(new TextEncoder().encode(JSON.stringify([campaign,orderId,revision,cards.map(item=>item.id),digital.map(item=>item.id)])))).slice(0,16);
  const {number:orderNumber,date,clientName,terms,start,end}=doc;
  return {application:true,market,marketId,orderId,source,year,cards,budget,campaign:flight,digital,
   research:{records,sources,columns,unavailable:unavailable??[]},krista:{picks,revision},order:{number:orderNumber,date,clientName,terms,start,end}};

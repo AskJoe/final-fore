@@ -7,6 +7,7 @@ root.innerHTML='<style>'+ui.style+'</style><div id="heat-map-surface">'+ui.templ
 const $=s=>root.querySelector(s),$$=s=>Array.from(root.querySelectorAll(s));
 $('#heat-map-surface').classList.toggle('saved-order-first',Boolean(editor.savedOnly||editor.orderOnly));
 $('#heat-map-surface').classList.toggle('proposal-current',Boolean(editor.orderOnly));
+$('#heat-map-surface').classList.toggle('proposal-draft',Boolean(editor.proposal));
 $('#heat-map-surface').classList.toggle('proposal-research',Boolean(editor.researchOnly));
 if(editor.researchOnly) $('.heat-map-identity h1').textContent=String(data.market)+' offers';
 const offers=data.cards,ready=offers;
@@ -276,13 +277,13 @@ function editFlight(r,{preferred,period=null,session=new Map()}={}){
  }).join('')+(showOpen&&available(w).length?'<input type="number" min="0" step="1" placeholder="0" data-date="'+floatingKey(i)+'" aria-label="Not scheduled spots for week '+(i+1)+'">':'<span class="na">·</span>')+'<b id="sum'+i+'"></b>'+(reference?'<small class="compareK">'+(weeklyK(r,i)||'·')+'</small>':'')).join('');
  modal('Schedule · '+identity(r),'<p>'+esc(windowOf(r))+(weekdayBuy(r)?' · <b>1 each weekday · 5 per week</b>':'')+' · '+usd(r.rate,true)+' per spot · Submitted flight '+esc(r.flight||'Dates unconfirmed')+'</p>'+
  (alternatives.length>1?'<label class="scheduleQuote">Station quote <select id="scheduleQuote">'+quoteOptions+'</select></label>':'')+
- (r.status==='Eligible'?'':'<p class="note">Research draft only · '+esc(r.status)+' · '+esc(r.why.join('. '))+'</p>')+
+ (editor.proposal?'<p class="note">Proposed placement</p>':r.status==='Eligible'?'':'<p class="note">Research draft only · '+esc(r.status)+' · '+esc(r.why.join('. '))+'</p>')+
  (reference?.pending?'<div class="pendingEdit"><label>Week TBD <input type="number" min="0" step="1" data-date="unplaced" placeholder="0"></label><span>Order · '+reference.timing+'<br>Adding spots to weeks draws from this count first.</span></div>':'')+
  '<div class="applyLine"><label>Spots / week<input type="number" min="0" step="1" id="pace" value="'+(reference?.weekly.find(Boolean)||1)+'"></label><label>From<select id="fromW">'+options+'</select></label><label>Through<select id="toW">'+options+'</select></label><label>Repeat<select id="skip"><option value="1">Weekly</option><option value="2">Every other week</option></select></label><button class="secondary" id="fill">Fill weeks</button></div>'+
  '<div class="bar"><small>Not scheduled spots count toward the weekly total. Enter a number under a day to assign them.</small><div class="inline">'+(reference?'<button class="link" id="matchK">Use order counts</button>':'')+'<button class="link" id="zero">Clear dates</button></div></div>'+
  '<div class="editMatrix '+(reference?'withK':'')+'"><b>Week</b>'+day.map(d=>'<b>'+d+'</b>').join('')+'<b title="Spots without a specified weekday">Not scheduled</b><b>Total</b>'+(reference?'<b title="Order spots per week">Order</b>':'')+cells+'</div>'+
  '<div id="estimate"></div><p id="timing"></p><p id="scheduleSaveStatus" role="status"></p>'+
- (reference||quoteCanSave?'<small>Saving updates the market order.</small>':'<small>The database is missing a verified rate or flight for this quote. You can preview the schedule here.</small>'),
+ (reference||quoteCanSave?'<small>'+ (editor.proposal?'Saving updates the proposed order.':'Saving updates the market order.')+'</small>':'<small>The database is missing a verified rate or flight for this quote. You can preview the schedule here.</small>'),
  [['Cancel',close],[reference?'Save schedule':quoteCanSave?'Add to order':'Preview schedule',commit,true]]);
  const fields=$$('[data-date]'),save=$('#actions .primary');
  let validSchedule=true,saving=false;
@@ -412,7 +413,7 @@ function editFlight(r,{preferred,period=null,session=new Map()}={}){
 }
 const originalDates=savedSpotDates();
 const mediaModes=['TV','Radio','Both'];
-const fresh=()=>({on:offers.filter(pick).map(id),digitalOn:data.digital.map(line=>line.id),dates:structuredClone(originalDates),ratings:{},negotiations:{},filters:{TV:{},Radio:{},Both:{}}});
+const fresh=()=>({on:offers.filter(pick).map(id),digitalOn:data.digital.map(line=>line.id),dates:structuredClone(originalDates),ratings:{},negotiations:editor.proposal?Object.fromEntries(offers.flatMap(r=>{const line=pick(r)?.original.id;const terms=line&&Object.hasOwn(editor.negotiations??{},line)?editor.negotiations[line]:null;return terms?[[r.id,{proposed:terms.target,active:terms.active}]]:[]})):{},filters:{TV:{},Radio:{},Both:{}}});
 function placementFilters(saved){
  if(!Array.isArray(saved))return saved??{};
  const [audience,cpm]=saved;
@@ -442,14 +443,15 @@ const negotiation=r=>state.negotiations[r.id];
 const canNegotiate=r=>!editor.researchOnly&&!r.fixed&&r.status!=='Excluded';
 const submittedRate=r=>r.quote??r.rate;
 const proposedRate=r=>canNegotiate(r)?(negotiation(r)?negotiation(r).proposed:positiveRate(r.negotiationTarget)):null;
-const offerStatus=r=>proposedRate(r)!=null?'Negotiate':r.status;
+const offerStatus=r=>negotiation(r)?.active||proposedRate(r)!=null?'Negotiate':r.status;
 function remember(){
  try{localStorage.setItem(storageKey,JSON.stringify({state,med}));persist=true}catch{persist=false}
 }
 function saveChange(fn,notice){
  fn();
  refreshOrderSelection();
- remember();draw();if(notice)$('#live').textContent=notice;
+ if(!editor.proposal)remember();
+ draw();if(notice)$('#live').textContent=notice;
 }
 const inScope=r=>med==='Both'||r.medium===med;
 const stars=r=>state.ratings[id(r)]||2;
@@ -1112,13 +1114,14 @@ function modalBusy(busy){
  }
 }
 dlg.addEventListener('cancel',event=>{if(busyControls.length)event.preventDefault()},{signal});
+dlg.addEventListener('close',()=>editor.onModalChange?.(false),{signal});
 function modal(title,html,buttons=[]){
  modalVersion++;
  dismissTip();$('#title').textContent=title;$('#inside').innerHTML=html;$('#actions').replaceChildren();
  for(const [label,action,primary] of buttons){
   const b=document.createElement('button');b.className=primary?'primary':'secondary';b.textContent=label;b.onclick=action;$('#actions').append(b);
  }
- $('#actions').hidden=!buttons.length;dlg.showModal();$('#inside').scrollTop=0;
+ $('#actions').hidden=!buttons.length;dlg.showModal();editor.onModalChange?.(true);$('#inside').scrollTop=0;
 }
 const close=()=>dlg.close();
 $('#close').onclick=close;
@@ -1242,11 +1245,12 @@ function detail(r,focusRate=false,editingRate=false){
   '<label class="rateInput"><span aria-hidden="true">$</span><input id="negotiatedRate" type="number" aria-label="Negotiated rate per spot" aria-describedby="negotiationStatus" min="0" max="1000000" step="0.01" value="'+(proposed==null?'':(proposed/100).toFixed(2))+'"></label>'+
   '<div class="rateActions"><button type="button" class="secondary" id="cancelRateEdit">Cancel</button>'+
   '<button type="submit" class="primary">Save</button></div>'+
-  '<small id="negotiationStatus">Save a blank or zero to clear the proposal.</small></form>':
+  (editor.proposal?'<label><input id="needsNegotiation" type="checkbox" '+(offerStatus(r)==='Negotiate'?'checked':'')+'> Needs negotiation</label>':'')+
+  '<small id="negotiationStatus">'+(editor.proposal?'Leave the rate blank to flag a placement without a target.':'Save a blank or zero to clear the proposal.')+'</small></form>':
   '<div id="rateNegotiation"><div class="rateActions"><span>'+esc(rateDisplay)+'</span>'+
   '<button type="button" class="secondary" id="editNegotiatedRate" aria-label="Edit negotiated rate">Edit</button>'+
-  (pick(r)?'<button type="button" class="primary" id="approveRate" '+(proposed==null?'disabled':'')+'>Approve rate</button>':'')+'</div>'+
-  (proposed!=null?'<small id="negotiationStatus">'+(!terms?'Suggested from the '+(data.year-1)+' order · ':'')+'Pending approval</small>':'')+
+  (pick(r)?'<button type="button" class="primary" id="approveRate" '+(proposed==null?'disabled':'')+'>'+ (editor.proposal?'Use rate in draft':'Approve rate')+'</button>':'')+'</div>'+
+  (offerStatus(r)==='Negotiate'?'<small id="negotiationStatus">'+(!terms&&proposed!=null?'Suggested from the '+(data.year-1)+' order · ':'')+(editor.proposal?'Needs negotiation':'Pending approval')+'</small>':'')+
   '<small id="rateSaveStatus" role="status"></small></div>';
  if(pick(r))values.unshift([market+' order',pace(r)]);
  const reasons=r.why.map(s=>s==='Audience missing'?(r.audience?'No comparable March hourly audience. The proposal value is shown for research.':'No measured audience supplied.'):s);
@@ -1254,16 +1258,23 @@ function detail(r,focusRate=false,editingRate=false){
  '<dl>'+values.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+(k==='Negotiated rate'&&canNegotiate(r)?rateEditor:
   k==='Status'&&v==='Negotiate'?'<span class="status Negotiate">Negotiate</span>':esc(v))+'</dd>').join('')+'</dl>'+
  (r.ratingRefs.length?'<h3>March hourly audience</h3>'+r.ratingRefs.map(key=>{const z=byId.get(key);return '<button class="link refHour" data-hour="'+esc(key)+'">'+esc(z.c[3])+' · '+num(z.c[5].value)+'</button>'}).join(''):''),
+ editor.proposal?[['Source row',()=>openSource(r.record,()=>detail(r))],['Close',close,true]]:
  [['Source row',()=>openSource(r.record,()=>detail(r))],[selected(r)?'Uncheck':'Check on map',()=>{close();saveChange(()=>toggle([r],!selected(r)))}],...(editor.researchOnly||r.fixed||r.status==='Excluded'?[]:[['Add to order',()=>editFlight(r),true]])]);
  for(const b of $$('[data-hour]'))b.onclick=()=>openSource(b.dataset.hour,()=>detail(r));
  if(!canNegotiate(r))return;
  if(editingRate){
   const input=$('#negotiatedRate');
   $('#cancelRateEdit').onclick=()=>detail(r,true);
+  if(editor.proposal)input.oninput=()=>{if(input.valueAsNumber>0)$('#needsNegotiation').checked=true};
   $('#rateNegotiation').onsubmit=event=>{
    event.preventDefault();
    const next=positiveRate(Math.round(input.valueAsNumber*100));
-   if(next!==proposed)saveChange(()=>{
+   if(editor.proposal){
+    const active=$('#needsNegotiation').checked;
+    const target=active?next:null;
+    saveChange(()=>{state.negotiations[r.id]={proposed:target,active}},'Draft negotiation updated');
+    editor.onNegotiation(pick(r).original.id,{target,active});
+   }else if(next!==proposed)saveChange(()=>{
     state.negotiations[r.id]={proposed:next};
    },next==null?'Negotiation proposal cleared':'Negotiation proposal saved');
    detail(r,true);
@@ -1278,7 +1289,7 @@ function detail(r,focusRate=false,editingRate=false){
   modalBusy(true);
   editor.onEditing(true);
   const status=$('#rateSaveStatus');
-  status.textContent='Checking verified rate…';
+  status.textContent=editor.proposal?'Updating draft rate…':'Checking verified rate…';
   const error=await editor.saveBroadcast({kind:'rate',lineId:pick(r).original.id,rate:proposed});
   editor.onEditing(false);
   modalBusy(false);

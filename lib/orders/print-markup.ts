@@ -30,13 +30,14 @@ const money = (v: number | null | undefined) => v == null ? '' : currency.format
 const number = (v: number | null | undefined) => v == null ? '' : v.toLocaleString('en-US');
 const total = (line: PrintLine) => orderLineCharges(line).due;
 
-export function orderPdfMarkup(doc: PrintOrder, logo: string, markets: Readonly<Record<string, string>> = {}, draft = false, clientOrder = false) {
+export function orderPdfMarkup(doc: PrintOrder, logo: string, markets: Readonly<Record<string, string>> = {}, draft = false, clientOrder = false, draftLabel?:string) {
   const escape = (value: unknown) => escapeHtml(clientOrder ? clientOrderText(value) : value);
   const orderMarkets = [...new Set(doc.lines.map(line => markets[line.marketId]).filter(Boolean))];
   if (clientOrder && /^(?:topco\b|weed\s*man\b)/i.test(doc.clientName.trim()) && doc.lines.every(l=>['TV','Radio','Digital'].includes(l.media))) {
     const names:Record<string,string>={'epic3-hill-houston':'Houston North','epic3-hill-tampa':'Tampa East','epic3-hill-san-antonio':'San Antonio','epic3-arkansas-nwa':'Northwest Arkansas','epic3-dallas-fort-worth-weatherford':'Dallas, Fort Worth & Weatherford'};
     const titles = [...new Set(doc.lines.map(l=>names[l.marketId]||markets[l.marketId]||l.marketId))];
-    return topcoPrint(doc,logo,titles.join(', '),draft);
+    if (!titles.length && draftLabel) titles.push(...Object.values(markets));
+    return topcoPrint(doc,logo,titles.join(', '),draft,draftLabel);
   }
   const headers = [
     ['Order Date', doc.date], ...(!clientOrder ? [['Media Vendor', doc.vendor, doc.rep]] : []), ['Order No.', doc.number],
@@ -155,7 +156,7 @@ th.section-title { color:#91660d; border:0; padding-bottom:7pt; }
 .signatures { display:grid; grid-template-columns:1fr .85fr; gap:36pt; margin:15pt 0 0; text-align:center; }
 .signature { border:1px solid #111; height:29pt; margin-bottom:3pt; }
 </style>
-${clientOrder ? '' : '<div class="mark"></div>'}<img class="logo" src="${escapeHtml(logo)}" alt="Final Fore Media"><h1>Media Order${draft ? ' <span class="draft">Draft</span>' : ''}</h1>
+${clientOrder ? '' : '<div class="mark"></div>'}<img class="logo" src="${escapeHtml(logo)}" alt="Final Fore Media"><h1>Media Order${draft ? ' <span class="draft">' + escapeHtml(draftLabel??'Draft') + '</span>' : ''}</h1>
 ${orderMarkets.length ? '<p class="order-market">' + escape(orderMarkets.join(' · ')) + '</p>' : ''}
 <div class="meta">${headers.map(([label, ...values]) => '<div class="field' + (label === 'Buyer Contact' ? ' contact' : '') + '"><strong>' + label + '</strong>' +
   values.map(value => '<div>' + escape(value) + '</div>').join('') + '</div>').join('')}</div>

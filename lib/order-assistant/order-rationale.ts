@@ -1,0 +1,67 @@
+import {z} from 'zod/v4';
+import {validOrderDate} from '../orders/dates';
+import {orderLineCharges} from '../orders/metrics';
+import type {OrderDocument} from '../orders/store';
+
+export const comparisonScope=z.enum(['TV','Radio','Broadcast','All']);
+export type ComparisonScope=z.infer<typeof comparisonScope>;
+export const rationaleInput=z.strictObject({
+  summary:z.string().trim().min(1).max(500),
+  reasons:z.array(z.strictObject({title:z.string().trim().min(1).max(120),detail:z.string().trim().min(1).max(750)})).min(1).max(8),
+  verification:z.array(z.string().trim().min(1).max(400)).max(10),
+});
+export type RationaleText=z.infer<typeof rationaleInput>;
+
+function totals(document:OrderDocument,scope:ComparisonScope){
+  const rows=document.lines.filter(line=>scope==='All'||(scope==='Broadcast'?line.media!=='Digital':line.media===scope));
+  let cost=0,impressions=0,spots=0,missingCost=0,missingImpressions=0,missingSpots=0;
+  for(const line of rows){
+    const due=orderLineCharges(line).due;
+    if(due===null)missingCost++;
+    else cost+=due;
+    if(line.impressions===null)missingImpressions++;
+    else impressions+=line.impressions;
+    if(line.media!=='Digital'){
+      if(line.quantity===null)missingSpots++;
+      else spots+=line.quantity;
+    }
+  }
+  const weeks=validOrderDate(document.start)&&validOrderDate(document.end)&&document.start<=document.end
+    ? Math.ceil((Date.parse(document.end)-Date.parse(document.start)+86_400_000)/604_800_000):null;
+  return {
+    rows,cost:missingCost?null:cost,impressions:missingImpressions?null:impressions,spots:missingSpots?null:spots,
+    cpm:!missingCost&&!missingImpressions&&impressions>0?Math.round(cost*1000/impressions):null,
+    weeklySpots:weeks&&!missingSpots?spots/weeks:null,weeks,
+  };
+}
+
+export function compareProposedOrder(current:OrderDocument,proposed:OrderDocument,scope:ComparisonScope){
+  const a=totals(current,scope),b=totals(proposed,scope);
+  const metrics=(['impressions','spots','cost','cpm','weeklySpots'] as const).map(key=>{
+    const before=a[key],after=b[key];
+    return {key,current:before,proposed:after,index:before!==null&&before>0&&after!==null?100*after/before:null};
+  });
+  const programs=new Map<string,{label:string;current:number|null;proposed:number|null}>();
+  for(const [side,rows] of [['current',a.rows],['proposed',b.rows]] as const){
+    for(const line of rows){
+      if(line.media==='Digital')continue;
+      const label=[line.station,line.program].filter(Boolean).join(' · ')||'Unnamed placement';
+      const key=[line.media,line.station,line.program,line.days].map(s=>s.trim().toLowerCase()).join('|');
+      const item=programs.get(key)??{label,current:0,proposed:0};
+      item[side]=item[side]===null||line.quantity===null?null:item[side]+line.quantity;
+      programs.set(key,item);
+    }
+  }
+  const changes=[...programs.values()].filter(row=>row.current!==row.proposed)
+    .sort((x,y)=>Math.abs((y.proposed??0)-(y.current??0))-Math.abs((x.proposed??0)-(x.current??0))||x.label.localeCompare(y.label));
+  return {scope,metrics,changes};
+}
+
+export type SavedRationale = RationaleText & {
+  comparison:ReturnType<typeof compareProposedOrder>;
+  currentRevision:number;
+  draftRevision:number;
+  createdAt:string;
+};
+
+export const rationaleFormat='Use the same rationale format in ChatGPT and on Frankie’s Proposed Order. Start with a market and medium heading and a one-sentence takeaway. Show a grouped bar chart indexed to the current order at 100%, then the actual impressions, spots, cost, CPM, and average spots per flight week. Show changed spot counts by station and program under Where I would move the money. Follow with numbered reasons tied to evidence and a short verification section. Use only the comparison returned by the tool for totals. Mark unknown data and explain that estimated gross impressions are not unique viewers.';

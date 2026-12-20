@@ -2,7 +2,7 @@ import {topcoPrint} from '../../../lib/orders/topco-print';
 import type {PrintOrder} from '../../../lib/orders/print-markup';
 import {orderLineCharges} from '../../../lib/orders/metrics';
 
-type BroadcastActions = {rate:number|null;spots:number|null;target:string|null};
+type BroadcastActions = {rate:number|null;spots:number|null;target:string|null;needsNegotiation?:boolean};
 
 export function totalDue(lines: PrintOrder['lines']) {
   let amount = 0;
@@ -16,10 +16,10 @@ export function totalDue(lines: PrintOrder['lines']) {
 }
 
 export function markup(order: PrintOrder, logo: string, market: string, style: string,
-    actions: ReadonlyMap<string,BroadcastActions>) {
-  const print = topcoPrint(order, logo, market, false);
+    actions: ReadonlyMap<string,BroadcastActions>, proposal = false) {
+  const print = topcoPrint(order, logo, market, proposal, proposal?'Frankie’s Proposed Order':undefined);
   const sheet = new DOMParser().parseFromString(print, 'text/html');
-  sheet.title = 'Client Media Order';
+  sheet.title = proposal?'Frankie’s Proposed Order':'Client Media Order';
   sheet.body.className = '';
 
   if (totalDue(order.lines).unpriced) {
@@ -36,6 +36,17 @@ export function markup(order: PrintOrder, logo: string, market: string, style: s
     heading.textContent = 'TOTAL IMPs';
   }
 
+  function placementEditor(cell:HTMLTableCellElement,line:PrintOrder['lines'][number]) {
+    if (!proposal) return;
+    const button=sheet.createElement('button');
+    button.type='button';
+    button.className='order-edit';
+    button.dataset.orderPlacement=line.id;
+    button.setAttribute('aria-label','Edit placement '+line.program);
+    button.append(...cell.childNodes);
+    cell.append(button);
+  }
+
   const groups = [
     order.lines.filter(line => line.media === 'Radio'),
     order.lines.filter(line => line.media === 'TV'),
@@ -48,6 +59,7 @@ export function markup(order: PrintOrder, logo: string, market: string, style: s
       const { start, end } = line;
       const format = (value: string) => value.replace(/^\d\d(\d\d)-(\d\d)-(\d\d)$/, '$2/$3/$1');
       row.cells[6].replaceChildren(format(start), sheet.createElement('br'), format(end));
+      placementEditor(row.cells[1],line);
       const controls=actions.get(line.id);
       for (const {kind,column,label} of [
         {kind:'rate',column:2,label:'Edit rate'},
@@ -71,13 +83,13 @@ export function markup(order: PrintOrder, logo: string, market: string, style: s
           button.append(empty);
         }
         cell.append(button);
-        if (kind==='rate' && controls?.target) {
+        if (kind==='rate' && (controls?.target || controls?.needsNegotiation)) {
           const info=sheet.createElement('button');
           info.type='button';
           info.className='order-negotiation';
           info.dataset.orderEdit=kind;
           info.dataset.orderOffer=String(offer);
-          info.title='Proposed negotiated rate '+controls.target+' · Pending approval';
+          info.title=controls?.target?'Proposed negotiated rate '+controls.target+' · Pending approval':'Needs negotiation';
           info.setAttribute('aria-label',info.title+' for '+line.station+' · '+line.program+'. Open rate editor.');
           info.textContent='ⓘ';
           cell.append(info);
@@ -93,6 +105,9 @@ export function markup(order: PrintOrder, logo: string, market: string, style: s
   });
 
   const digitalWidths = [15, 19.1, 10.4, 8.6, 12.3, 8.4, 7.5, 9.2, 9.5];
+  const digital=order.lines.filter(line=>line.media==='Digital');
+  let digitalIndex=0;
+  const digitalRows=[...digital.filter(line=>line.feeBasisPoints==null),...digital.filter(line=>line.feeBasisPoints!=null)];
   for (const table of sheet.querySelectorAll<HTMLTableElement>('table.buy:not(.air)')) {
     table.querySelectorAll('col').forEach((column, index) => {
       column.style.width = digitalWidths[index] + '%';
@@ -109,6 +124,8 @@ export function markup(order: PrintOrder, logo: string, market: string, style: s
         format.replaceChildren('Ad Sizes: 300×250, 160×600,', sheet.createElement('br'),
           '728×90, 320×50', sheet.createElement('br'), 'Prospecting 80%, Retargeting 20%');
       }
+      const line=digitalRows[digitalIndex++];
+      if (line) placementEditor(placement,line);
     }
   }
 

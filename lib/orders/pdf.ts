@@ -10,7 +10,7 @@ export { orderPdfMarkup } from './print-markup';
 export const ORDER_PDF_VERSION = 'ffm-media-order-v7';
 
 let rendering = false;
-export async function renderOrderPdf(doc: PrintOrder, markets: Readonly<Record<string, string>>, clientOrder = false, draft = false) {
+export async function renderOrderPdf(doc: PrintOrder, markets: Readonly<Record<string, string>>, clientOrder = false, draft = false, draftLabel?:string) {
   if (rendering) throw new StorageError('Another order PDF is being prepared. Try again shortly.');
   rendering = true;
   let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
@@ -19,7 +19,7 @@ export async function renderOrderPdf(doc: PrintOrder, markets: Readonly<Record<s
     browser = await chromium.launch({ headless: true, timeout: 15_000 });
     const page = await browser.newPage({ javaScriptEnabled: false });
     await page.route('**/*', route => route.abort());
-    await page.setContent(orderPdfMarkup(doc, 'data:image/png;base64,' + logo.toString('base64'), markets, draft, clientOrder), { timeout: 12_000 });
+    await page.setContent(orderPdfMarkup(doc, 'data:image/png;base64,' + logo.toString('base64'), markets, draft, clientOrder, draftLabel), { timeout: 12_000 });
     const controller = new AbortController();
     try {
       return await Promise.race([
@@ -32,7 +32,7 @@ export async function renderOrderPdf(doc: PrintOrder, markets: Readonly<Record<s
       controller.abort();
     }
   } catch {
-    throw new StorageError('The order PDF could not be prepared. Your saved order is available to retry.');
+    throw new StorageError(draftLabel?'The proposed order PDF could not be prepared. Try again.':'The order PDF could not be prepared. Your saved order is available to retry.');
   } finally {
     await browser?.close().catch(() => undefined);
     rendering = false;

@@ -75,7 +75,7 @@ const orderScroller = $('#orderScroller');
 const orderAssets = /*ORDER_ASSETS*/ null;
 let previewMode = 'order';
 let digitalMode = false;
-let zoomMode = 'fit';
+let zoomMode = editor.zoom?.mode??'fit';
 const minimumZoom = 25, maximumZoom = 250, zoomStep = 25;
 let printedSelection = '';
 let orderLines = [];
@@ -88,6 +88,7 @@ function broadcastPreview(line, offer, tier) {
     actions: {
       rate: !editor.savedOnly && tier && canNegotiate(tier) ? id(tier) : null,
       target: target == null ? null : usd(target,true),
+      needsNegotiation: editor.proposal && offerStatus(offer)==='Negotiate',
       spots: editor.savedOnly || offer.fixed || offer.status === 'Excluded' ? null : id(offer),
     },
   };
@@ -142,6 +143,7 @@ function applyOrderZoom() {
   const width = orderScroller.clientWidth;
   const fitted = width > 0 ? Math.min(100, Math.floor(width / 816 * 100)) : 100;
   const percent = zoomMode === 'fit' ? fitted : zoomMode;
+  if(editor.zoom)editor.zoom.mode=zoomMode;
   orderDocument.style.zoom = percent / 100;
   $('#zoomReset').textContent = percent + '%';
   $('#zoomReset').setAttribute('aria-label', percent + '% zoom, reset to 100%');
@@ -200,7 +202,7 @@ function drawOrder() {
     ...data.order, start: data.order.start || data.campaign.start,
     end: data.order.end || data.campaign.end, lines:orderLines,
   };
-  const rendered=new DOMParser().parseFromString(heatMapOrder.markup(order,orderAssets.logo,market,orderAssets.style,orderActions),'text/html');
+  const rendered=new DOMParser().parseFromString(heatMapOrder.markup(order,orderAssets.logo,market,orderAssets.style,orderActions,editor.proposal),'text/html');
   const style=document.createElement('style');
   style.textContent=Array.from(rendered.head.querySelectorAll('style'),node=>node.textContent)
     .join('\n').replace(/\b(?:html|body)\b/g,'.order-sheet');
@@ -211,6 +213,8 @@ function drawOrder() {
 }
 
 orderRoot.addEventListener('click',event=>{
+  const placement=event.target.closest('[data-order-placement]');
+  if(placement){editor.editPlacement?.(placement.dataset.orderPlacement);return}
   const button=event.target.closest('[data-order-edit]');
   if(!button)return;
   const offer=offers[Number(button.dataset.orderOffer)];
