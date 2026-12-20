@@ -3,7 +3,8 @@ import test from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { planMix, rankSpots, type Spot } from '../lib/order-assistant/campaign-planning';
-import { priorPlacementMatcher } from '../lib/orders/prior-broadcast';
+import { priorPlacementMatcher, priorRateMatcher } from '../lib/orders/prior-broadcast';
+import { heatMapDataset } from '../lib/orders/heat-map-dataset';
 import { quotedOrderFlight } from '../lib/orders/dates';
 import { createMarketMcpServer } from '../lib/order-assistant/tools';
 import type { MarketOrderAssistant } from '../lib/order-assistant/service';
@@ -110,4 +111,43 @@ test('purchase-order badges match the station, program and time without relying 
   assert.equal(belongs('TV','KXAN','KXAN SPORTS 6P','M-F','M-F 6:00p-6:30p'),false);
   assert.equal(belongs('Radio','KKMJ-FM','Midday','M-F','11 AM–3 PM'),false);
   assert.equal(belongs('Radio','KKMJ-AM','Midday','M-F','10 AM–3 PM'),false);
+});
+
+test('paid benchmarks require matching spot length and coverage and do not choose a disputed price',()=>{
+  const prior={station:'KVUE-ABC',program:'M-F 6P News',days:'M-F',format:':30',rate:52500,cpmCents:2100,
+    schedule:{days:[0,1,2,3,4],startMinute:1080,endMinute:null},source:'2026 purchase order'};
+  const lookup=priorRateMatcher('TV',[prior]);
+  assert.deepEqual(lookup('KVUE','KVUE NEWS AT 6P','Mo-Fr','Mo-Fr 6:00p-6:30p','30.0'),
+    {rate:52500,cpm:2100,source:'2026 purchase order'});
+  assert.equal(lookup('KVUE','KVUE NEWS AT 6P','Mo-Su','Mo-Su 6:00p-6:30p',':30'),null);
+  assert.equal(lookup('KVUE','KVUE NEWS AT 6P','Mo-Fr','Mo-Fr 6:00p-6:30p',':15'),null);
+  const conflicts=priorRateMatcher('TV',[prior,{...prior,rate:55000}]);
+  assert.equal(conflicts('KVUE','KVUE NEWS AT 6P','Mo-Fr','Mo-Fr 6:00p-6:30p',':30'),null);
+});
+
+test('a higher per-spot quote uses the prior paid rate as its pending negotiation target',()=>{
+  const baseDoc={number:'',date:'',clientName:'Weed Man',vendor:'',rep:'',buyer:'',buyerEmail:'',billing:'',terms:'',
+    start:'2027-02-22',end:'2027-05-16',notes:'',lines:[]};
+  const priorRates=[
+    {station:'KVUE-ABC',program:'M-F 6P News',days:'M-F',format:':30',rate:52500,cpmCents:2100},
+    {station:'KXAN-NBC',program:'M-F 6P News',days:'M-F',format:':30',rate:85000,cpmCents:2611},
+  ];
+  const columns=['Station','Program','Schedule','Audience count','Spot rate'].map(label=>({label,width:100}));
+  const rows=[
+    {station:'KVUE',program:'KVUE NEWS AT 6P',rate:55000,audience:22374},
+    {station:'KXAN',program:'KXAN NEWS 6P',rate:77500,audience:27070},
+  ].map(({station,program,rate,audience})=>({
+    id:station,marketId:'austin',market:'Austin',program,rep:'',firm:'',source:null,
+    cells:[station,program,'Mo-Fr 6:00p-6:30p',audience,{value:rate/100,unit:'USD',raw:String(rate/100),locator:'B2'}],
+    line:{id:station,marketId:'austin',media:'TV' as const,station,program,days:'Mo-Fr 6:00p-6:30p',format:':30',
+      start:'2027-02-01',end:'2027-05-30',rate,quantity:null,amount:null,impressions:null,noCharge:false,notes:''},
+  }));
+  const data=heatMapDataset(baseDoc,{market:'Austin',marketId:'austin',orderId:'draft',campaign:'campaign',
+    revision:12,year:2027,budget:0,priorRates:{TV:priorRates},
+    sheets:{TV:{columns,rows,total:2,page:1,pageCount:1,groupOptions:[],filterOptions:{market:[],client:[],rep:[],firm:[]},
+      marketCoverage:undefined,quoteFacets:undefined,availability:'available'},Radio:null}});
+  assert.deepEqual(data.cards.map(card=>[card.rate,card.priorRate,card.priorCpm,card.negotiationTarget]),[
+    [55000,52500,2100,52500],
+    [77500,85000,2611,null],
+  ]);
 });

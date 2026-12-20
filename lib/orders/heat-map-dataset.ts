@@ -1,4 +1,4 @@
-import {offerWindow,orderTime,programWithoutSchedule} from '@/lib/orders/order-time';
+import {offerWindow,orderTime} from '@/lib/orders/order-time';
 export {offerWindow,orderTime} from '@/lib/orders/order-time';
 import {createHash} from 'node:crypto';
 import {cellText,measurementValue} from '@/lib/broadcast/view';
@@ -8,13 +8,12 @@ import {weeklyAssignmentCounts,type SpotAssignments} from '@/lib/orders/spot-ass
 import {placementLabel} from '@/lib/orders/placement-label';
 import type {broadcastOrderResearch} from '@/lib/orders/sources';
 import type {PriorBroadcastPlacement} from '@/lib/orders/verified-inputs';
-import {priorPlacementMatcher} from '@/lib/orders/prior-broadcast';
+import {priorPlacementMatcher,priorRateMatcher,type PriorRate} from '@/lib/orders/prior-broadcast';
 import {validOrderDate,type OrderDocument,type OrderLine} from '@/lib/orders/store';
 
 type Medium='TV'|'Radio';
 type Research=Awaited<ReturnType<typeof broadcastOrderResearch>>;
 type Sheets=Record<Medium,Research|null>;
-type PriorRate={station:string;program:string;days:string;format:string;rate:number|null;quantity?:number;impressions?:number};
 const media=['TV','Radio'] as const;
 const week=7*86400000;
 function dateAt(start:string,day:number){
@@ -50,7 +49,7 @@ function card(input:{id:string;medium:Medium;station:string;program:string;slot:
  rate:number|null;audience:number|null;quoted:number|null;status:string;genre:string;source:string;record:string;book:string;
  flight:string;quoteStart?:string;quoteEnd?:string;tieredQuote?:boolean;reason:string;fixed?:boolean;priorRate?:number|null;
  locator?:string;sourceName?:string;approvedRate?:number;scheduleWindow?:ReturnType<typeof orderTime>;
- format?:string;priorCpm?:number|null;researchRowId?:string;ratingDemo?:string;quotedSpotsPerWeek?:number;onPriorOrder?:boolean}){
+ format?:string;priorCpm?:number|null;researchRowId?:string;ratingDemo?:string;quotedSpotsPerWeek?:number;onPriorOrder?:boolean;priorRateSource?:string}){
  const {window,quoted,reason,...fields}=input;
  return {...fields,...window,quote:quoted,negotiated:input.approvedRate??(quoted!=null&&input.rate!=null&&input.rate<quoted?input.rate:null),
   negotiationTarget:input.approvedRate==null&&input.priorRate!=null&&input.rate!=null&&input.rate>input.priorRate?input.priorRate:null,
@@ -58,44 +57,6 @@ function card(input:{id:string;medium:Medium;station:string;program:string;slot:
   basis:input.book||'Saved order or submitted quote',demo:'See source',coverage:null,mapping:'',ratingRefs:[],
   why:reason?[reason]:[],components:{audience:0,efficiency:0,price:0},shortlist:false};
 }
-const normalizedName=(value:string)=>value.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-const callSign=(value:string)=>value.trim().toUpperCase().match(/^([WK][A-Z]{2,4})(?:[- ](AM|FM))?\b/)?.slice(1).filter(Boolean).join('-');
-const spotLength=(value:string)=>value.trim().match(/^:?(\d+)(?:\s*(?:s|sec(?:onds?)?|["”]))?$/i)?.[1];
-function comparableRates(medium:Medium,lines:PriorRate[]){
- const title=(program:string)=>normalizedName(programWithoutSchedule(program));
- const rateKey=(station:string,format:string)=>{
-  const call=callSign(station),length=spotLength(format);
-  return call&&length?call+'|'+length:null;
- };
- const rates=new Map<string,{title:string;days:number[];start:number|null;end:number|null;rate:number;cpm:number|null}[]>();
- for(const line of lines){
-  if(line.rate==null||line.rate<=0)continue;
-  const key=rateKey(line.station,line.format),window=orderTime(line.days,line.program);
-  if(!key||!window.days.length||window.start==null)continue;
-  const candidates=rates.get(key)??[];
-  const cpm=line.quantity&&line.impressions?line.rate*line.quantity*1000/line.impressions:null;
-  candidates.push({...window,title:title(line.program),rate:line.rate,cpm});
-  rates.set(key,candidates);
- }
- return (station:string,program:string,days:string,slot:string,format:string)=>{
-  const key=rateKey(station,format),window=orderTime(days,slot,program);
-  if(!key||!window.days.length||window.start==null)return null;
-  const name=title(program);
-  const matches=(rates.get(key)??[]).filter(prior=>{
-   if(prior.start!==window.start)return false;
-   const sameWindow=prior.end!=null&&prior.end===window.end;
-   if(medium==='Radio')return sameWindow;
-   if(prior.end!=null&&window.end!=null&&!sameWindow)return false;
-   return (name&&prior.title===name)||(sameWindow&&(!name||!prior.title));
-  });
-  const relevant=matches.filter(prior=>prior.days.some(day=>window.days.includes(day)));
-  const candidates=new Set(relevant.map(prior=>prior.rate));
-  if(candidates.size!==1||!window.days.every(day=>matches.some(prior=>prior.days.includes(day))))return null;
-  const cpms=new Set(relevant.map(prior=>prior.cpm));
-  return {rate:[...candidates][0],cpm:cpms.size===1?[...cpms][0]:null};
- };
-}
-
 type DatasetOptions={
  market:string;marketId:string;orderId:string;campaign:string;revision:number;year:number;budget:number;
  sheets?:Sheets;unavailable?:Medium[];priorRates?:Partial<Record<Medium,PriorRate[]>>;
@@ -111,7 +72,7 @@ export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
  const records:{id:string;source:string;loc:string;market:string;med:Medium;kind:string;c:CellValue[];card:string|null}[]=[];
  const cards:ReturnType<typeof card>[]=[];
  const onPriorOrder=priorPlacementMatcher(options.priorPlacements??[]);
- const priorRate={TV:comparableRates('TV',options.priorRates?.TV??[]),Radio:comparableRates('Radio',options.priorRates?.Radio??[])};
+ const priorRate={TV:priorRateMatcher('TV',options.priorRates?.TV??[]),Radio:priorRateMatcher('Radio',options.priorRates?.Radio??[])};
  for(const medium of media){
   const sheet=sheets?.[medium];
   if(!sheet)continue;
@@ -146,7 +107,7 @@ export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
       quoteStart:line?.start&&validOrderDate(line.start)?line.start:undefined,
       quoteEnd:line?.end&&validOrderDate(line.end)?line.end:undefined,
       tieredQuote:choices.length>1,
-      priorRate:prior?.rate??null,priorCpm:prior?.cpm??null,
+      priorRate:prior?.rate??null,priorCpm:prior?.cpm??null,priorRateSource:prior?.source,
       onPriorOrder:!!prior||onPriorOrder(medium,station,program,line?.days??'',slot),format,researchRowId:row.id, ratingDemo:text(value('Audience definition'))||text(value('Audience')),quotedSpotsPerWeek:line?.spotsPerWeek??undefined,
       reason:eligible?'':'Confirm the quote, applicable dates, or ratings before buying.'}));
    }
@@ -192,7 +153,7 @@ export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
   const prior=priorRate[medium](line.station,detail.program,line.days,slot,line.format);
   cards.unshift(card({id,medium,station:line.station,program:detail.program,slot,window,rate:line.rate,quoted:line.rateApproval?.originalRate??line.rate,approvedRate:line.rateApproval?.rate,audience,
    source:'saved',record:researchKey,scheduleWindow,book:sourceFact(line,'Book'),flight:[line.start,line.end].filter(Boolean).join(' – '),
-   priorRate:prior?.rate??null,
+   priorRate:prior?.rate??null,priorCpm:prior?.cpm??null,priorRateSource:prior?.source,
    onPriorOrder:!!prior||onPriorOrder(medium,line.station,detail.program,line.days,slot),
    genre:detail.plan.genre,status:'Scheduled',reason:line.quantity?'Saved placement':'Schedule pending',
    fixed:line.noCharge||line.rate==null||line.amount!=null&&line.amount!==spots*line.rate}));

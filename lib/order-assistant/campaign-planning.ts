@@ -20,6 +20,7 @@ export type Spot = {
   cpm: number | null;
   priorRate: number | null;
   priorCpm: number | null;
+  priorRateSource?: string;
   negotiationRate: number | null;
   needsNegotiation: boolean;
   approved: boolean;

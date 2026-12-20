@@ -144,8 +144,8 @@ export class CampaignPlanner {
       revision:saved?.revision??0, year:scope.year, budget:0, sheets:{TV:tv,Radio:radio},
       priorPlacements:priorPlacements.records.map(row=>row.payload),
       priorRates:{
-        TV:history.records.map(row=>row.payload).filter(row=>row.media==='TV'),
-        Radio:history.records.map(row=>row.payload).filter(row=>row.media==='Radio'),
+        TV:history.records.filter(row=>row.payload.media==='TV').map(row=>({...row.payload,source:row.source_ref})),
+        Radio:history.records.filter(row=>row.payload.media==='Radio').map(row=>({...row.payload,source:row.source_ref})),
       },
     }).cards : [];
     const priorMarch = /march|\bmar\b/i.test(policy.effective.ratingPeriod??'');
@@ -175,8 +175,7 @@ export class CampaignPlanner {
       const ratingVerified = card.medium==='TV' ? tvBook : Boolean(radio && radio.imps);
       const audience = radio && radio.imps ? radio.imps : card.audience;
       const targetFromCpm = card.medium === 'TV' && priorCpm !== null ? Math.round(priorCpm * audience / 1000) : null;
-      const negotiationRate = rateApproval ? null : card.negotiationTarget ??
-        (targetFromCpm !== null && targetFromCpm > 0 && rate !== null && rate > targetFromCpm ? targetFromCpm : null);
+      const negotiationRate = rateApproval ? null : card.negotiationTarget;
       const status = card.status === 'Eligible' && coversFlight(flight,quoteStart,quoteEnd) ? 'Eligible' : 'Review';
       return [{ id:card.id, station:card.station, program:card.program || card.slot, medium:card.medium, slot:card.slot,
         format:card.format??'', days:card.days, start:card.start, end:card.end, audience,
@@ -185,6 +184,7 @@ export class CampaignPlanner {
         quoteStart,quoteEnd,source:card.sourceName??'Broadcast research',locator:card.locator??'',
         book:radio && radio.imps?radio.basis:card.book,quality:2,onOrder:!!linked.length,ratingVerified,
         ...(card.onPriorOrder&&{onPriorOrder:true}),
+        ...(card.priorRateSource&&{priorRateSource:card.priorRateSource}),
         quotedSpotsPerWeek:card.quotedSpotsPerWeek??null,cpmTargetRate:targetFromCpm }];
     });
     const offers = rankSpots(candidates.filter(spot => input.media === 'Both' || spot.medium === input.media), 15);

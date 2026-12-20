@@ -37,3 +37,5 @@ summary{cursor:pointer}
 .mix li{padding:8px 0;border-bottom:1px solid color-mix(in srgb,currentColor 15%,transparent)}
 @media(max-width:480px){body{padding:10px}header h1{width:100%}}
 .prior-order{display:inline-block;background:#252127;color:#fff;border-radius:4px;padding:1px 5px;font-size:11px;font-weight:700;margin:3px 0}
+.prior-price{white-space:nowrap}
+.negotiation-flag:not(:empty){color:var(--color-text-accent,#a4155e);font-weight:700;margin-top:2px;opacity:1}

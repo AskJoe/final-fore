@@ -172,8 +172,16 @@ function renderPicker(campaign:Campaign) {
   root.append(box,action('Back to regions',()=>{state.step='regions';remember();render();}),next);
 }
 
+function rateComparison(current:number|null,previous:number|null,year:number,showMissing:boolean) {
+  const cell=element('td',currency(current));
+  if (previous!==null) cell.append(element('small',year+' '+currency(Math.round(previous)),'prior-price'));
+  else if (showMissing) cell.append(element('small',year+' rate unavailable'));
+  return cell;
+}
+
 function offerTable(data:Offers,list:Spot[],tv:boolean) {
   const chosen=selection(data.market.id);
+  const priorYear=data.campaign.year-1;
   const frame=element('div',undefined,'table-frame');
   const table=element('table');
   table.setAttribute('aria-label',tv?'TV negotiation shortlist':'Top broadcast offers');
@@ -211,7 +219,8 @@ function offerTable(data:Offers,list:Spot[],tv:boolean) {
     const summary=element('summary','Quote details');
     source.append(summary,element('small',[spot.source,spot.locator,spot.book,dateRange(spot.quoteStart&&spot.quoteEnd?
       {start:spot.quoteStart,end:spot.quoteEnd}:null)].filter(Boolean).join(' · ')));
-    if (spot.onPriorOrder) identity.append(element('span',(data.campaign.year-1)+' order','prior-order'));
+    if (spot.onPriorOrder) identity.append(element('span',priorYear+' order','prior-order'));
+    if (spot.priorRateSource) source.append(element('small',priorYear+' order · '+spot.priorRateSource));
     identity.append(source);
     const quality=element('td','★'.repeat(spot.quality)+'☆'.repeat(3-spot.quality),'stars');
     quality.setAttribute('aria-label',spot.quality+' of 3, workbook default');
@@ -229,7 +238,7 @@ function offerTable(data:Offers,list:Spot[],tv:boolean) {
       amount.value=(chosen.flags[spot.id]??automatic)>0?((chosen.flags[spot.id]??automatic)/100).toFixed(2):'';
       amount.setAttribute('aria-label','Proposed rate per spot for '+spot.station+' '+spot.program);
       amount.disabled=busy;
-      const marker=element('small',Number(amount.value)>0?'Negotiate':'');
+      const marker=element('small',Number(amount.value)>0?'Negotiate':'','negotiation-flag');
       amount.addEventListener('change',()=>{
         if (!amount.reportValidity()) return;
         chosen.flags[spot.id]=Math.round(Number(amount.value)*100);
@@ -240,12 +249,10 @@ function offerTable(data:Offers,list:Spot[],tv:boolean) {
       label.append(element('span','$'),amount);
       negotiate.append(label,marker);
     }
-    if (spot.priorRate!==null) negotiate.append(element('small','Last paid '+currency(spot.priorRate)));
-    if (tv) negotiate.append(element('small',spot.priorCpm===null?'Prior paid CPM unavailable':'Prior paid CPM '+currency(Math.round(spot.priorCpm))));
     if (tv && spot.cpmTargetRate!==null) negotiate.append(element('small','CPM-matched target '+currency(spot.cpmTargetRate)));
     if (spot.quotedSpotsPerWeek!==null) identity.append(element('small','Quote lists '+spot.quotedSpotsPerWeek+' per week'));
-    row.append(checkCell,identity,element('td',count(spot.audience)),element('td',currency(spot.rate)),
-      element('td',currency(spot.cpm)),quality,negotiate);
+    row.append(checkCell,identity,element('td',count(spot.audience)),rateComparison(spot.rate,spot.priorRate,priorYear,!!spot.onPriorOrder),
+      rateComparison(spot.cpm,spot.priorCpm,priorYear,false),quality,negotiate);
     body.append(row);
   }
   table.append(head,body);

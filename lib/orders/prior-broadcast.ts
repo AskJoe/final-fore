@@ -1,5 +1,5 @@
 import { orderTime, programWithoutSchedule } from './order-time';
-import type { PriorBroadcastPlacement } from './verified-inputs';
+import type { PriorBroadcastPlacement, PriorBroadcastRate } from './verified-inputs';
 
 function callSign(value: string) {
   const match=value.trim().toUpperCase().match(/^([A-Z][A-Z0-9]{2,6})(?:[- ](AM|FM))?\b/);
@@ -13,8 +13,8 @@ function programName(value: string, station: string) {
     .join(' ');
 }
 
-export function priorPlacementMatcher(placements: PriorBroadcastPlacement[]) {
-  const byStation = new Map<string,PriorBroadcastPlacement[]>();
+function priorMatches<T extends PriorBroadcastPlacement>(placements: T[]) {
+  const byStation = new Map<string,T[]>();
   for (const placement of placements) {
     const station = callSign(placement.station);
     if (!station || placement.startMinute===null || !placement.days.length) continue;
@@ -26,15 +26,51 @@ export function priorPlacementMatcher(placements: PriorBroadcastPlacement[]) {
   return (media: PriorBroadcastPlacement['media'], station: string, program: string, days: string, slot: string) => {
     const call = callSign(station);
     const match = byStation.get(media+':'+call);
-    if (!match) return false;
+    if (!match) return [];
     const window=orderTime(days,slot,program);
-    if (window.start===null || !window.days.length) return false;
+    if (window.start===null || !window.days.length) return [];
     const title = media==='TV'?programName(program,call):'';
-    return match.some(prior=>{
+    return match.filter(prior=>{
       if (prior.startMinute!==window.start || !prior.days.some(day=>window.days.includes(day))) return false;
       if (media==='Radio') return prior.endMinute!==null&&prior.endMinute===window.end;
       if (prior.endMinute!==null&&window.end!==null&&prior.endMinute!==window.end) return false;
       return title!==''&&title===programName(prior.program,call);
     });
+  };
+}
+
+export function priorPlacementMatcher(placements: PriorBroadcastPlacement[]) {
+  const find = priorMatches(placements);
+  return (...offer: Parameters<typeof find>) => find(...offer).length > 0;
+}
+
+export type PriorRate = Omit<PriorBroadcastRate,'media'|'rate'> & {rate:number|null;source?:string};
+
+function spotLength(format:string) {
+  return format.trim().match(/^:?(\d+)(?:\.0+)?(?:\s*(?:s|sec(?:onds?)?|["”]))?$/i)?.[1];
+}
+
+export function priorRateMatcher(media:PriorBroadcastPlacement['media'], lines:PriorRate[]) {
+  const find=priorMatches(lines.flatMap(line=>{
+    if (!line.rate || !spotLength(line.format)) return [];
+    const window=orderTime(line.days,line.program);
+    const schedule=line.schedule??{days:window.days,startMinute:window.start,endMinute:window.end};
+    const cpm=line.cpmCents??(line.quantity&&line.impressions?line.rate*line.quantity*1000/line.impressions:null);
+    return [{...schedule,media,station:line.station,program:line.program,rate:line.rate,cpm,
+      length:spotLength(line.format),source:line.source}];
+  }));
+  return (station:string,program:string,days:string,slot:string,format:string)=>{
+    const length=spotLength(format);
+    if (!length) return null;
+    const matches=find(media,station,program,days,slot).filter(prior=>prior.length===length);
+    // A historical rate only covers the current rotation if every offered day is represented.
+    const window=orderTime(days,slot,program);
+    if (!matches.length || !window.days.every(day=>matches.some(match=>match.days.includes(day)))) return null;
+    const rates=new Set(matches.map(match=>match.rate));
+    if (rates.size!==1) return null;
+    const cpms=new Set(matches.map(match=>match.cpm));
+    const sources=new Set(matches.map(match=>match.source).filter(Boolean));
+    return {rate:[...rates][0],cpm:cpms.size===1?[...cpms][0]:null,
+      source:sources.size===1?[...sources][0]:undefined};
   };
 }
