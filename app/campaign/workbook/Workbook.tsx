@@ -7,6 +7,7 @@ import AddPlacement from './AddPlacement';
 import MarketNavigation from './MarketNavigation';
 import HeatMap from './HeatMap';
 import WorkingOrder from './WorkingOrder';
+import OrderPaneHeader from './OrderPaneHeader';
 import type {HeatMapDataset} from './view/dataset';
 import {spring,type Rating} from './spring';
 import {radioMarket,followUp,type Offer} from '@/lib/orders/radio-market';
@@ -195,6 +196,9 @@ export default function Workbook({live,heatMap,initialMarket,initial,initialOrde
    onClick={event=>{if(draft||inlineEditing){event.preventDefault();setStatus('Save or cancel this edit before opening negotiations.')}}}>Negotiations</a>
   <a href={frankieHref({campaignId:campaign,marketId:m.id})} target="_blank" rel="noreferrer">Ask Frankie</a>
  </div>;
+ const paneBudget={available,otherOrders:available-placed-left,shared:!!sharedMarkets};
+ const savedOrderHref='/campaign/orders?'+scope+'&id='+m.order+'&marketId='+m.id;
+ const savedPdfHref='/api/orders?view=saved-pdf&id='+encodeURIComponent(m.order)+'&revision='+m.revision;
  const marketCosts=<dl slot="workbook-order-costs" className="wb-market-costs" aria-label={m.title+' market costs'}>
   <div title={sharedMarkets?'Budget shared with '+sharedMarkets:undefined}><dt>{sharedMarkets?'Shared available':'Available'}</dt><dd>{money(available)}</dd></div>
   <div><dt>Placed</dt><dd>{money(placed)}</dd></div>
@@ -230,12 +234,16 @@ export default function Workbook({live,heatMap,initialMarket,initial,initialOrde
    <button type="button" aria-pressed={compare} onClick={toggleComparison}>Compare side by side</button>
   </header>}
   {proposed&&status&&<p role="status">{status}</p>}
-  <div className={proposed?'wb-proposal-split':''}>
+  <div className={proposed?'wb-proposal-split'+(compare?' wb-order-comparison':''):''}>
   <div className={proposed?'wb-proposal-pane':''} aria-label={proposed?(compare?'Current order':'Market offers'):undefined}>
-  {proposed&&compare&&<div className="wb-proposal-pane-heading">
-   <h3>Current order</h3>
-   {hasHeatMap&&!draft&&<button type="button" disabled={inlineEditing||busy} onClick={()=>setDraft(m.edits)}>Edit current placements</button>}
-  </div>}
+  {proposed&&compare&&<OrderPaneHeader title="Current order" revision={'Revision '+m.revision}
+    budget={paneBudget} total={placed} unpriced={checkedCost?.marketKey===marketKey&&checkedCost.unpriced}
+    actions={<>
+      <a href={savedOrderHref}>Open saved order</a>
+      <a href={savedPdfHref} aria-label="Download saved PDF" download>Download PDF</a>
+      {hasHeatMap&&!draft&&<button type="button" disabled={inlineEditing||busy} onClick={()=>setDraft(m.edits)}>Edit current placements</button>}
+    </>}/>}
+  <div className={proposed?'wb-order-pane-body':undefined}>
   {(!proposed||compare)&&showEditor&&<>
   <div className="wb-head"><div className="wb-market-heading">{!hasHeatMap&&!proposed&&menuButton}<div><h2 id="workbook-market-title">{m.title}</h2><span>{m.flight} · {lines.length} placements · Revision {m.revision}</span></div></div>
    <div className="wb-edit"><span role="status">{!valid?'Check rates, amounts or weekly counts':status}</span>
@@ -245,7 +253,7 @@ export default function Workbook({live,heatMap,initialMarket,initial,initialOrde
     {draft?<><button disabled={busy} onClick={()=>{setDraft(null);setRemoved([]);setStatus('')}}>Cancel</button><button className="primary" disabled={busy||!valid} onClick={commit}>{busy?'Saving…':'Save changes'}</button></>:<button className="primary" onClick={()=>setDraft(m.edits)}>Edit order</button>}
    </div>
   </div>
-  {!hasHeatMap&&<>{!proposed&&actions}{marketCosts}</>}
+  {!hasHeatMap&&!proposed&&<>{actions}{marketCosts}</>}
   <div className="wb-split">{media.map(g=>{const n=total(lines.filter(l=>l.group===g));return <div key={g}>{g} <b>{money(n)}</b> <span>{placed?(n/placed*100).toFixed(1):0}%</span></div>})}</div>
   {draft&&<p>Edit highlighted cells. Enter one spot count per week separated by spaces. {m.unified?'Changes save to the same order used by Ask Frankie.':'Changes save only to this local worksheet.'}</p>}
   {hidden.length>0&&<details className="wb-removed"><summary>Removed placements ({hidden.length})</summary>
@@ -307,19 +315,19 @@ export default function Workbook({live,heatMap,initialMarket,initial,initialOrde
    {!proposed&&status&&<p role="status">{status}</p>}
    <HeatMap key={marketKey} campaign={campaign} market={m} initialOrder={initialOrder}
     onSave={savePlacement} onEditing={setInlineEditing} onSelectionTotal={updateCheckedCost}
-    onSaveBroadcast={saveBroadcast} menu={proposed?null:menuButton} costs={marketCosts} actions={proposed?null:actions}
+    onSaveBroadcast={saveBroadcast} menu={proposed?null:menuButton} costs={proposed?null:marketCosts} actions={proposed?null:actions}
     mode={proposed?(compare?'current':'research'):'normal'}
     proposedTab={!proposed&&<button type="button" slot="workbook-proposed-tab" className="wb-proposed-tab"
       onClick={()=>toggleProposal(true)}>Frankie’s Proposed Order</button>}
-    orderLink={<span slot="workbook-order-link" style={{display:'inline-flex',gap:'1em',flexWrap:'wrap'}}>
-      <a href={'/campaign/orders?'+scope+'&id='+m.order+'&marketId='+m.id}>Open saved order</a>
-      <a href={'/api/orders?view=saved-pdf&id='+encodeURIComponent(m.order)+'&revision='+m.revision} download>Download saved PDF</a>
+    orderLink={proposed?null:<span slot="workbook-order-link" style={{display:'inline-flex',gap:'1em',flexWrap:'wrap'}}>
+      <a href={savedOrderHref}>Open saved order</a>
+      <a href={savedPdfHref} download>Download saved PDF</a>
     </span>}/>
   </>}
   </div>
+  </div>
   {proposed&&<section className="wb-proposal-pane" aria-label="Frankie’s proposed order">
-   <div className="wb-proposal-pane-heading"><h3>Frankie’s Proposed Order</h3></div>
-   <WorkingOrder key={m.order} market={m} campaign={campaign} year={year} onDirty={setProposalDirty}/>
+   <WorkingOrder key={m.order} market={m} campaign={campaign} year={year} budget={paneBudget} onDirty={setProposalDirty}/>
   </section>}
   </div>
   </section>

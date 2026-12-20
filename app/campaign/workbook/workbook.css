@@ -181,15 +181,15 @@ body>main.wb{color:var(--ff-black);font:14px/1.42 'Helvetica Neue',Arial,sans-se
 }
 
 .wb-market-actions button { min-height:28px; font-size:12px; }
-.wb-proposal-header,.wb-proposal-pane-heading,.wb-proposal-header nav,.wb-proposal-header>div,.wb-proposed-tools {
+.wb-proposal-header,.wb-proposal-header nav,.wb-proposal-header>div,.wb-proposed-tools {
  display:flex;
  align-items:center;
  flex-wrap:wrap;
  gap:6px 12px;
 }
-.wb-proposal-header,.wb-proposal-pane-heading { justify-content:space-between; }
+.wb-proposal-header { justify-content:space-between; }
 .wb-proposal-header { margin:0 0 10px; }
-.wb-proposal-header h2,.wb-proposal-pane-heading h3 { margin:0; }
+.wb-proposal-header h2 { margin:0; }
 .wb-proposal-split {
  display:grid;
  grid-template-columns:repeat(2,minmax(390px,1fr));
@@ -198,11 +198,50 @@ body>main.wb{color:var(--ff-black);font:14px/1.42 'Helvetica Neue',Arial,sans-se
  overflow:auto;
 }
 .wb-proposal-pane { min-width:0; padding:10px; border:1px solid #ded9e2; border-radius:7px; }
-.wb-proposal-pane-heading { margin-bottom:8px; }
+.wb-proposal-pane:has(>.wb-order-pane-title) { display:grid; gap:6px; }
+.wb-order-comparison {
+ grid-template-columns:repeat(2,minmax(280px,1fr));
+ row-gap:6px;
+ align-items:stretch;
+}
+.wb-order-comparison>.wb-proposal-pane {
+ grid-row:span 4;
+ grid-template-rows:subgrid;
+}
+.wb-order-pane-title {
+ display:flex;
+ justify-content:space-between;
+ align-items:baseline;
+ flex-wrap:wrap;
+ gap:2px 8px;
+}
+.wb-order-pane-title h3 { margin:0; }
+.wb-order-pane-title small { font-size:12px; }
+.wb-order-pane-costs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+.wb-order-pane-costs>div { display:block; white-space:normal; }
+.wb-order-pane-costs dd { font-size:13px; }
+.wb-order-pane-actions {
+ display:flex;
+ flex-wrap:wrap;
+ align-items:center;
+ align-content:start;
+ gap:4px 6px;
+}
+.wb .wb-order-pane-actions :is(a,button,select) {
+ display:inline-flex;
+ align-items:center;
+ min-height:29px;
+ max-width:100%;
+ padding:3px 7px;
+ border:1px solid #ded9e2;
+ border-radius:5px;
+ font-size:12px;
+ font-weight:650;
+ text-decoration:none;
+}
+.wb .wb-order-pane-actions small { font-size:12px; }
+.wb-order-pane-body { min-width:0; align-self:start; }
 .wb-proposal-pane .wb-grid tr:not(.wb-group,.wb-final)>:nth-child(2) { left:auto; }
-.wb-proposed-totals { display:flex; flex-wrap:wrap; gap:8px 24px; margin:8px 0; }
-.wb-proposed-totals dd { margin:0; font-variant-numeric:tabular-nums; font-weight:700; }
-.wb-proposed-version { font-size:12px; color:#5d5666; }
 .wb-proposed-tools { margin-block:6px; }
 .wb-proposed-form {
  display:grid;

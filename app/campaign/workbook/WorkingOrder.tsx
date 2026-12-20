@@ -11,7 +11,8 @@ import {heatMapDataset,type HeatMapDataset} from './view/dataset';
 import OrderRationale from './OrderRationale';
 import {mountHeatMap} from './view/inline.generated.mjs';
 import {downloadWorkingOrderPdf,importFrankiePlacements,openWorkingOrder,saveWorkingOrder} from './working-order-actions';
-import {money,type Market} from './model';
+import type {Market} from './model';
+import OrderPaneHeader,{type OrderPaneBudget} from './OrderPaneHeader';
 
 type Reference=Parameters<typeof openWorkingOrder>[0];
 type Proposal={ id:string; createdAt:string; sheet:string };
@@ -65,8 +66,8 @@ function blankLine(market:string,document:OrderDocument):OrderLine {
   };
 }
 
-export default function WorkingOrder({campaign,market,year,onDirty}: {
-  campaign:string; market:Market; year:number; onDirty:(dirty:boolean)=>void;
+export default function WorkingOrder({campaign,market,year,budget,onDirty}: {
+  campaign:string; market:Market; year:number; budget:OrderPaneBudget; onDirty:(dirty:boolean)=>void;
 }) {
   const [draft,setDraft]=useState<Draft|null>(null);
   const [rationaleOpen,setRationaleOpen]=useState(false);
@@ -178,13 +179,14 @@ export default function WorkingOrder({campaign,market,year,onDirty}: {
   }
 
   if(!document || !draft || !dataset)return <>
-    {busy&&<p role="status">Opening proposed order…</p>}
-    {error&&<p role="alert">{error} <button type="button" onClick={()=>setAttempt(n=>n+1)}>Retry</button></p>}
+    <OrderPaneHeader title="Frankie’s Proposed Order" budget={budget}/>
+    <div className="wb-order-pane-body">
+      {busy&&<p role="status">Opening proposed order…</p>}
+      {error&&<p role="alert">{error} <button type="button" onClick={()=>setAttempt(n=>n+1)}>Retry</button></p>}
+    </div>
   </>;
 
   const proposed=amount(document);
-  const currentCount=market.lines.reduce((total,line)=>total+line.amount,0);
-  const difference=proposed.known-currentCount;
   const setNegotiation=(id:string,value:DraftNegotiations[string])=>
     save(document,{...terms,[id]:value},true);
   const changeBroadcast=async(input:BroadcastChange)=>{
@@ -229,39 +231,37 @@ export default function WorkingOrder({campaign,market,year,onDirty}: {
   };
 
   return <>
-    <dl className="wb-proposed-totals">
-      <div><dt>Current order</dt><dd>{money(currentCount)}</dd></div>
-      <div><dt>Proposed order</dt><dd>{money(proposed.known)}{proposed.unpriced?' + ?':''}</dd></div>
-      <div><dt>Difference</dt><dd>{proposed.unpriced?'?':(difference>0?'+':'')+money(difference)}</dd></div>
-    </dl>
-    <p className="wb-proposed-version">Copied from order revision {draft.sourceRevision}{draft.sourceRevision!==market.revision?' · Current order revision '+market.revision:''}</p>
-    <div className="wb-proposed-tools">
+    <OrderPaneHeader title="Frankie’s Proposed Order" budget={budget} total={proposed.known} unpriced={proposed.unpriced}
+      revision={'From revision '+draft.sourceRevision} actions={<>
       <button type="button" className="wb-rationale-trigger" disabled={busy||modalOpen||!!adding} onClick={()=>void showRationale()}>
         <span aria-hidden="true">ⓘ</span> Why this order
       </button>
-      <button type="button" disabled={pdfBusy || !!adding || modalOpen || !document.lines.length} onClick={()=>void downloadPdf()}>
-        {pdfBusy?'Preparing PDF…':'Download proposed PDF'}
+      <button type="button" aria-label="Download proposed PDF" aria-busy={pdfBusy}
+        disabled={pdfBusy || !!adding || modalOpen || !document.lines.length} onClick={()=>void downloadPdf()}>
+        Download PDF
       </button>
       <button type="button" disabled={busy || !!adding || modalOpen || document.lines.length>=200} onClick={()=>{setError('');setAdding(blankLine(market.id,document));}}>Add placement</button>
       {draft.revision===0&&<button type="button" className="primary" disabled={busy||!!adding||modalOpen}
         onClick={async()=>{const error=await save(document,terms);if(error)setError(error);}}>Save working copy</button>}
       {!adding&&error&&<button type="button" disabled={busy} onClick={()=>setAttempt(n=>n+1)}>Reload draft</button>}
+      {!!proposals.length&&<>
+        <select aria-label="Frankie proposal" value={proposal} onChange={event=>setProposal(event.currentTarget.value)} disabled={busy}>
+          <option value="">Choose a Frankie proposal</option>
+          {proposals.map(item=><option key={item.id} value={item.id}>{item.sheet.toUpperCase()} · {new Date(item.createdAt).toLocaleString()}</option>)}
+        </select>
+        <button type="button" disabled={busy || !!adding || modalOpen || !proposal || draft.revision===0} onClick={()=>void importProposal()}>Add to proposed order</button>
+      </>}
+      {message&&<small role="status">{message}</small>}
+      {error&&!adding&&<small role="alert">{error}</small>}
+    </>}/>
+    <div className="wb-order-pane-body">
+      {adding&&<AddPlacementForm line={adding} onSubmit={add} close={closeAdd} busy={busy} error={error}/>}
+      {rationaleOpen&&currentDocument&&<OrderRationale title={market.title} current={currentDocument} draft={document}
+        currentRevision={market.revision} draftRevision={draft.revision} rationale={latestRationale} dirty={false}
+        onClose={()=>setRationaleOpen(false)}/>}
+      <DraftOrderPreview dataset={dataset} terms={terms} onBroadcast={changeBroadcast} onNegotiation={setNegotiation}
+        onModalChange={setModalOpen}/>
     </div>
-    {!!proposals.length&&<div className="wb-proposed-tools">
-      <select aria-label="Frankie proposal" value={proposal} onChange={event=>setProposal(event.currentTarget.value)} disabled={busy}>
-        <option value="">Choose a Frankie proposal</option>
-        {proposals.map(item=><option key={item.id} value={item.id}>{item.sheet.toUpperCase()} · {new Date(item.createdAt).toLocaleString()}</option>)}
-      </select>
-      <button type="button" disabled={busy || !!adding || modalOpen || !proposal || draft.revision===0} onClick={()=>void importProposal()}>Add to proposed order</button>
-    </div>}
-    {message&&<p role="status">{message}</p>}
-    {error&&!adding&&<p role="alert">{error}</p>}
-    {adding&&<AddPlacementForm line={adding} onSubmit={add} close={closeAdd} busy={busy} error={error}/>}
-    {rationaleOpen&&currentDocument&&<OrderRationale title={market.title} current={currentDocument} draft={document}
-      currentRevision={market.revision} draftRevision={draft.revision} rationale={latestRationale} dirty={false}
-      onClose={()=>setRationaleOpen(false)}/>}
-    <DraftOrderPreview dataset={dataset} terms={terms} onBroadcast={changeBroadcast} onNegotiation={setNegotiation}
-      onModalChange={setModalOpen}/>
   </>;
 }
 
