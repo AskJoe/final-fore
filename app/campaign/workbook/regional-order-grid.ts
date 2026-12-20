@@ -15,6 +15,8 @@ const amber={red:1,green:.941,blue:.776};
 const white={red:1,green:1,blue:1};
 const headings=[...columns,'Frankie’s charts'];
 const totalColumns=headings.length;
+const sourceColumnWidths:Partial<Record<number,number>>={10:210,11:250,23:375};
+const sheetWidths=[...widths,610].map((width,index)=>sourceColumnWidths[index]??width);
 const maxChartRows=33;
 const currency={type:'CURRENCY',pattern:'$#,##0.00'};
 const range=(sheetId:number,startRowIndex:number,endRowIndex:number,startColumnIndex:number,endColumnIndex:number)=>
@@ -169,8 +171,9 @@ export function regionalOrderGridBatch(raw:unknown,name:string,region:string,yea
       values(id,0,rows),
       ...(dataRows>rows.length?[{updateCells:{range:range(id,rows.length,dataRows,0,totalColumns),
         rows:[],fields:'userEnteredValue,note'}}]:[]),
-      size(id,'ROWS',0,rows.length,39),
-      ...[...widths,610].map((width,index)=>size(id,'COLUMNS',index,index+1,width)),
+      size(id,'ROWS',0,4,39),
+      size(id,'ROWS',4,rows.length,52),
+      ...sheetWidths.map((width,index)=>size(id,'COLUMNS',index,index+1,width)),
       format(range(id,4,rows.length,0,totalColumns),{backgroundColor:white,wrapStrategy:'WRAP',verticalAlignment:'MIDDLE',
         textFormat:{fontFamily:'Arial',fontSize:10,foregroundColor:textColor}}),
       ...[3,4,5,7,12,13,18,19,20,21].map(col=>format(range(id,4,rows.length,col,col+1),{numberFormat:currency})),
