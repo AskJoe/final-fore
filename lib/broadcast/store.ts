@@ -2,6 +2,7 @@ import { parseFromWebStream } from '@discoveryjs/json-ext';
 import { supabaseConfig } from '@/utils/supabase/config';
 import { requireMember } from '@/lib/access';
 import { StorageError } from '@/lib/store';
+import { readAll } from '@/lib/research/read-all';
 import { batchKey, type ResearchSheet, type SavedMarket, type SheetName } from './workbook';
 import { workbookFields, workbookView, type Entry, type WorkbookView, type ViewQuery } from './view';
 
@@ -84,4 +85,75 @@ export async function loadWorkbookPage(name: SheetName, query: ViewQuery, member
   const sheet = await readSheet(client, name, serverKey);
   const reviews: SavedMarket[] = [];
   return { view: sheet ? workbookView(name, sheet, reviews, query) : null, reviews };
+}
+
+type QuoteCatalog = {
+  header: WorkbookView['sheet'];
+  options: WorkbookView['filterOptions'];
+  fields: WorkbookView['groupFields'];
+  version?: string;
+  reviews: SavedMarket[];
+};
+
+async function quoteCatalog(client: SheetClient, name: 'tv' | 'radio', filters: ViewQuery['filters'], signal: AbortSignal): Promise<QuoteCatalog | null> {
+  if (name === 'tv') {
+    const [catalog, reviews] = await Promise.all([
+      client.from('ff_tv_catalog').select('header,options,fields').eq('batch_key', batchKey).abortSignal(signal).maybeSingle().throwOnError(),
+      readAll(client.from('ff_broadcast_research_market_reviews').select('review_key,market_id,market_name')
+        .eq('batch_key', batchKey).order('review_key').abortSignal(signal)),
+    ]);
+    if (!catalog.data) return null;
+    const { header, options, fields } = catalog.data;
+    return { header, fields, options: { ...options, market: [...new Set<string>([
+      ...options.market, ...reviews.data.map(review => review.market_name),
+    ])].sort((a, b) => a.localeCompare(b)) }, reviews: reviews.data };
+  }
+  // The full Radio workbook uses this same version resolver. The first call
+  // returns column metadata and ordinals without expanding the source rows.
+  const { data: page } = await client.rpc('ff_radio_page', {
+    p_batch: batchKey, p_market: filters.market, p_client: filters.client,
+    p_rep: '', p_firm: '', p_primary: '', p_secondary: '', p_page: 1,
+  }).abortSignal(signal).throwOnError();
+  if (!page) return null;
+  const { version, sheet: header, filterOptions: options, groupFields: fields } = page;
+  if (!version) throw new StorageError('The active Radio version is unavailable.');
+  return { header, options, fields, version, reviews: [] };
+}
+
+export function marketQuoteLoader(client: SheetClient, signal: AbortSignal, recordId?: string) {
+  const catalogs = new Map<'tv' | 'radio', Promise<QuoteCatalog | null>>();
+  return async (name: SheetName, { filters }: ViewQuery) => {
+    if ((name !== 'tv' && name !== 'radio') || !filters.market || !filters.client || filters.rep || filters.firm)
+      throw new StorageError('A quote lookup requires a single market and client.');
+    let pending = catalogs.get(name);
+    if (!pending) {
+      pending = quoteCatalog(client, name, filters, signal);
+      catalogs.set(name, pending);
+    }
+    const catalog = await pending;
+    if (!catalog) return { view: null, reviews: [] };
+    const { header: sheet, options: filterOptions, fields: groupFields, version, reviews } = catalog;
+    const rate = sheet.columns.findIndex(column => column.label === 'Spot rate');
+    if (rate < 0 && !recordId) throw new StorageError('The published workbook is missing quote columns.');
+
+    const { market, client: buyer } = filters;
+    const columns = 'files,rep,firm';
+    const rows = name === 'tv' ?
+      client.from('ff_tv_rows').select(`body,market,issue_key,evidence:ff_tv_sources!inner(${columns})`).eq('batch_key', batchKey) :
+      client.from('ff_radio_rows').select(`body,market,evidence:ff_radio_attributions!inner(${columns})`).eq('version', version!);
+    const reviewedKeys = reviews.filter(review => review.market_name === market).map(review => review.review_key);
+    rows.eq('client', buyer);
+    if (reviewedKeys.length) rows.or(`market.eq.${JSON.stringify(market)},issue_key.in.(${reviewedKeys.map(key => JSON.stringify(key)).join(',')})`);
+    else rows.eq('market', market);
+    if (recordId) rows.eq('body->>id', recordId);
+    else rows.or(`body->cells->>${rate}.not.is.null,body->pricePeriods.not.is.null`);
+    type IndexedRow = { body: Entry['row']; market: string; issue_key?: string; evidence: Pick<Entry,'files'|'rep'|'firm'> };
+    const { data } = await readAll(rows.order('ordinal').abortSignal(signal));
+    const reviewedNames = new Map(reviews.map(review => [review.review_key, review.market_name]));
+    const lines = (data as unknown as IndexedRow[]).flatMap(row => {
+      const attributedMarket = reviewedNames.get(row.issue_key ?? '') ?? row.market;
+      return attributedMarket === market ? [[{ row: row.body, market: attributedMarket, ...row.evidence }]] : [];
+    });
+    return { view: { sheet, filterOptions, groupFields, sections: [{ lines }], page: 1, pages: 1, matches: lines.length }, reviews };
+  };
 }

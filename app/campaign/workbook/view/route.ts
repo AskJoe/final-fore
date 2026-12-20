@@ -1,10 +1,11 @@
-import {AccessError,requireMember} from '@/lib/access';
-import {loadWorkbookPage} from '@/lib/broadcast/store';
+import {AccessError,readForMember} from '@/lib/access';
+import {loadWorkbookPage,marketQuoteLoader} from '@/lib/broadcast/store';
 import {marketOrderKey} from '@/lib/orders/market-order';
 import {ordersAdmin} from '@/lib/orders/runtime';
 import {broadcastOrderResearch,loadOrderArchive,marketBroadcastHistory} from '@/lib/orders/sources';
 import {Service} from '@/lib/service';
 import {SupabaseStore} from '@/lib/store';
+import {createClient} from '@/utils/supabase/server';
 import {campaignTabs,hostedMarket,pilotCampaign} from '../hosted';
 import {usesMarketOrderWorkbook,workbookHeatMapEnabled} from '../local';
 import {heatMapDataset} from './dataset';
@@ -29,33 +30,42 @@ export async function GET(request:Request){
     (recordId!==null&&(part!=='research'||!record)))
   return new Response('Invalid market view request.',{status:400,headers});
  try{
-  const {supabase}=await requireMember();
-  const {data:campaignRecord}=await supabase.from('ff_records').select('payload').eq('id','campaign:'+campaign).maybeSingle().throwOnError();
+  const supabase=await createClient();
+  const {data:campaignRecord}=await readForMember(supabase,async()=>await supabase.from('ff_records').select('payload')
+   .eq('id','campaign:'+campaign).maybeSingle().throwOnError());
   if(!campaignRecord)return new Response('Campaign not found',{status:404,headers});
   const plan=campaignRecord.payload;
   const target=campaignTabs(plan).find(tab=>tab.id===marketId);
   if(!target)return new Response('Market not found',{status:404,headers});
 
   const db=ordersAdmin();
-  const {data:order}=await db.from('ff_order_drafts')
+  const orderRead=db.from('ff_order_drafts')
     .select('id,clientId:client_id,year,workflow,marketIds:market_ids,originKey:origin_key,revision,document')
     .eq('client_id',plan.clientId).eq('year',plan.year).eq('workflow','broadcast')
     .eq('origin_key',marketOrderKey(plan.clientId,plan.year,marketId)).maybeSingle().throwOnError();
+  const mediums=[['TV','tv'],['Radio','radio']] as const;
+  const load=part==='offers'||record?marketQuoteLoader(supabase,request.signal,record?.[2]):
+   (name:Parameters<typeof loadWorkbookPage>[0],query:Parameters<typeof loadWorkbookPage>[1])=>loadWorkbookPage(name,query,supabase);
+  const context=part==='order'?null:Promise.all([
+   new Service(new SupabaseStore(supabase)).directory(),loadOrderArchive().catch(()=>null),
+  ]).then(async([{data:directory},archive])=>{
+   const research=await Promise.allSettled(mediums.map(([medium,sheet])=>record&&record[1]!==medium?null:broadcastOrderResearch(directory,{
+    workflow:'broadcast',sheet,marketId,clientId:plan.clientId,year:plan.year,page:1,q:'',
+   },load,sheet==='radio'?archive?.radioQuoteDetails:undefined,true,false)));
+   return {directory,archive,research};
+  });
+  // The order is checked before returning any research. It can read in
+  // parallel with the member-scoped catalogue.
+  context?.catch(()=>{});
+  const {data:order}=await orderRead;
   if(!order)return new Response('Saved market order not found',{status:404,headers});
   if(order.revision!==expectedRevision||(expectedOrder!==null&&order.id!==expectedOrder))
    return new Response('The saved order has changed. Reload the workbook.',{status:409,headers});
   const market=hostedMarket(plan,order);
   const base={market:market.title,marketId,orderId:order.id,campaign,year:plan.year,
    revision:order.revision,budget:market.available};
-  if(part==='order')return Response.json(heatMapDataset(order.document,base),{headers});
-
-  const [{data:directory},archive]=await Promise.all([
-   new Service(new SupabaseStore(supabase)).directory(),loadOrderArchive().catch(()=>null),
-  ]);
-  const mediums=[['TV','tv'],['Radio','radio']] as const;
-  const research=await Promise.allSettled(mediums.map(([medium,sheet])=>record&&record[1]!==medium?null:broadcastOrderResearch(directory,{
-   workflow:'broadcast',sheet,marketId,clientId:plan.clientId,year:plan.year,page:1,q:'',
-  },(name,query)=>loadWorkbookPage(name,query,supabase),sheet==='radio'?archive?.radioQuoteDetails:undefined,true,false)));
+  if(!context)return Response.json(heatMapDataset(order.document,base),{headers});
+  const {directory,archive,research}=await context;
   const [tv,radio]=research;
   const unavailable=mediums.filter((_,index)=>research[index].status==='rejected').map(([medium])=>medium);
   if(unavailable.length)console.error('Market workbook research unavailable',{marketId,part,unavailable});

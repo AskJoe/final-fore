@@ -30,25 +30,30 @@ export default function HeatMap({campaign,market,initialOrder,onSave,onEditing,o
    url.set('part',part);
    if(record)url.set('record',record);
    const response=await fetch('/campaign/workbook/view?'+url,{signal:request.signal});
-   if(response.status===409){
-    if(!request.signal.aborted){
-     setError('revision');
-     setMessage('This order changed. Reload the workbook to see the latest revision.');
-    }
-    throw new OrderRevisionChanged();
-   }
+   if(response.status===409)throw new OrderRevisionChanged();
    if(!response.ok)throw new Error(response.status===401?'Sign in to view this order.':'The market data is unavailable.');
    return response.json();
   }
+  const revisionChanged=()=>{
+   setError('revision');
+   setMessage('This order changed. Reload the workbook to see the latest revision.');
+  };
   const loadResearch=async(record?:string)=>{
-   const research=await read<HeatMapDataset['research']&{revision:number}>('research',record);
-   if(research.revision!==market.revision)throw new OrderRevisionChanged();
-   return research;
+   try{
+    const research=await read<HeatMapDataset['research']&{revision:number}>('research',record);
+    if(research.revision!==market.revision)throw new OrderRevisionChanged();
+    return research;
+   }catch(cause){
+    if(!request.signal.aborted&&cause instanceof OrderRevisionChanged)revisionChanged();
+    throw cause;
+   }
   };
   async function load(){
    let savedVisible=false;
    setError(null);
    setMessage('Loading saved order…');
+   const offersRead=read<HeatMapDataset>('offers');
+   offersRead.catch(()=>{});
    try{
     const saved=current(initialOrder)?initialOrder!:await read<HeatMapDataset>('order');
     if(request.signal.aborted)return;
@@ -57,7 +62,7 @@ export default function HeatMap({campaign,market,initialOrder,onSave,onEditing,o
     unmount=mountHeatMap(root,saved,{...editor,savedOnly:true});
     savedVisible=true;
     setMessage('Loading heat map…');
-    const offers=await read<HeatMapDataset>('offers');
+    const offers=await offersRead;
     if(request.signal.aborted)return;
     if(!current(offers))throw new OrderRevisionChanged();
     unmount();
@@ -70,9 +75,9 @@ export default function HeatMap({campaign,market,initialOrder,onSave,onEditing,o
     setMessage('');
    }catch(cause){
     if(request.signal.aborted)return;
-    setError(cause instanceof OrderRevisionChanged?'revision':'retry');
-    setMessage(cause instanceof OrderRevisionChanged?'This order changed. Reload the workbook to see the latest revision.':
-     savedVisible?'The heat map is unavailable. The saved order is still shown.':'Unable to load the saved order.');
+    if(cause instanceof OrderRevisionChanged){revisionChanged();return}
+    setError('retry');
+    setMessage(savedVisible?'The heat map is unavailable. The saved order is still shown.':'Unable to load the saved order.');
    }
   }
   void load();

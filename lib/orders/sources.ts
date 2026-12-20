@@ -752,8 +752,9 @@ type RatePeriod = { start: string; through: string; rate: {value: number | null;
 type PublishedRow = Entry['row'] & {
   avail?: boolean; pricePeriods?: RatePeriod[]; submittedMarketId?: string; researchHold?: boolean;
 };
+type ResearchPage = Pick<WorkbookView, 'sheet'|'filterOptions'|'groupFields'|'sections'|'page'|'pages'|'matches'>;
 type WorkbookLoader = (sheet: SheetName, query: ViewQuery) =>
-  Promise<{ view: WorkbookView | null; reviews: {review_key:string;market_id:string}[] }>;
+  Promise<{ view: ResearchPage | null; reviews: {review_key:string;market_id:string}[] }>;
 
 function exactLabels(items: string[], desired: string, compare = normalize) {
   if (!desired) return [''];
@@ -884,7 +885,7 @@ function quotedFlight(value: string, year: number) {
   return { start, end, weeks: count(match[3]) };
 }
 
-function broadcastResearchRows(view: WorkbookView, reviews: Awaited<ReturnType<WorkbookLoader>>['reviews'],
+function broadcastResearchRows(view: ResearchPage, reviews: Awaited<ReturnType<WorkbookLoader>>['reviews'],
   query: ResearchQuery & {market:string;rep:string;firm:string}, radioQuoteDetails?: OrderArchive['radioQuoteDetails'],includeFacts=true) {
   const { sheet:name, market, rep, firm } = query;
   const labels = view.sheet.columns;
