@@ -71,12 +71,14 @@ test('the MCP campaign picker advertises a widget and scopes selectable markets 
     const descriptors=(await client.listTools()).tools;
     assert.ok(descriptors.filter(tool=>/campaign/.test(tool.name)).every(tool=>tool.annotations?.readOnlyHint));
     const opener=descriptors.find(tool=>tool.name==='open_campaign_planner');
-    assert.deepEqual(opener?._meta?.ui,{resourceUri:'ui://final-fore/campaign-planner-v2.html'});
-    const assets=await client.readResource({uri:'ui://final-fore/campaign-planner-v2.html'});
+    assert.deepEqual(opener?._meta?.ui,{resourceUri:'ui://final-fore/campaign-planner-v3.html'});
+    const assets=await client.readResource({uri:'ui://final-fore/campaign-planner-v3.html'});
     const [widget]=assets.contents;
     assert.equal(widget.mimeType,'text/html;profile=mcp-app');
     assert.ok('text' in widget);
     assert.match(widget.text,/prior-price/);
+    assert.match(widget.text,/column-sort/);
+    assert.match(widget.text,/aria-sort/);
     const response=await client.callTool({name:'open_campaign_planner',arguments:{campaign:'Example',regions:['Mid'],markets:['Other market']}});
     assert.equal(response.isError,undefined);
     assert.ok(response.structuredContent);
