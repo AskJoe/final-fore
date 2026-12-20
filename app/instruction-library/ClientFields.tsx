@@ -30,6 +30,11 @@ export default function ClientFields({value,onChange,readOnly}:{
     </fieldset>
     <label>Buying preferences<textarea rows={3} maxLength={4000} readOnly={readOnly} value={value.buyingPreferences} onChange={e=>set('buyingPreferences',e.target.value)}/></label>
     <label>Approval notes<textarea rows={3} maxLength={4000} readOnly={readOnly} value={value.approvalNotes} onChange={e=>set('approvalNotes',e.target.value)}/></label>
+    <fieldset className="il-media"><legend>Frankie broadcast planning</legend>
+      <label><input type="checkbox" disabled={readOnly} checked={value.broadcastPlanning??false}
+        onChange={e=>set('broadcastPlanning',e.target.checked)}/> Use audience-first TV negotiations and radio daypart limits</label>
+      <small>Rank live TV news and sports by audience. For radio, allow one spot per hour, up to two in three hours or three in five hours.</small>
+    </fieldset>
     <h3>Additional client fields</h3>
     {value.extraFields.map((field,index)=><fieldset key={field.id} className="il-extra">
       <legend>{field.label||'New client field'}</legend>

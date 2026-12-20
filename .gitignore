@@ -11,3 +11,5 @@ __pycache__/
 .next-local-test/
 /.render/
 desktop/build/
+
+/lib/order-assistant/campaign-widget.generated.ts

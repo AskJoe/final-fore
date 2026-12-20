@@ -1,0 +1,228 @@
+import { marketQuoteLoader } from '../broadcast/store';
+import { MARKETS } from '../domain/catalogs';
+import { check, Conflict } from '../domain/types';
+import { publishedLibrary } from '../instruction-library/store';
+import { heatMapDataset } from '../orders/heat-map-dataset';
+import { marketOrderKey } from '../orders/market-order';
+import { orderLineCharges } from '../orders/metrics';
+import { loadBuyingPolicy } from '../orders/order-policy';
+import type { OrderRuntime } from '../orders/runtime';
+import { broadcastOrderResearch } from '../orders/sources';
+import { stationBooks } from '../orders/station-books';
+import { spring } from '../../app/campaign/workbook/spring';
+import { validOrderDate, type OrderDocument } from '../orders/store';
+import { verifiedInputs } from '../orders/verified-inputs';
+import { campaignKey } from '../service';
+import { StorageError } from '../store';
+import { canonicalDigest } from './digest';
+import {
+  campaignBuyingRules, coversFlight, intersectFlight, planMix, rankSpots,
+  type Flight, type MediaFilter, type RadioPattern, type RadioStrategy, type Spot,
+} from './campaign-planning';
+
+type Region = { id: string; name: string };
+type Market = {
+  id: string; name: string; region: string; flight: Flight | null;
+  radioBudget: number | null; sharedBudget: boolean;
+};
+type Campaign = { id: string; name: string; clientId: string; year: number; revision: number; regions: Region[]; markets: Market[] };
+type PickerInput = { campaign?: string; regions?: string[]; markets?: string[] };
+type MarketInput = { campaignId: string; marketId: string; revision: number; media: MediaFilter };
+const unassigned = 'Unassigned';
+const media = { TV:'tv', Radio:'radio' } as const;
+const normalize = (name: string) => name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '');
+const money = (value: unknown) => Number.isSafeInteger(value) && Number(value) >= 0 ? Number(value) : null;
+const empty: OrderDocument = { number:'', date:'', clientName:'', vendor:'', rep:'', buyer:'', buyerEmail:'', billing:'', terms:'', start:'', end:'', notes:'', lines:[] };
+const ratingDemo = (value:string) => value.toLowerCase().replace(/[^a-z0-9]/g,'').replace(/^(?:cs)?(?:adults|a)?(?=\d)/,'');
+const wholeHour = (minute:number) => ((minute/60)%12||12)+(minute<720?'a':'p');
+const eligibleTv = (spot: Spot) => spot.medium === 'TV' && spot.status === 'Eligible' &&
+  /\b(news|sports|football|basketball|baseball|hockey|soccer|nascar|nfl|nba|mlb|nhl|ncaa|daybreak|good morning america|today show)\b/i.test(spot.program) &&
+  !/\b(replay|rebroadcast|rerun|encore|repeat|reb|rpt)\b/i.test(spot.program);
+
+function flightDates(start: unknown, end: unknown): Flight | null {
+  return typeof start === 'string' && typeof end === 'string' && validOrderDate(start) && validOrderDate(end) && start <= end ? { start, end } : null;
+}
+
+function choose<T extends { id: string; name: string }>(rows: T[], values: string[] = []) {
+  return values.flatMap(value => {
+    const key = normalize(value);
+    if (!key) return [];
+    const matches = rows.filter(row => normalize(row.id) === key || normalize(row.name) === key);
+    return matches.length === 1 ? [matches[0].id] : [];
+  });
+}
+
+export class CampaignPlanner {
+  constructor(private readonly runtime: OrderRuntime) {}
+
+  private async catalog() {
+    const [records, {data:directory}] = await Promise.all([
+      this.runtime.directoryStore.list('campaign'), this.runtime.share.directory(),
+    ]);
+    const clients = new Map(directory.clients.map(client => [client.id, client]));
+    const campaigns: Campaign[] = [];
+    for (const {payload, version} of records) {
+      const clientId = payload.clientId === 'weed-man' ? 'epic3' : payload.clientId;
+      const client = clients.get(clientId);
+      if (!client || payload.workflow !== 'broadcast' || !Array.isArray(payload.markets)) continue;
+      const assigned = new Set(client.marketIds);
+      const markets: Market[] = payload.markets.filter(row => assigned.has(row.marketId)).map(row => {
+        const region = row.region || unassigned;
+        const regional = payload.regions?.[region];
+        return {
+          id: row.marketId,
+          name: String(row.name || MARKETS[row.marketId]?.name || row.marketId),
+          region,
+          flight: flightDates(row.start || regional?.start || payload.start, row.end || regional?.end || payload.end),
+          radioBudget: money(row.channels?.r5),
+          sharedBudget: Boolean(row.sharedBudgetMarketId),
+        };
+      });
+      if (markets.length) campaigns.push({ id:payload.id, name:payload.name, clientId, year:payload.year, revision:version,
+        markets:markets.sort((a,b) => a.name.localeCompare(b.name)),
+        regions:[...new Set(markets.map(row => row.region))].sort().map(name => ({id:name,name})),
+      });
+    }
+    return {campaigns:campaigns.sort((a,b) => b.year-a.year || a.name.localeCompare(b.name)), directory};
+  }
+
+  async picker(input: PickerInput) {
+    const {campaigns} = await this.catalog();
+    const exact = choose(campaigns,input.campaign?[input.campaign]:[])[0];
+    const partial = input.campaign && normalize(input.campaign).length>=3
+      ? campaigns.filter(campaign=>normalize(campaign.name).includes(normalize(input.campaign!))) : [];
+    const campaign = campaigns.find(row=>row.id===exact) ?? (partial.length===1?partial[0]:undefined);
+    const regions = campaign ? choose(campaign.regions, input.regions) : [];
+    const markets = campaign ? choose(campaign.markets, input.markets) : [];
+    return {
+      campaigns:campaigns.map(({id,name,year}) => ({id,name,year})),
+      campaign:campaign ?? null,
+      selectedRegions:regions,
+      selectedMarkets:markets,
+      ...(input.campaign && !campaign && {message:'Choose the matching campaign from Final Fore.'}),
+    };
+  }
+
+  async spots(input: MarketInput) {
+    const {campaigns,directory} = await this.catalog();
+    const campaign = campaigns.find(row => row.id === input.campaignId);
+    const market = campaign?.markets.find(row => row.id === input.marketId);
+    check(campaign && market, 'Choose a market assigned to this campaign.');
+    if (campaign.revision !== input.revision) throw new Conflict('The campaign changed. Reopen the planner for the latest flight dates.');
+    const {admin,supabase,directoryStore} = this.runtime;
+    const scope = {clientId:campaign.clientId, marketId:market.id, year:campaign.year};
+    const order = async () => {
+      const result = await admin.from('ff_order_drafts').select('id,revision,market_ids,document')
+        .eq('origin_key',marketOrderKey(scope.clientId,scope.year,scope.marketId))
+        .eq('client_id',scope.clientId).eq('year',scope.year).eq('workflow','broadcast').maybeSingle();
+      if (result.error) throw new StorageError('Could not read this market order.');
+      const row = result.data;
+      check(!row || (row.market_ids.length === 1 && row.market_ids[0] === market.id &&
+        (row.document as OrderDocument).lines.every(line => line.marketId === market.id)), 'Order and market do not match.');
+      return row;
+    };
+    const load = marketQuoteLoader(supabase, AbortSignal.timeout(20000));
+    const research = (medium: keyof typeof media) => broadcastOrderResearch(directory, {
+      workflow:'broadcast', sheet:media[medium], ...scope, page:1, q:'',
+    },load,undefined,true,false);
+    const [saved, library, history, approved, tv, radio] = await Promise.all([
+      order(), publishedLibrary(admin,scope.clientId),
+      verifiedInputs(admin,{...scope,year:scope.year-1},'past-broadcast'),
+      verifiedInputs(admin,scope,'broadcast-rate'),
+      research('TV'), research('Radio'),
+    ]);
+    const policy = await loadBuyingPolicy(admin,scope,library.client);
+    const approvedRates = new Map(approved.records.map(row => [row.id,row.payload]));
+    const doc = (saved?.document as OrderDocument | undefined) ?? empty;
+    const flight = market.flight ?? flightDates(doc.start,doc.end);
+    const enabled = library.client?.content.broadcastPlanning === true;
+    const allowed = policy.effective.allowedMedia;
+    const savedBroadcast = doc.lines.filter(line => line.media !== 'Digital');
+    const cards = flight ? heatMapDataset({...doc,start:flight.start,end:flight.end}, {
+      market:market.name, marketId:market.id, orderId:saved?.id??'', campaign:campaign.id,
+      revision:saved?.revision??0, year:scope.year, budget:0, sheets:{TV:tv,Radio:radio},
+      priorRates:{
+        TV:history.records.map(row=>row.payload).filter(row=>row.media==='TV'),
+        Radio:history.records.map(row=>row.payload).filter(row=>row.media==='Radio'),
+      },
+    }).cards : [];
+    const priorMarch = /march|\bmar\b/i.test(policy.effective.ratingPeriod??'');
+    const radioStations = [...new Set(cards.filter(card=>card.medium==='Radio'&&card.status==='Eligible')
+      .flatMap(card=>card.station.match(/^[WK][A-Z]{2,4}(?=-|\b)/)?.[0]??[]))];
+    const radioRatings = priorMarch && scope.clientId==='epic3' && scope.year===2027
+      ? await stationBooks(admin,scope.marketId,radioStations) : [];
+    const candidates: Spot[] = cards.flatMap(card => {
+      if (card.id.startsWith('saved:') || !card.audience || (allowed && !allowed.includes(card.medium))) return [];
+      const quoteStart=card.quoteStart??null, quoteEnd=card.quoteEnd??null;
+      if (quoteStart && quoteEnd && !intersectFlight(flight, quoteStart, quoteEnd)) return [];
+      const linked = savedBroadcast.filter(line => card.researchRowId && line.source?.researchRowId === card.researchRowId);
+      const rateApproval = linked.find(line => {
+        const approval = line.rateApproval;
+        const proof = approval && approvedRates.get(approval.recordId);
+        return proof && proof.lineId === line.id && proof.rate === approval?.rate && coversFlight(flight, proof.start, proof.end);
+      })?.rateApproval;
+      const rate = rateApproval?.rate ?? card.rate;
+      const priorCpm = card.priorCpm ?? null;
+      const matchingAudience = Boolean(policy.effective.audience && card.ratingDemo &&
+        ratingDemo(policy.effective.audience.split('(')[0])===ratingDemo(card.ratingDemo));
+      const radio = card.medium==='Radio' && radioRatings.length && card.start%60===0 && card.end%60===0 && card.end<=1140
+        ? spring(radioRatings,scope.year,{placement:card.station+' · M-F '+wholeHour(card.start)+'-'+wholeHour(card.end),
+          group:'Radio',spots:1,gross:rate??0}) : null;
+      const tvBook = matchingAudience && priorMarch &&
+        new RegExp('^(?:CS|Comscore|Nielsen)[ -]Mar[ /-]'+(scope.year-1)+'$','i').test(card.book);
+      const ratingVerified = card.medium==='TV' ? tvBook : Boolean(radio && radio.imps);
+      const audience = radio && radio.imps ? radio.imps : card.audience;
+      const targetFromCpm = card.medium === 'TV' && priorCpm !== null ? Math.round(priorCpm * audience / 1000) : null;
+      const negotiationRate = rateApproval ? null : card.negotiationTarget ??
+        (targetFromCpm !== null && targetFromCpm > 0 && rate !== null && rate > targetFromCpm ? targetFromCpm : null);
+      const status = card.status === 'Eligible' && coversFlight(flight,quoteStart,quoteEnd) ? 'Eligible' : 'Review';
+      return [{ id:card.id, station:card.station, program:card.program || card.slot, medium:card.medium, slot:card.slot,
+        format:card.format??'', days:card.days, start:card.start, end:card.end, audience,
+        rate, cpm:rate===null?null:Math.round(rate*1000/audience), priorRate:card.priorRate??null, priorCpm,
+        negotiationRate, needsNegotiation:negotiationRate!==null, approved:!!rateApproval, status,
+        quoteStart,quoteEnd,source:card.sourceName??'Broadcast research',locator:card.locator??'',
+        book:radio && radio.imps?radio.basis:card.book,quality:2,onOrder:!!linked.length,ratingVerified,
+        quotedSpotsPerWeek:card.quotedSpotsPerWeek??null,cpmTargetRate:targetFromCpm }];
+    });
+    const offers = rankSpots(candidates.filter(spot => input.media === 'Both' || spot.medium === input.media), 15);
+    const tvNegotiation = enabled && input.media !== 'Radio' ? rankSpots(candidates.filter(eligibleTv),10) : [];
+    const [current, latestCampaign] = await Promise.all([order(),directoryStore.get(campaignKey(campaign.id))]);
+    if (current?.id !== saved?.id || current?.revision !== saved?.revision || latestCampaign?.version !== campaign.revision)
+      throw new Conflict('Saved campaign or order changed while loading offers. Reopen the planner.');
+    const savedLines = savedBroadcast.map(line => ({
+      id:line.id,station:line.station,program:line.program,medium:line.media,days:line.days,start:line.start,end:line.end,
+      quantity:line.quantity,rate:line.rate,impressions:line.impressions,cost:orderLineCharges(line).due,
+    }));
+    return {
+      market:{...market,flight,orderRevision:saved?.revision??null}, campaign:{id:campaign.id,revision:campaign.revision,name:campaign.name,year:scope.year},
+      media:input.media, offers, tvNegotiation, savedLines, rules:enabled?campaignBuyingRules:[],
+      offerRevision:canonicalDigest({offers,tvNegotiation,policy:policy.effective}),
+      libraryRevision:library.client?.revision??null, enabled, policy:policy.effective,
+      historyAvailable:history.records.length>0,
+      unavailable:[...(tv.availability!=='available'?['TV']:[]),...(radio.availability!=='available'?['Radio']:[])],
+    };
+  }
+
+  async mix(input: MarketInput & {
+    ids: string[]; flags: Record<string,number>; radioPattern: RadioPattern; radioStrategy: RadioStrategy; offerRevision: string; orderRevision: number | null; libraryRevision: number | null;
+  }) {
+    const result = await this.spots(input);
+    if (result.market.orderRevision !== input.orderRevision || result.libraryRevision !== input.libraryRevision)
+      throw new Conflict('The saved order or published rules changed. Reload offers and review the selection again.');
+    if (result.offerRevision !== input.offerRevision)
+      throw new Conflict('These offers changed. Reload the market and check your selection again.');
+    const visible = new Map([...result.offers,...result.tvNegotiation].map(spot=>[spot.id,spot]));
+    const selected = [...new Set(input.ids)].map(id=>visible.get(id));
+    check(selected.every(spot=>spot!==undefined), 'One or more offers changed. Reload the market and check your selection.');
+    const flags=Object.fromEntries(selected.flatMap(spot=>!spot.approved&&input.flags[spot.id]>0?[[spot.id,input.flags[spot.id]]]:[]));
+    return {
+      market:result.market, campaign:result.campaign, publishedRulesRevision:result.libraryRevision, flight:result.market.flight, negotiationTargets:flags,
+      rules:result.rules, savedLines:result.savedLines, selected,
+      ...planMix(selected,result.market.flight,{
+        enabled:result.enabled,radioPattern:input.radioPattern,radioStrategy:input.radioStrategy,flags,
+        radioBudget:result.market.radioBudget, minRadioMinutes:Math.max(120,result.policy.minimumRadioMinutes??0),
+        minRadioSpots:result.policy.minimumRadioSpotsPerWeek,
+      }),
+    };
+  }
+}

@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { planMix, rankSpots, type Spot } from '../lib/order-assistant/campaign-planning';
+import { createMarketMcpServer } from '../lib/order-assistant/tools';
+import type { MarketOrderAssistant } from '../lib/order-assistant/service';
+
+const flight={start:'2027-03-03',end:'2027-03-09'};
+const base:Spot={id:'A',station:'KAAA-FM',program:'Morning drive',medium:'Radio',slot:'M-F 6a-9a',
+  format:':30',start:360,end:540,days:[0,1,2,3,4],audience:5000,rate:5000,cpm:1000,priorRate:null,priorCpm:null,
+  negotiationRate:null,cpmTargetRate:null,needsNegotiation:false,approved:false,status:'Eligible',
+  quoteStart:'2027-03-01',quoteEnd:'2027-03-31',source:'Published quote',locator:'C3',book:'Mar 2026',
+  quality:2,onOrder:false,ratingVerified:true,quotedSpotsPerWeek:null};
+const policy={enabled:true,radioPattern:'dominant',radioStrategy:'standard',radioBudget:150_000,minRadioMinutes:120,flags:{}} as const;
+
+test('top offers are ranked by audience, including higher-priced options',()=>{
+  const expensive={...base,id:'B',station:'KBBB-FM',audience:5200,rate:12000,cpm:2308};
+  const repeat={...expensive,id:'C',rate:8000};
+  assert.deepEqual(rankSpots([base,expensive,repeat],15).map(spot=>spot.id),['B','A']);
+});
+
+test('dominant 3- and 5-hour options stay inside their daily limits and only use flight dates',()=>{
+  const five={...base,id:'B',start:660,end:960,program:'Midday'};
+  const overlap={...base,id:'C',start:480,end:660,program:'Overlapping morning'};
+  const result=planMix([base,five,overlap],flight,policy);
+  assert.deepEqual(result.recommendations.map(row=>[row.action,row.perDay,row.total]),[
+    ['Consider',2,10],['Consider',3,15],['Hold',undefined,undefined],
+  ]);
+  assert.equal(planMix([base,five,overlap],flight,{...policy,radioBudget:125_000}).radioCost,125_000);
+});
+
+test('fragmented radio fills weekday gaps and budget pressure falls back to one per day',()=>{
+  const other={...base,id:'B',station:'KBBB-FM'};
+  const fragmented={...policy,radioPattern:'fragmented'} as const;
+  const recommendations=planMix([base,other],flight,fragmented).recommendations;
+  assert.deepEqual(recommendations.map(row=>[row.days,row.perDay,row.total]),[[[0,2,4],2,6],[[1,3],2,4]]);
+  assert.equal(planMix([base],flight,{...policy,radioBudget:25000}).recommendations[0].perDay,1);
+  assert.equal(planMix([base],flight,{...fragmented,radioStrategy:'stronger'}).recommendations[0].total,8);
+});
+
+test('pending negotiations, unverified ratings, insufficient quote coverage, and limited quotes stop spot counts',()=>{
+  const cases:Spot[]=[
+    {...base,needsNegotiation:true},
+    {...base,ratingVerified:false},
+    {...base,quoteStart:'2027-03-08'},
+    {...base,quotedSpotsPerWeek:1},
+  ];
+  assert.deepEqual(cases.map(spot=>planMix([spot],flight,policy).recommendations[0].action),['Negotiate','Verify','Verify','Verify']);
+  assert.equal(planMix([base],flight,{...policy,flags:{A:5000}}).recommendations[0].action,'Negotiate');
+  assert.equal(planMix([base],flight,{...policy,enabled:false}).recommendations[0].action,'Review');
+});
+
+test('the MCP campaign picker advertises a widget and scopes selectable markets to the campaign client',async()=>{
+  const fake={
+    runtime:{
+      directoryStore:{list:async()=>[{version:3,payload:{id:'campaign',name:'Example 2027',year:2027,clientId:'client',workflow:'broadcast',
+        markets:[{marketId:'allowed',name:'Allowed market',region:'Mid',start:'2027-03-01',end:'2027-04-01'},
+          {marketId:'other',name:'Other market',region:'North'}]}}]},
+      share:{directory:async()=>({data:{clients:[{id:'client',marketIds:['allowed']}]}})},
+    },
+  } as unknown as MarketOrderAssistant;
+  const server=createMarketMcpServer(fake),client=new Client({name:'test-host',version:'1.0.0'});
+  const [clientTransport,serverTransport]=InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  try {
+    const descriptors=(await client.listTools()).tools;
+    assert.ok(descriptors.filter(tool=>/campaign/.test(tool.name)).every(tool=>tool.annotations?.readOnlyHint));
+    const opener=descriptors.find(tool=>tool.name==='open_campaign_planner');
+    assert.deepEqual(opener?._meta?.ui,{resourceUri:'ui://final-fore/campaign-planner-v1.html'});
+    const assets=await client.readResource({uri:'ui://final-fore/campaign-planner-v1.html'});
+    assert.equal(assets.contents[0].mimeType,'text/html;profile=mcp-app');
+    const response=await client.callTool({name:'open_campaign_planner',arguments:{campaign:'Example',regions:['Mid'],markets:['Other market']}});
+    assert.equal(response.isError,undefined);
+    assert.ok(response.structuredContent);
+    assert.deepEqual(Reflect.get(response.structuredContent,'selectedRegions'),['Mid']);
+    assert.deepEqual(Reflect.get(response.structuredContent,'selectedMarkets'),[]);
+    const refused=await client.callTool({name:'get_campaign_spots',arguments:{campaignId:'campaign',marketId:'other',revision:3}});
+    assert.equal(refused.isError,true);
+  } finally { await client.close();await server.close(); }
+});

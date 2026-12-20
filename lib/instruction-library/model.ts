@@ -21,6 +21,7 @@ export const clientSettingsSchema = z.strictObject({
   minimumRadioSpotsPerWeek: z.number().int().min(1).max(100000).nullable(),
   buyingPreferences: z.string().trim().max(4000),
   approvalNotes: z.string().trim().max(4000),
+  broadcastPlanning: z.boolean().optional(),
   extraFields: z.array(extraField).max(25),
 }).superRefine(({extraFields}, ctx) => {
   if (!unique(extraFields.map(field => field.id)) || !unique(extraFields.map(field => field.label.toLowerCase()))) {
