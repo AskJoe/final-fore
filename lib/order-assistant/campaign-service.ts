@@ -5,7 +5,7 @@ import { publishedLibrary } from '../instruction-library/store';
 import { heatMapDataset } from '../orders/heat-map-dataset';
 import { marketOrderKey } from '../orders/market-order';
 import { reviewOrderNegotiations } from '../orders/negotiations';
-import { orderLineCharges } from '../orders/metrics';
+import { orderLineCharges, orderMediaBreakdown } from '../orders/metrics';
 import { loadBuyingPolicy } from '../orders/order-policy';
 import type { OrderRuntime } from '../orders/runtime';
 import { broadcastOrderResearch } from '../orders/sources';
@@ -26,6 +26,7 @@ type Region = { id: string; name: string };
 type Market = {
   id: string; name: string; region: string; flight: Flight | null;
   radioBudget: number | null; sharedBudget: boolean;
+  budget: { allocation: number | null; weatherReserve: number | null; sharedWith: string | null };
 };
 type Campaign = { id: string; name: string; clientId: string; year: number; revision: number; regions: Region[]; markets: Market[] };
 type Picker = {
@@ -72,9 +73,11 @@ export class CampaignPlanner {
       const client = clients.get(clientId);
       if (!client || payload.workflow !== 'broadcast' || !Array.isArray(payload.markets)) continue;
       const assigned = new Set(client.marketIds);
+      const budgetOwners = new Map(payload.markets.filter(row => assigned.has(row.marketId)).map(row => [row.marketId,row]));
       const markets: Market[] = payload.markets.filter(row => assigned.has(row.marketId)).map(row => {
         const region = row.region || unassigned;
         const regional = payload.regions?.[region];
+        const owner = row.sharedBudgetMarketId ? budgetOwners.get(row.sharedBudgetMarketId) : row;
         return {
           id: row.marketId,
           name: String(row.name || MARKETS[row.marketId]?.name || row.marketId),
@@ -82,6 +85,11 @@ export class CampaignPlanner {
           flight: flightDates(row.start || regional?.start || payload.start, row.end || regional?.end || payload.end),
           radioBudget: money(row.channels?.r5),
           sharedBudget: Boolean(row.sharedBudgetMarketId),
+          budget: {
+            allocation:money(owner?.override),
+            weatherReserve:money(owner?.channels?.r3),
+            sharedWith:owner && owner!==row ? String(owner.name || MARKETS[owner.marketId]?.name || owner.marketId) : null,
+          },
         };
       });
       if (markets.length) campaigns.push({ id:payload.id, name:payload.name, clientId, year:payload.year, revision:version,
@@ -221,6 +229,7 @@ export class CampaignPlanner {
     return {
       market:{...market,flight,orderRevision:saved?.revision??null}, campaign:{id:campaign.id,revision:campaign.revision,name:campaign.name,year:scope.year},
       media:input.media, offers, tvNegotiation, savedLines,
+      placedMedia:saved?orderMediaBreakdown(doc.lines):null,
       negotiations,negotiationNeedsVerification:needsVerification, rules:enabled?campaignBuyingRules:[],
       offerRevision:canonicalDigest({offers,tvNegotiation,policy:policy.effective}),
       libraryRevision:library.client?.revision??null, enabled, policy:policy.effective,

@@ -500,22 +500,57 @@ function renderSpots(campaign:Campaign) {
   }
 }
 
+function renderBudget(campaign:Campaign) {
+  const market=campaign.markets.find(row=>row.id===state.active);
+  const budget=market?.budget;
+  const placed=marketData.get(state.active)?.placedMedia;
+  const amount=(value:number|null|undefined)=>value==null?'?':currency(value);
+  const spend=(value:NonNullable<Offers['placedMedia']>['broadcast']|undefined)=>{
+    if (!value || (value.unpriced && !value.priced)) return '?';
+    return currency(value.amount)+(value.unpriced?' + ?':'');
+  };
+  const table=element('table',undefined,'market-budget');
+  const caption=element('caption',market?market.name+' budget':'Market budget');
+  if (budget?.sharedWith) caption.append(element('small','Shared with '+budget.sharedWith));
+  table.append(caption);
+  const rows=element('tbody');
+  for (const [label,value] of [
+    ['Budget',amount(budget?.allocation)],
+    ['Weather reserve',amount(budget?.weatherReserve)],
+    ['Broadcast placed',spend(placed?.broadcast)],
+    ['Digital placed',spend(placed?.digital)],
+  ]) {
+    const row=element('tr');
+    const title=element('th',label);
+    title.scope='row';
+    const cell=element('td',value);
+    if (value.includes('?')) cell.setAttribute('title',value==='?'?'Amount unavailable':'Includes unpriced placements');
+    row.append(title,cell);
+    rows.append(row);
+  }
+  table.append(rows);
+  return table;
+}
+
 function render(status='Loading from Final Fore…') {
   root.replaceChildren();
-  const header=element('header');
-  header.append(element('h1',picker?.campaign?.name??'Campaign planner'));
+  const header=element('header',undefined,'planner-header');
+  const identity=element('div',undefined,'planner-identity');
+  identity.append(element('h1',picker?.campaign?.name??'Campaign planner'));
   if (picker?.campaign) {
     const scope=picker.scope;
-    if (!scope) header.append(action('Change campaign',()=>{if(picker) picker={...picker,campaign:null};render();}));
-    if (state.step==='spots' && !scope?.marketId) header.append(action(scope?.region?'Change markets':'Change regions or markets',()=>{
+    if (!scope) identity.append(action('Change campaign',()=>{if(picker) picker={...picker,campaign:null};render();}));
+    if (state.step==='spots' && !scope?.marketId) identity.append(action(scope?.region?'Change markets':'Change regions or markets',()=>{
       state.step=scope?.region?'markets':'regions';remember();render();
     }));
   }
-  root.append(header);
   if (picker?.scope?.region) {
     const market=picker.campaign?.markets.find(row=>row.id===picker?.scope?.marketId);
-    root.append(element('p','Working in '+(market?market.name+' · ':'')+picker.scope.region,'muted'));
+    identity.append(element('p','Working in '+(market?market.name+' · ':'')+picker.scope.region,'muted'));
   }
+  header.append(identity);
+  if (picker?.campaign && state.step==='spots') header.append(renderBudget(picker.campaign));
+  root.append(header);
   if (busy) {
     const feedback=element('p',status,'notice');
     feedback.setAttribute('role','status');
@@ -547,6 +582,7 @@ function openPendingScope() {
     if (!initial.campaign || !initial.scope) throw new Error('This campaign scope is unavailable.');
     picker=initial;
     reset(initial.campaign,initial);
+    render();
     if (state.step==='spots' && state.active) await loadOffers(state.active);
   });
 }
