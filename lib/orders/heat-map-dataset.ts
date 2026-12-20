@@ -12,6 +12,7 @@ import type {PriorBroadcastPlacement} from '@/lib/orders/verified-inputs';
 import {priorPlacementMatcher,priorRateMatcher,type PriorRate} from '@/lib/orders/prior-broadcast';
 import {validOrderDate} from '@/lib/orders/dates';
 import type {OrderDocument,OrderLine} from '@/lib/orders/store';
+import type {BroadcastOrderRevision,BroadcastSlotIdentities} from '@/lib/orders/broadcast-slot-identities';
 
 type Medium='TV'|'Radio';
 type Research=Awaited<ReturnType<typeof broadcastOrderResearch>>;
@@ -51,7 +52,8 @@ function card(input:{id:string;medium:Medium;station:string;program:string;slot:
  rate:number|null;audience:number|null;quoted:number|null;status:string;genre:string;source:string;record:string;book:string;
  flight:string;quoteStart?:string;quoteEnd?:string;tieredQuote?:boolean;reason:string;fixed?:boolean;priorRate?:number|null;
  locator?:string;sourceName?:string;approvedRate?:number;scheduleWindow?:ReturnType<typeof orderTime>;
- format?:string;priorCpm?:number|null;researchRowId?:string;ratingDemo?:string;quotedSpotsPerWeek?:number;onPriorOrder?:boolean;priorRateSource?:string}){
+ format?:string;priorCpm?:number|null;researchRowId?:string;ratingDemo?:string;quotedSpotsPerWeek?:number;onPriorOrder?:boolean;priorRateSource?:string;
+ slotId?:string;priorRateId?:string}){
  const {window,quoted,reason,...fields}=input;
  return {...fields,...window,quote:quoted,negotiated:input.approvedRate??(quoted!=null&&input.rate!=null&&input.rate<quoted?input.rate:null),
   negotiationTarget:input.approvedRate==null&&input.priorRate!=null&&input.rate!=null&&input.rate>input.priorRate?input.priorRate:null,
@@ -64,10 +66,12 @@ type DatasetOptions={
  sheets?:Sheets;unavailable?:Medium[];priorRates?:Partial<Record<Medium,PriorRate[]>>;
  includeResearch?:boolean;orderSource?:string;
  priorPlacements?:PriorBroadcastPlacement[];
+ identities?:BroadcastSlotIdentities|null;
+ identityOrder?:BroadcastOrderRevision;
 };
 
 export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
- const {market,marketId,orderId,campaign,revision,year,budget,sheets,unavailable}=options;
+ const {market,marketId,orderId,campaign,revision,year,budget,sheets,unavailable,identities}=options;
  const flight=dateRange(doc);
  const orderSource=options.orderSource??'Saved market order';
  const sources:Record<string,{name:string}>={saved:{name:orderSource}};
@@ -102,7 +106,9 @@ export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
     const window=offerWindow(line?.days??'',slot,program);
     const eligible=!!(line&&line.start&&line.end&&audience&&window.days.length&&rate);
     const format=line?.format||text(value('Spot (sec)'));
-    const prior=priorRate[medium](station,program,line?.days??'',slot,format);
+    const identity=line?identities?.quote(line):undefined;
+    const matched=identities?.prior(identity);
+    const prior=identities?matched:priorRate[medium](station,program,line?.days??'',slot,format);
     cards.push(card({id:id+':'+index,medium,station,program,slot,window,rate,quoted,audience,
       status:eligible?'Eligible':'Review',fixed:rate==null,
       source,record:id,sourceName,locator:row.source?.locator,book:text(value(medium==='TV'?'Book / service':'Period'))||text(value('Book')),
@@ -111,7 +117,9 @@ export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
       quoteEnd:line?.end&&validOrderDate(line.end)?line.end:undefined,
       tieredQuote:choices.length>1,
       priorRate:prior?.rate??null,priorCpm:prior?.cpm??null,priorRateSource:prior?.source,
-      onPriorOrder:!!prior||onPriorOrder(medium,station,program,line?.days??'',slot),format,researchRowId:row.id, ratingDemo:text(value('Audience definition'))||text(value('Audience')),quotedSpotsPerWeek:line?.spotsPerWeek??undefined,
+      slotId:identity?.id,priorRateId:matched?.id,
+      onPriorOrder:identities?identities.onPriorOrder(identity):!!prior||onPriorOrder(medium,station,program,line?.days??'',slot),
+      format,researchRowId:row.id, ratingDemo:text(value('Audience definition'))||text(value('Audience')),quotedSpotsPerWeek:line?.spotsPerWeek??undefined,
       reason:eligible?'':'Confirm the quote, applicable dates, or ratings before buying.'}));
    }
    if(options.includeResearch)records.push({id,source,loc:row.source?.locator??'',market,med:medium,kind,c:row.cells,
@@ -153,11 +161,14 @@ export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
    label==='Schedule'||label==='Daypart'?slot:label==='Spot rate'&&line.rate!=null?{value:line.rate/100,unit:'USD',locator:'',raw:String(line.rate/100)}:
    label==='Audience count'||label==='AQH (people)'?audience:null);
   records.push({id:researchKey,source:'saved',loc:(options.orderSource?'Source revision ':'Revision ')+revision,market,med:medium,kind:options.orderSource??'Saved order',c,card:id});
-  const prior=priorRate[medium](line.station,detail.program,line.days,slot,line.format);
+  const identity=identities?.order(line,options.identityOrder??{orderId,revision});
+  const matched=identities?.prior(identity);
+  const prior=identities?matched:priorRate[medium](line.station,detail.program,line.days,slot,line.format);
   cards.unshift(card({id,medium,station:line.station,program:detail.program,slot,window,rate:line.rate,quoted:line.rateApproval?.originalRate??line.rate,approvedRate:line.rateApproval?.rate,audience,
    source:'saved',record:researchKey,scheduleWindow,book:sourceFact(line,'Book'),flight:[line.start,line.end].filter(Boolean).join(' – '),
    priorRate:prior?.rate??null,priorCpm:prior?.cpm??null,priorRateSource:prior?.source,
-   onPriorOrder:!!prior||onPriorOrder(medium,line.station,detail.program,line.days,slot),
+   slotId:identity?.id,priorRateId:matched?.id,
+   onPriorOrder:identities?identities.onPriorOrder(identity):!!prior||onPriorOrder(medium,line.station,detail.program,line.days,slot),
    genre:detail.plan.genre,status:'Scheduled',reason:line.quantity?'Saved placement':'Schedule pending',
    fixed:line.noCharge||line.rate==null||line.amount!=null&&line.amount!==spots*line.rate}));
  }
@@ -173,7 +184,7 @@ export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
  }
  const source=bytesToHex(sha256(new TextEncoder().encode(JSON.stringify([campaign,orderId,revision,cards.map(item=>item.id),digital.map(item=>item.id)])))).slice(0,16);
  const {number:orderNumber,date,clientName,terms,start,end}=doc;
- return {application:true,market,marketId,orderId,source,year,cards,budget,campaign:flight,digital,
+ return {application:true,market,marketId,orderId,source,year,cards,budget,campaign:flight,digital,slotCatalogRevision:identities?.revision,
   research:{records,sources,columns,unavailable:unavailable??[]},krista:{picks,revision},order:{number:orderNumber,date,clientName,terms,start,end}};
 }
 

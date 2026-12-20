@@ -6,6 +6,7 @@ import { orderRuntime } from '@/lib/orders/runtime';
 import { cleanOrderDocument, type OrderDocument } from '@/lib/orders/store';
 import {workingOrder,persistWorkingOrder,type DraftVersion,type WorkingOrderReference} from '@/lib/order-assistant/working-order-store';
 import { verifiedInputs } from '@/lib/orders/verified-inputs';
+import { readBroadcastSlotCatalog } from '@/lib/orders/broadcast-slot-store';
 import { MARKETS } from '@/lib/domain/catalogs';
 import { StorageError } from '@/lib/store';
 
@@ -21,14 +22,17 @@ async function respond<T>(action:()=>Promise<T>) {
 export async function openWorkingOrder(ref: WorkingOrderReference) {
   return respond(async()=>{
     const {runtime,current,draft}=await workingOrder(await orderRuntime(),ref);
-    const [{data,error},history]=await Promise.all([
+    const [{data,error},history,catalog]=await Promise.all([
       runtime.admin.from('ff_order_assistant_proposals').select('id,created_at,changes:proposal->changes')
         .eq('order_id',current.id).eq('user_id',runtime.user.id).eq('proposal->>status','pending')
         .order('created_at',{ascending:false}).limit(20),
       verifiedInputs(runtime.admin,{clientId:current.clientId,marketId:ref.market,year:current.year-1},'past-broadcast'),
+      readBroadcastSlotCatalog(runtime.admin,{clientId:current.clientId,marketId:ref.market}),
     ]);
     if(error)throw new StorageError('Unable to load Frankie’s reviewed proposals.');
-    return {draft,currentDocument:current.document,history:history.records.map(row=>({...row.payload,source:row.source_ref})),proposals:(data??[]).map(row=>({id:String(row.id),createdAt:String(row.created_at),sheet:object(row.changes)&&'sheet' in row.changes?String(row.changes.sheet??''):''}))};
+    return {draft,currentDocument:current.document,history:history.records.map(row=>({...row.payload,source:row.source_ref})),
+      slotEvidence:catalog?{catalog,history:history.records}:null,
+      proposals:(data??[]).map(row=>({id:String(row.id),createdAt:String(row.created_at),sheet:object(row.changes)&&'sheet' in row.changes?String(row.changes.sheet??''):''}))};
   });
 }
 

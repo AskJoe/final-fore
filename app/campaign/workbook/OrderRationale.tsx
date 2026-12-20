@@ -2,7 +2,7 @@
 
 import {useEffect,useRef} from 'react';
 import {compareProposedOrder,rationaleMetricLabels as labels,rationaleMetricOrder as tableOrder,
-  rationaleScopeNames as scopeName,type SavedRationale} from '@/lib/order-assistant/order-rationale';
+  rationaleScopeNames as scopeName,type RationaleSlotLinks,type SavedRationale} from '@/lib/order-assistant/order-rationale';
 import type {OrderDocument} from '@/lib/orders/store';
 import type {WorkingOrderReference} from '@/lib/order-assistant/working-order-store';
 import {money} from './model';
@@ -72,15 +72,15 @@ function Bar({side,size,text}:{side:'Current'|'Proposed';size:number;text:string
   </div>;
 }
 
-export default function OrderRationale({title,current,draft,currentRevision,draftRevision,rationale,dirty,reference,onClose}:{
+export default function OrderRationale({title,current,draft,currentRevision,draftRevision,rationale,dirty,reference,slotLinks,onClose}:{
   title:string;current:OrderDocument;draft:OrderDocument;currentRevision:number;draftRevision:number;
-  rationale?:SavedRationale;dirty:boolean;reference:WorkingOrderReference;onClose:()=>void;
+  rationale?:SavedRationale;dirty:boolean;reference:WorkingOrderReference;slotLinks?:RationaleSlotLinks;onClose:()=>void;
 }){
   const dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{dialog.current?.showModal();},[]);
   const stale=rationale&&(dirty||rationale.draftRevision!==draftRevision||rationale.currentRevision!==currentRevision);
   const scope=rationale?.comparison.scope??(draft.lines.some(line=>line.media==='TV')?'TV':'Broadcast');
-  const comparison=rationale?.comparison??compareProposedOrder(current,draft,scope);
+  const comparison=rationale?.comparison??compareProposedOrder(current,draft,scope,slotLinks);
   return <dialog ref={dialog} className="wb-dialog wb-rationale-dialog" aria-label="Frankie’s order rationale"
     onCancel={event=>{event.preventDefault();onClose();}}>
     <header><h2>Why this order</h2><button type="button" onClick={onClose}>Close</button></header>

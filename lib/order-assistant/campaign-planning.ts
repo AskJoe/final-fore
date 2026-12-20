@@ -7,6 +7,8 @@ export type RadioPattern = 'unconfirmed' | 'dominant' | 'fragmented';
 export type RadioStrategy = 'standard' | 'presence' | 'stronger';
 export type Spot = {
   id: string;
+  slotId?: string;
+  quoteRowId?: string;
   station: string;
   program: string;
   medium: Medium;
@@ -67,11 +69,12 @@ const alignedHours = (spot: Spot) => Math.floor((spot.end - spot.start) / clock)
 export const radioDailyCap = (hours: number) => Math.min(hours, hours >= 5 ? 3 : hours >= 3 ? 2 : 1);
 const overlaps = (a: Spot, b: Spot) => a.start < b.end && b.start < a.end;
 
-export function rankSpots(spots: Spot[], limit: number) {
+export function rankSpots(spots: Spot[], limit: number, useSlotIds = false) {
   const seen = new Set<string>();
   return [...spots].sort((a, b) => b.audience - a.audience || Number(b.status === 'Eligible') - Number(a.status === 'Eligible') || byAudience(a, b))
     .filter(spot => {
-      const key = JSON.stringify([stationKey(spot), spot.program.trim().toLowerCase(), spot.start, spot.end, spot.days, spot.format]);
+      const key = useSlotIds?spot.slotId??spot.quoteRowId??spot.id:
+        JSON.stringify([stationKey(spot), spot.program.trim().toLowerCase(), spot.start, spot.end, spot.days, spot.format]);
       if (seen.has(key)) return false;
       seen.add(key);
       return true;

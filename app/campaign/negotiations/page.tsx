@@ -4,6 +4,7 @@ import { AccessError } from '@/lib/access';
 import { loginPath } from '@/lib/login-errors';
 import { CampaignPlanner } from '@/lib/order-assistant/campaign-service';
 import { frankieHref, negotiationHref } from '@/lib/order-assistant/campaign-scope';
+import { readBroadcastSlotIdentities } from '@/lib/orders/broadcast-slot-store';
 import { marketOrderKey } from '@/lib/orders/market-order';
 import { reviewOrderNegotiations } from '@/lib/orders/negotiations';
 import { orderRuntime } from '@/lib/orders/runtime';
@@ -52,15 +53,18 @@ export default async function NegotiationsPage({searchParams}: {searchParams: Ca
     verifiedBroadcastHistory(runtime.admin,campaign.clientId,campaign.year-1,selected.map(row => row.id)),
   ]) : [[], new Map<string,VerifiedInput<'past-broadcast'>[]>()] as const;
 
-  const byMarket = new Map(orders.flatMap(order => {
+  const byMarket = new Map((await Promise.all(orders.map(async order => {
     const key = order.origin_key ? marketKeys.get(order.origin_key) : undefined;
     const document = order.document as OrderDocument;
-    if (!key || order.market_ids.length !== 1 || order.market_ids[0] !== key.id ||
+    if (!key) return null;
+    if (order.market_ids.length !== 1 || order.market_ids[0] !== key.id ||
         document.lines.some(line => line.marketId !== key.id)) throw Error('The saved order does not match its campaign market.');
     const rates = history.get(key.id) ?? [];
-    const {negotiations,needsVerification}=reviewOrderNegotiations(document,rates.map(row => ({...row.payload,source:row.source_ref})));
-    return [[key.id,{order,lines:negotiations,needsVerification}] as const];
-  }));
+    const catalog=await readBroadcastSlotIdentities(runtime.admin,{clientId:campaign.clientId,marketId:key.id},rates);
+    const identity=catalog?{catalog,version:{orderId:order.id,revision:order.revision}}:undefined;
+    const {negotiations,needsVerification}=reviewOrderNegotiations(document,rates.map(row => ({...row.payload,source:row.source_ref})),identity);
+    return [key.id,{order,lines:negotiations,needsVerification}] as const;
+  }))).filter(entry=>entry!==null));
   const open = selected.reduce((total,row) => total + (byMarket.get(row.id)?.lines.length ?? 0),0);
   const toVerify = selected.reduce((total,row) => total + (byMarket.get(row.id)?.needsVerification.length ?? 0),0);
 

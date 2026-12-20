@@ -26,10 +26,11 @@ const time=(minute:number)=> {
   return (hour%12||12)+':'+String(minute%60).padStart(2,'0')+(hour<12?'a':'p');
 };
 
-function sourceQuote(line:RegionsLine,options?:RegionsOffers) {
-  if(!line.researchRowId||!line.start||!line.end) return undefined;
-  const hits=options?.quoted.filter(slot=>slot.researchRowId===line.researchRowId&&slot.medium===line.media&&
-    slot.station===line.station&&slot.quoteStart&&slot.quoteEnd&&slot.quoteStart<=line.start&&slot.quoteEnd>=line.end);
+function sourceQuote(line:RegionsLine,options:RegionsOffers|undefined,slotId?:string) {
+  if(!line.start||!line.end) return undefined;
+  const hits=options?.quoted.filter(slot=>slot.medium===line.media&&slot.quoteStart&&slot.quoteEnd&&
+    slot.quoteStart<=line.start&&slot.quoteEnd>=line.end&&(options.slotCatalogRevision?!!slotId&&slot.slotId===slotId:
+    !!line.researchRowId&&slot.researchRowId===line.researchRowId&&slot.station===line.station));
   return hits?.length===1?hits[0]:undefined;
 }
 
@@ -38,11 +39,13 @@ function fileRow(file?:string,locator?:string) {
   return [file,row??locator].filter(Boolean).join(' / ');
 }
 
-function OrderCells({market,line,options,saved}:{market:string;line:RegionsLine;options?:RegionsOffers;saved?:RegionsLine}) {
-  const quote=sourceQuote(line,options);
+function OrderCells({market,line,options,saved,mode}:{market:string;line:RegionsLine;options?:RegionsOffers;saved?:RegionsLine;mode:RegionsMode}) {
   const sameSchedule=saved&&saved.station===line.station&&saved.program===line.program&&
     saved.format===line.format&&saved.days===line.days;
-  const historical=sameSchedule?options?.orderPricing[line.id]:undefined;
+  const historical=options?.slotCatalogRevision
+    ? (mode==='current'?options.orderPricing:options.proposalPricing)?.[line.id]
+    : sameSchedule?options?.orderPricing[line.id]:undefined;
+  const quote=sourceQuote(line,options,historical?.slotId);
   const prior=historical?.priorRate;
   const ask=quote?.rate??line.rate;
   const target=!line.rateApproval&&prior!=null&&ask!=null&&ask>prior?prior:null;
@@ -62,20 +65,24 @@ function OrderCells({market,line,options,saved}:{market:string;line:RegionsLine;
     <td>{quote?.slot||line.quotedHours}</td><td>{[line.days,agreedHours].filter(Boolean).join(' ')}</td>
     <td title={source}>{!quote&&line.sourceYear?line.sourceYear+' '+(locator?.split(' · ')[0]||'order source'):source}</td>
     <td title={locator}>{fileRow(quote?.source??line.sourceId,locator)}</td>
-    <td className="regions-numeric" title={historical?.priorRateSource??'Comparable paid rate unavailable'}>{price(prior)}</td>
+    <td className="regions-numeric" title={historical?.priorRateSource??'Comparable paid rate unavailable'}>
+      {price(prior)||(!historical?.slotId&&options?.slotCatalogRevision?'Review slot link':'')}
+    </td>
     <td className={target===null?'regions-numeric':'regions-numeric regions-target'}>
       {target!==null?price(target):line.rateApproval?'Approved':prior!=null&&ask!=null?'No increase':''}
     </td>
   </>;
 }
 
-function RankedCells({slot}:{slot:RankedSlot}) {
+function RankedCells({slot,useSlotIds}:{slot:RankedSlot;useSlotIds:boolean}) {
   const target=slot.negotiationTarget;
   return <>
     <td className="regions-split"><strong>{slot.medium} {slot.rank}</strong></td>
     <td><strong>{slot.station}</strong></td><td>{slot.program||slot.slot}</td>
     <td className="regions-numeric">{slot.audience==null?'—':number.format(slot.audience)}</td>
-    <td className="regions-numeric" title={slot.priorRateSource??'Comparable paid rate unavailable'}>{price(slot.priorRate)}</td>
+    <td className="regions-numeric" title={slot.priorRateSource??'Comparable paid rate unavailable'}>
+      {price(slot.priorRate)||(!slot.slotId&&useSlotIds?'Review slot link':'')}
+    </td>
     <td className={slot.negotiated==null?'regions-numeric':'regions-numeric regions-negotiated'}>{price(slot.rate)}</td>
     <td className={target==null?'regions-numeric':'regions-numeric regions-target'}>
       {target!=null?price(target):slot.priorRate!=null&&slot.rate!=null&&slot.rate<=slot.priorRate?'No increase':''}
@@ -121,6 +128,7 @@ function MarketSection({market,mode,campaign,selected,scroller}:{market:RegionsM
     const controller=new AbortController();
     setError('');
     const query=new URLSearchParams({campaign,market:id,part:'regions',order:orderId,revision:String(currentRevision)});
+    if(mode==='proposed'&&proposalRevision)query.set('proposalRevision',String(proposalRevision));
     fetch('/campaign/workbook/view?'+query,{signal:controller.signal}).then(async response=>{
       if(!response.ok) throw Error(response.status===409?'The order changed. Reopen Regions to refresh it.':'Ranked slots are unavailable.');
       const data:RegionsOffers=await response.json();
@@ -129,7 +137,7 @@ function MarketSection({market,mode,campaign,selected,scroller}:{market:RegionsM
       if(!controller.signal.aborted)setError(failure instanceof Error?failure.message:'Ranked slots are unavailable.');
     });
     return ()=>controller.abort();
-  },[attempt,campaign,currentRevision,id,orderId,visible]);
+  },[attempt,campaign,currentRevision,id,mode,orderId,proposalRevision,visible]);
   const rows=mode==='current'?market.current:market.proposed;
   const offers=options?.ranked??[];
   const rowCount=Math.max(rows.length?rows.length+1:1,offers.length);
@@ -140,13 +148,13 @@ function MarketSection({market,mode,campaign,selected,scroller}:{market:RegionsM
       const line=rows[index],slot=offers[index];
       const subtotal=rows.length>0&&index===rows.length;
       return <tr key={index} className={(index%2?'regions-striped ':'')+(subtotal?'regions-subtotal':'')}>
-        {line?<OrderCells market={market.title} line={line} options={options} saved={currentLines.get(line.id)}/>:
+        {line?<OrderCells market={market.title} line={line} options={options} saved={currentLines.get(line.id)} mode={mode}/>:
           subtotal?<TotalCells label={market.title+' broadcast total'} rows={rows}/>:
           <><th className="regions-market-col" scope="row">{index===0?market.title:''}</th><td colSpan={orderColumns.length-1}>
             {index===0&&(mode==='proposed'&&!proposalRevision?'No saved Frankie proposal.':
               !orderId?'No saved market order.':market.digital?'No broadcast placements.':'No saved broadcast placements.')}
           </td></>}
-        {slot?<RankedCells slot={slot}/>:<td className="regions-split" colSpan={rankedColumns.length}>
+        {slot?<RankedCells slot={slot} useSlotIds={!!options?.slotCatalogRevision}/>:<td className="regions-split" colSpan={rankedColumns.length}>
           {index===0&&(error?<>{error} <button type="button" onClick={()=>retry(n=>n+1)}>Retry</button></>:
             options?['No ranked slots with estimated impressions.',options.unavailable.length&&'Research unavailable for '+options.unavailable.join(' and ')+'.'].filter(Boolean).join(' '):
               orderId?'Loading ranked slots…':'No saved market order.')}

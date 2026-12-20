@@ -3,6 +3,9 @@ import {loadWorkbookPage,marketQuoteLoader} from '@/lib/broadcast/store';
 import {marketOrderKey} from '@/lib/orders/market-order';
 import {ordersAdmin} from '@/lib/orders/runtime';
 import {broadcastOrderResearch} from '@/lib/orders/sources';
+import {readBroadcastSlotIdentities} from '@/lib/orders/broadcast-slot-store';
+import {readDraft} from '@/lib/order-assistant/working-order-store';
+import type {WorkingOrder} from '@/lib/order-assistant/working-order';
 import {verifiedInputs} from '@/lib/orders/verified-inputs';
 import {Service} from '@/lib/service';
 import {SupabaseStore} from '@/lib/store';
@@ -73,6 +76,7 @@ export async function GET(request:Request){
    revision:order.revision,budget:market.available};
   if(!context)return Response.json(heatMapDataset(order.document,base),{headers});
   const {history,research,priorPlacements}=await context;
+  const identities=offers?await readBroadcastSlotIdentities(db,historyScope,history?.records,priorPlacements?.records):null;
   const [tv,radio]=research;
   const unavailable=mediums.filter((_,index)=>research[index].status==='rejected').map(([medium])=>medium);
   if(unavailable.length)console.error('Market workbook research unavailable',{marketId,part,unavailable});
@@ -82,7 +86,7 @@ export async function GET(request:Request){
    media,(history?.records??[]).filter(record=>record.payload.media===media).map(record=>({...record.payload,source:record.source_ref})),
   ]));
   const dataset=heatMapDataset(order.document,{...base,priorRates,priorPlacements:priorPlacements?.records.map(row=>row.payload),includeResearch:part==='research',
-   sheets:{TV:tv.status==='fulfilled'?tv.value:null,Radio:radio.status==='fulfilled'?radio.value:null},
+   sheets:{TV:tv.status==='fulfilled'?tv.value:null,Radio:radio.status==='fulfilled'?radio.value:null},identities,
    unavailable});
   if(record){
    if(unavailable.length)return new Response('Unable to load the source row.',{status:503,headers});
@@ -91,7 +95,20 @@ export async function GET(request:Request){
    return Response.json({...dataset.research,records,revision:order.revision},{headers});
   }
   if(part==='research')return Response.json({...dataset.research,revision:order.revision},{headers});
-  if(part==='regions')return Response.json(regionsOffers(dataset),{headers});
+  if(part==='regions'){
+   const proposalRevision=params.get('proposalRevision');
+   let proposed;
+   if(identities&&proposalRevision){
+    const {data:draft}=await db.from('ff_frankie_working_orders').select('revision,sourceRevision:source_revision,document')
+     .eq('campaign_record_id','campaign:'+campaign).eq('order_id',order.id).maybeSingle().throwOnError();
+    if(!draft||String(draft.revision)!==proposalRevision)
+     return new Response('The saved proposal has changed. Reopen the spreadsheet.',{status:409,headers});
+    const {document}=readDraft(draft as WorkingOrder);
+    if(document.lines.some(line=>line.marketId!==marketId))return new Response('Proposal not found',{status:404,headers});
+    proposed=heatMapDataset(document,{...base,identities,identityOrder:{campaignId:campaign,orderId:order.id,revision:draft.revision}});
+   }
+   return Response.json(regionsOffers(dataset,proposed),{headers});
+  }
   return Response.json(dataset,{headers});
  }catch(error){
   if(error instanceof AccessError)return new Response('Sign in to view this campaign order.',{status:error.status,headers});

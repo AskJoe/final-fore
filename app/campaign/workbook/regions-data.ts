@@ -6,11 +6,13 @@ import type {HeatMapDataset} from './view/dataset';
 
 type Card = HeatMapDataset['cards'][number];
 export type RankedSlot = Pick<Card,'id'|'medium'|'station'|'program'|'slot'|'format'|'audience'|'rate'|'quote'|'negotiated'|
-  'priorRate'|'priorRateSource'|'negotiationTarget'|'source'|'sourceName'|'locator'|'researchRowId'|'quoteStart'|'quoteEnd'> & {rank:number};
+  'priorRate'|'priorRateSource'|'priorRateId'|'slotId'|'negotiationTarget'|'source'|'sourceName'|'locator'|'researchRowId'|'quoteStart'|'quoteEnd'> & {rank:number};
 export type RegionsOffers = {
   ranked:RankedSlot[];
   quoted:RankedSlot[];
   orderPricing:Record<string,RankedSlot>;
+  proposalPricing?:Record<string,RankedSlot>;
+  slotCatalogRevision?:number;
   unavailable:('TV'|'Radio')[];
 };
 export type RegionsLine = ReturnType<typeof regionsLine>;
@@ -38,26 +40,32 @@ export function regionsLine(line:OrderLine,year:number) {
 }
 
 function projectSlot(card:Card,rank=0):RankedSlot {
-  const {id,medium,station,program,slot,format,audience,rate,quote,negotiated,priorRate,priorRateSource,negotiationTarget,
+  const {id,medium,station,program,slot,format,audience,rate,quote,negotiated,priorRate,priorRateSource,priorRateId,slotId,negotiationTarget,
     source,sourceName,locator,researchRowId,quoteStart,quoteEnd}=card;
-  return {id,medium,station,program,slot,format,audience,rate,quote,negotiated,priorRate,priorRateSource,negotiationTarget,
+  return {id,medium,station,program,slot,format,audience,rate,quote,negotiated,priorRate,priorRateSource,priorRateId,slotId,negotiationTarget,
     source,sourceName,locator,researchRowId,quoteStart,quoteEnd,rank};
 }
 
-export function regionsOffers(dataset:HeatMapDataset):RegionsOffers {
+function placementPrices(dataset:HeatMapDataset) {
+  return Object.fromEntries(dataset.cards.filter(card=>card.id.startsWith('saved:')).map(card=>[card.id.slice(6),projectSlot(card)]));
+}
+
+export function regionsOffers(dataset:HeatMapDataset,proposed?:HeatMapDataset):RegionsOffers {
   const quoted=dataset.cards.filter(card=>!card.id.startsWith('saved:'));
-  const orderPricing=Object.fromEntries(dataset.cards.filter(card=>card.id.startsWith('saved:'))
-    .map(card=>[card.id.slice(6),projectSlot(card)]));
+  const orderPricing=placementPrices(dataset);
   const ranked=(['TV','Radio'] as const).flatMap(medium=>{
     const seen=new Set<string>();
     return quoted.filter(card=>card.medium===medium&&card.audience!=null&&card.audience>0).sort((a,b)=>
       (b.audience??0)-(a.audience??0)||Number(b.status==='Eligible')-Number(a.status==='Eligible')||
       a.station.localeCompare(b.station)||a.id.localeCompare(b.id)).filter(card=>{
-      const slot=JSON.stringify([card.station,card.program,card.days,card.start,card.end,card.format,card.quoteStart,card.quoteEnd]);
+      const slot=dataset.slotCatalogRevision?card.slotId??card.researchRowId??card.id:
+        JSON.stringify([card.station,card.program,card.days,card.start,card.end,card.format,card.quoteStart,card.quoteEnd]);
       if(seen.has(slot))return false;
       seen.add(slot);
       return true;
     }).slice(0,15).map((card,index)=>projectSlot(card,index+1));
   });
-  return {ranked,quoted:quoted.map(card=>projectSlot(card)),orderPricing,unavailable:dataset.research.unavailable};
+  return {ranked,quoted:quoted.map(card=>projectSlot(card)),orderPricing,
+    proposalPricing:proposed?placementPrices(proposed):undefined,slotCatalogRevision:dataset.slotCatalogRevision,
+    unavailable:dataset.research.unavailable};
 }

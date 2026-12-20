@@ -52,13 +52,20 @@ test('saving a Frankie rationale uses only the proposed-order workspace and reje
   user:{id:'test-user'},orders:{readOrder:async()=>current},
   share:{directory:async()=>({data:{clients:[{id:'epic3',marketIds:[marketId]}]}})},
   directoryStore:{get:async()=>({payload:{workflow:'broadcast',clientId:'epic3',year:2027,markets:[{marketId}]}})},
-  admin:{from(table:string){
-   let patch:object|undefined;
-   return {select(){return this;},eq(){return this;},update(data:object){patch=data;return this;},async maybeSingle(){
-    if(patch){writes.push(table);stored={...stored,...patch};}
-    return {data:table==='ff_order_drafts'?{id}:stored,error:null};
-   }};
-  }},
+  admin:{
+   async rpc(name:string,scope:{p_client:string;p_market:string}){
+    assert.equal(name,'ff_broadcast_slot_catalog');
+    assert.deepEqual(scope,{p_client:current.clientId,p_market:marketId});
+    return {data:null,error:null};
+   },
+   from(table:string){
+    let patch:object|undefined;
+    return {select(){return this;},eq(){return this;},update(data:object){patch=data;return this;},async maybeSingle(){
+     if(patch){writes.push(table);stored={...stored,...patch};}
+     return {data:table==='ff_order_drafts'?{id}:stored,error:null};
+    }};
+   },
+  },
  } as unknown as OrderRuntime;
  const server=createMarketMcpServer(new MarketOrderAssistant(runtime));
  const client=new Client({name:'draft-rationale-check',version:'1'});

@@ -46,7 +46,7 @@ export function priorPlacementMatcher(placements: PriorBroadcastPlacement[]) {
 
 export type PriorRate = Omit<PriorBroadcastRate,'media'|'rate'> & {rate:number|null;source?:string};
 
-function spotLength(format:string) {
+export function spotLength(format:string) {
   return format.trim().match(/^:?(\d+)(?:\.0+)?(?:\s*(?:s|sec(?:onds?)?|["”]))?$/i)?.[1];
 }
 

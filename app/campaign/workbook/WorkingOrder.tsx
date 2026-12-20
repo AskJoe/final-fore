@@ -7,6 +7,7 @@ import type {OrderDocument,OrderLine} from '@/lib/orders/store';
 import {broadcastChangeSchema,canSaveBroadcastSchedule,projectBroadcastSchedule,type BroadcastChange} from '@/lib/orders/spot-assignments';
 import type {SavedRationale} from '@/lib/order-assistant/order-rationale';
 import type {PriorRate} from '@/lib/orders/prior-broadcast';
+import {broadcastPlacementSlots,broadcastSlotIdentities} from '@/lib/orders/broadcast-slot-identities';
 import {heatMapDataset,type HeatMapDataset} from './view/dataset';
 import OrderRationale from './OrderRationale';
 import {mountHeatMap} from './view/inline.generated.mjs';
@@ -18,6 +19,7 @@ type Reference=Parameters<typeof openWorkingOrder>[0];
 type Proposal={ id:string; createdAt:string; sheet:string };
 const emptyTerms:DraftNegotiations={};
 type PriorHistory=(PriorRate&{media:'TV'|'Radio'})[];
+type SlotEvidence=NonNullable<Awaited<ReturnType<typeof openWorkingOrder>>['value']>['slotEvidence'];
 const noop=()=>{};
 const decimal=(value:number|null|undefined)=>value==null?'':(value/100).toFixed(2);
 const value=(data:FormData,key:string)=>String(data.get(key)??'').trim();
@@ -78,6 +80,7 @@ export default function WorkingOrder({campaign,market,year,budget,onDirty,onOpen
   const sourceRevision=draft?.sourceRevision;
   const saving=useRef(false);
   const [history,setHistory]=useState<PriorHistory>([]);
+  const [slotEvidence,setSlotEvidence]=useState<SlotEvidence>(null);
   const [modalOpen,setModalOpen]=useState(false);
   const [pdfBusy,setPdfBusy]=useState(false);
   const [proposals,setProposals]=useState<Proposal[]>([]);
@@ -104,6 +107,7 @@ export default function WorkingOrder({campaign,market,year,budget,onDirty,onOpen
       accept(result.value.draft);
       setCurrentDocument(result.value.currentDocument??result.value.draft.document);
       setHistory(result.value.history??[]);
+      setSlotEvidence(result.value.slotEvidence);
       setProposal('');
       setProposals(result.value.proposals);
     }).catch(()=>{if(active)setError('Unable to open Frankie’s proposed order.');})
@@ -141,11 +145,15 @@ export default function WorkingOrder({campaign,market,year,budget,onDirty,onOpen
     finally {setBusy(false);}
   }
 
+  const identities=useMemo(()=>slotEvidence?broadcastSlotIdentities(slotEvidence.catalog,slotEvidence.history):null,[slotEvidence]);
+  const identityOrder=draft?.revision?{campaignId:campaign,orderId:market.order,revision:draft.revision}:
+    {orderId:market.order,revision:market.revision};
   const dataset=useMemo(()=>document&&sourceRevision!=null?heatMapDataset({...document,number:''},{
     market:market.title,marketId:market.id,orderId:market.order,campaign,revision:sourceRevision,year,budget:market.available,
     priorRates:{TV:history.filter(line=>line.media==='TV'),Radio:history.filter(line=>line.media==='Radio')},
-    orderSource:'Frankie’s Proposed Order',
-  }):null,[document,sourceRevision,campaign,market.id,market.order,market.title,market.available,year,history]);
+    orderSource:'Frankie’s Proposed Order',identities,
+    identityOrder:draft?.revision?{campaignId:campaign,orderId:market.order,revision:draft.revision}:{orderId:market.order,revision:market.revision},
+  }):null,[document,draft?.revision,sourceRevision,campaign,market.id,market.order,market.revision,market.title,market.available,year,history,identities]);
 
   async function downloadPdf() {
     if(!document || pdfBusy)return;
@@ -173,6 +181,7 @@ export default function WorkingOrder({campaign,market,year,budget,onDirty,onOpen
         const {draft:latest,currentDocument:baseline}=result.value;
         accept(latest);
         setCurrentDocument(baseline??latest.document);
+        setSlotEvidence(result.value.slotEvidence);
       }else setError(result.error);
     } catch {setError('Unable to refresh the saved rationale.');}
     finally {setBusy(false);setRationaleOpen(true);}
@@ -259,6 +268,8 @@ export default function WorkingOrder({campaign,market,year,budget,onDirty,onOpen
       {adding&&<AddPlacementForm line={adding} onSubmit={add} close={closeAdd} busy={busy} error={error}/>}
       {rationaleOpen&&currentDocument&&<OrderRationale title={market.title} current={currentDocument} draft={document}
         currentRevision={market.revision} draftRevision={draft.revision} rationale={latestRationale} dirty={false} reference={reference}
+        slotLinks={identities?{current:broadcastPlacementSlots(identities,currentDocument.lines,{orderId:market.order,revision:market.revision}),
+          proposed:broadcastPlacementSlots(identities,document.lines,identityOrder)}:undefined}
         onClose={()=>setRationaleOpen(false)}/>}
       <DraftOrderPreview dataset={dataset} terms={terms} onBroadcast={changeBroadcast} onNegotiation={setNegotiation}
         onModalChange={setModalOpen}/>

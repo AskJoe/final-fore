@@ -2,6 +2,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod/v4';
 import { approvalToken,verifyApproval } from './approval';
 import { ordersSecret } from '../orders/runtime';
+import { broadcastPlacementSlots } from '../orders/broadcast-slot-identities';
+import { readBroadcastSlotIdentities } from '../orders/broadcast-slot-store';
 import { MarketOrderAssistant,proposalSummary } from './service';
 import { widgetHtml } from './widget.generated';
 import { campaignWidgetHtml } from './campaign-widget.generated';
@@ -9,6 +11,7 @@ import { CampaignPlanner } from './campaign-service';
 import {compareProposedOrder,comparisonScope,rationaleFormat,rationaleInput} from './order-rationale';
 import {mergeFrankiePlacements} from './working-order';
 import {persistWorkingOrder,workingOrder} from './working-order-store';
+import {canonicalDigest} from './digest';
 import {check,Conflict} from '../domain/types';
 import { projectDocument,projectRow } from './projection';
 import type { ResearchView,RevisionStamp } from './types';
@@ -101,39 +104,50 @@ export function createMarketMcpServer(assistant:MarketOrderAssistant|null){
   },async input=>result(await planner().mix(input)));
   async function rationaleDraft(input:{campaignId:string;marketId:string;proposalId?:string}) {
     const context=await workingOrder(market().runtime,{campaign:input.campaignId,market:input.marketId});
+    const catalog=await readBroadcastSlotIdentities(context.runtime.admin,{clientId:context.current.clientId,marketId:input.marketId});
+    let document=context.draft.document;
     if(input.proposalId){
       const proposal=await context.assistant.proposalForOrder(context.current.id,input.proposalId);
       check(proposal.status==='pending','Choose a pending Frankie placement proposal.');
-      return {context,document:mergeFrankiePlacements(context.draft.document,proposal)};
+      document=mergeFrankiePlacements(document,proposal);
+    }else{
+      check(context.draft.revision>0,'There is no saved Frankie draft for this market. Open Frankie’s Proposed Order and save a working copy, or prepare a placement proposal.');
     }
-    check(context.draft.revision>0,'There is no saved Frankie draft for this market. Open Frankie’s Proposed Order and save a working copy, or prepare a placement proposal.');
-    return {context,document:context.draft.document};
+    const orderId=context.current.id;
+    const currentVersion={orderId,revision:context.current.revision};
+    const draftVersion=context.draft.revision?{orderId,revision:context.draft.revision,campaignId:input.campaignId}:currentVersion;
+    const unchanged=document===context.draft.document?document.lines:document.lines.filter(line=>
+      context.draft.document.lines.some(saved=>saved.id===line.id&&canonicalDigest(saved)===canonicalDigest(line)));
+    const slotLinks=catalog?{current:broadcastPlacementSlots(catalog,context.current.document.lines,currentVersion),
+      proposed:broadcastPlacementSlots(catalog,unchanged,draftVersion)}:undefined;
+    return {context,document,slotLinks,slotCatalogRevision:catalog?.revision};
   }
   server.registerTool('compare_frankie_proposed_order',{
     title:'Compare current order with Frankie’s draft',
     description:'Use when asked for a rationale or a graph of the saved order versus Frankie’s draft. Pass the selected campaign, market and medium. For a pending placement proposal, pass only a proposal ID returned by the preparation tool. The result contains verified order arithmetic and the required presentation format.',
     inputSchema:z.strictObject(rationaleScope),annotations:read,_meta:oauth,
   },async input=>{
-    const {context,document}=await rationaleDraft(input);
-    return result({comparison:compareProposedOrder(context.current.document,document,input.scope),format:rationaleFormat,
-      currentRevision:context.current.revision,draftRevision:context.draft.revision,
+    const {context,document,slotLinks,slotCatalogRevision}=await rationaleDraft(input);
+    return result({comparison:compareProposedOrder(context.current.document,document,input.scope,slotLinks),format:rationaleFormat,
+      currentRevision:context.current.revision,draftRevision:context.draft.revision,slotCatalogRevision,
       rationale:context.draft.rationale?.comparison.scope===input.scope&&
         context.draft.rationale.currentRevision===context.current.revision&&
-        context.draft.rationale.draftRevision===context.draft.revision?context.draft.rationale:undefined});
+        context.draft.rationale.draftRevision===context.draft.revision&&
+        context.draft.rationale.slotCatalogRevision===slotCatalogRevision?context.draft.rationale:undefined});
   });
   server.registerTool('save_frankie_order_rationale',{
     title:'Save rationale to Frankie’s proposed order',
-    description:'Use to attach the rationale to an existing Frankie order when the user asks for that order’s rationale. First compare these exact revisions. Supply a pending proposal ID only when the user asks to put those placements in the draft. Write a short takeaway, ordered evidence-backed reasons and remaining verification. A supplied pending proposal is merged only into the proposed order. Return the saved draft revision before reporting success.',
+    description:'Attach a rationale to an existing Frankie order when requested. First compare the exact order and draft revisions. Pass the slot catalog revision when the comparison returns one. Supply a pending proposal ID only when the user asks to put those placements in the draft. Include a short takeaway, evidence-backed reasons, and remaining verification.',
     inputSchema:z.strictObject({...rationaleScope,currentRevision:z.number().int().positive(),
-      draftRevision:z.number().int().nonnegative(),rationale:rationaleInput}),
+      draftRevision:z.number().int().nonnegative(),slotCatalogRevision:z.number().int().positive().optional(),rationale:rationaleInput}),
     annotations:{readOnlyHint:false,destructiveHint:false,openWorldHint:false},_meta:oauth,
   },async input=>{
-    const {context,document}=await rationaleDraft(input);
-    if(context.current.revision!==input.currentRevision||context.draft.revision!==input.draftRevision)
-      throw new Conflict('The current or proposed order changed. Compare the latest revisions before saving the rationale.');
-    const comparison=compareProposedOrder(context.current.document,document,input.scope);
+    const {context,document,slotLinks,slotCatalogRevision}=await rationaleDraft(input);
+    if(context.current.revision!==input.currentRevision||context.draft.revision!==input.draftRevision||slotCatalogRevision!==input.slotCatalogRevision)
+      throw new Conflict('The order, proposal, or slot links changed. Compare the latest revisions before saving the rationale.');
+    const comparison=compareProposedOrder(context.current.document,document,input.scope,slotLinks);
     const rationale={...input.rationale,comparison,currentRevision:input.currentRevision,
-      draftRevision:input.draftRevision+1,createdAt:new Date().toISOString()};
+      draftRevision:input.draftRevision+1,slotCatalogRevision,createdAt:new Date().toISOString()};
     const saved=await persistWorkingOrder(context,context.draft,document,context.draft.negotiations??{},rationale);
     return result({saved:true,draftRevision:saved.revision,currentRevision:input.currentRevision,
       comparison,format:rationaleFormat,path:'/campaign/workbook?market='+encodeURIComponent(input.marketId)});

@@ -3,6 +3,7 @@ import { CHANNELS, MARKETS } from '../domain/catalogs';
 import { check, Conflict } from '../domain/types';
 import { publishedLibrary } from '../instruction-library/store';
 import { heatMapDataset } from '../orders/heat-map-dataset';
+import { readBroadcastSlotIdentities } from '../orders/broadcast-slot-store';
 import { marketOrderKey } from '../orders/market-order';
 import { reviewOrderNegotiations } from '../orders/negotiations';
 import { orderLineCharges } from '../orders/metrics';
@@ -171,6 +172,7 @@ export class CampaignPlanner {
       research('TV'), research('Radio'),
     ]);
     const policy = await loadBuyingPolicy(admin,scope,library.client);
+    const identities=await readBroadcastSlotIdentities(admin,scope,history.records,priorPlacements.records);
     const approvedRates = new Map(approved.records.map(row => [row.id,row.payload]));
     const doc = (saved?.document as OrderDocument | undefined) ?? empty;
     const flight = market.flight ?? flightDates(doc.start,doc.end);
@@ -181,6 +183,7 @@ export class CampaignPlanner {
       market:market.name, marketId:market.id, orderId:saved?.id??'', campaign:campaign.id,
       revision:saved?.revision??0, year:scope.year, budget:0, sheets:{TV:tv,Radio:radio},
       priorPlacements:priorPlacements.records.map(row=>row.payload),
+      identities,
       priorRates:{
         TV:history.records.filter(row=>row.payload.media==='TV').map(row=>({...row.payload,source:row.source_ref})),
         Radio:history.records.filter(row=>row.payload.media==='Radio').map(row=>({...row.payload,source:row.source_ref})),
@@ -189,17 +192,20 @@ export class CampaignPlanner {
     const priorMarch = /march|\bmar\b/i.test(policy.effective.ratingPeriod??'');
     const radioStations = [...new Set(cards.filter(card=>card.medium==='Radio'&&!card.id.startsWith('saved:')&&card.days.length&&card.audience)
       .flatMap(card=>card.station.match(/^[WK][A-Z]{2,4}(?=-|\b)/)?.[0]??[]))];
-    const radioRatings = priorMarch && scope.clientId==='epic3' && scope.year===2027
+    const radioRatings = !identities && priorMarch && scope.clientId==='epic3' && scope.year===2027
       ? await stationBooks(admin,scope.marketId,radioStations) : [];
     const candidates: Spot[] = cards.flatMap(card => {
       if (card.id.startsWith('saved:') || !card.audience || (allowed && !allowed.includes(card.medium))) return [];
       const quoteStart=card.quoteStart??null, quoteEnd=card.quoteEnd??null;
       if (quoteStart && quoteEnd && !intersectFlight(flight, quoteStart, quoteEnd)) return [];
-      const linked = savedBroadcast.filter(line => card.researchRowId && line.source?.researchRowId === card.researchRowId);
+      const linked = savedBroadcast.filter(line => identities&&saved
+        ? !!card.slotId&&identities.order(line,{orderId:saved.id,revision:saved.revision})?.id===card.slotId
+        : !!card.researchRowId&&line.source?.researchRowId===card.researchRowId);
       const rateApproval = linked.find(line => {
         const approval = line.rateApproval;
         const proof = approval && approvedRates.get(approval.recordId);
-        return proof && proof.lineId === line.id && proof.rate === approval?.rate && coversFlight(flight, proof.start, proof.end);
+        return (!identities||!!card.researchRowId&&line.source?.researchRowId===card.researchRowId) &&
+          proof && proof.lineId === line.id && proof.rate === approval?.rate && coversFlight(flight, proof.start, proof.end);
       })?.rateApproval;
       const rate = rateApproval?.rate ?? card.rate;
       const priorCpm = card.priorCpm ?? null;
@@ -215,7 +221,7 @@ export class CampaignPlanner {
       const targetFromCpm = card.medium === 'TV' && priorCpm !== null ? Math.round(priorCpm * audience / 1000) : null;
       const negotiationRate = rateApproval ? null : card.negotiationTarget;
       const status = card.status === 'Eligible' && coversFlight(flight,quoteStart,quoteEnd) ? 'Eligible' : 'Review';
-      return [{ id:card.id, station:card.station, program:card.program || card.slot, medium:card.medium, slot:card.slot,
+      return [{ id:card.id,slotId:card.slotId,quoteRowId:card.researchRowId,station:card.station,program:card.program || card.slot,medium:card.medium,slot:card.slot,
         format:card.format??'', days:card.days, start:card.start, end:card.end, audience,
         rate, cpm:rate===null?null:Math.round(rate*1000/audience), priorRate:card.priorRate??null, priorCpm,
         negotiationRate, needsNegotiation:negotiationRate!==null, approved:!!rateApproval, status,
@@ -225,8 +231,8 @@ export class CampaignPlanner {
         ...(card.priorRateSource&&{priorRateSource:card.priorRateSource}),
         quotedSpotsPerWeek:card.quotedSpotsPerWeek??null,cpmTargetRate:targetFromCpm }];
     });
-    const offers = rankSpots(candidates.filter(spot => input.media === 'Both' || spot.medium === input.media), 15);
-    const tvNegotiation = enabled && input.media !== 'Radio' ? rankSpots(candidates.filter(eligibleTv),10) : [];
+    const offers = rankSpots(candidates.filter(spot => input.media === 'Both' || spot.medium === input.media),15,!!identities);
+    const tvNegotiation = enabled && input.media !== 'Radio' ? rankSpots(candidates.filter(eligibleTv),10,!!identities) : [];
     const [current, latestCampaign] = await Promise.all([order(),directoryStore.get(campaignKey(campaign.id))]);
     if (current?.id !== saved?.id || current?.revision !== saved?.revision || latestCampaign?.version !== campaign.revision)
       throw new Conflict('Saved campaign or order changed while loading offers. Reopen the planner.');
@@ -234,12 +240,14 @@ export class CampaignPlanner {
       id:line.id,station:line.station,program:line.program,medium:line.media,days:line.days,start:line.start,end:line.end,
       quantity:line.quantity,rate:line.rate,impressions:line.impressions,cost:orderLineCharges(line).due,
     }));
-    const {negotiations,needsVerification}=reviewOrderNegotiations(doc,history.records.map(row=>({...row.payload,source:row.source_ref})));
+    const {negotiations,needsVerification}=reviewOrderNegotiations(doc,
+      history.records.map(row=>({...row.payload,source:row.source_ref})),
+      identities&&saved?{catalog:identities,version:{orderId:saved.id,revision:saved.revision}}:undefined);
     return {
       market:{...market,flight,orderRevision:saved?.revision??null}, campaign:{id:campaign.id,revision:campaign.revision,name:campaign.name,year:scope.year},
       media:input.media, offers, tvNegotiation, savedLines,
       negotiations,negotiationNeedsVerification:needsVerification, rules:enabled?campaignBuyingRules:[],
-      offerRevision:canonicalDigest({offers,tvNegotiation,policy:policy.effective}),
+      offerRevision:canonicalDigest({offers,tvNegotiation,policy:policy.effective,...(identities&&{slotCatalogRevision:identities.revision})}),
       libraryRevision:library.client?.revision??null, enabled, policy:policy.effective,
       historyAvailable:history.records.length>0,
       priorOrdersAvailable:priorPlacements.records.length>0 || history.records.length>0,

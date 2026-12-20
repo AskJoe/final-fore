@@ -14,6 +14,7 @@ export const rationaleInput=z.strictObject({
   verification:z.array(z.string().trim().min(1).max(400)).max(10),
 });
 export type RationaleText=z.infer<typeof rationaleInput>;
+export type RationaleSlotLinks={current:Record<string,string>;proposed:Record<string,string>};
 
 function totals(document:OrderDocument,scope:ComparisonScope){
   const rows=document.lines.filter(line=>scope==='All'||(scope==='Broadcast'?line.media!=='Digital':line.media===scope));
@@ -38,7 +39,7 @@ function totals(document:OrderDocument,scope:ComparisonScope){
   };
 }
 
-export function compareProposedOrder(current:OrderDocument,proposed:OrderDocument,scope:ComparisonScope){
+export function compareProposedOrder(current:OrderDocument,proposed:OrderDocument,scope:ComparisonScope,slotLinks?:RationaleSlotLinks){
   const a=totals(current,scope),b=totals(proposed,scope);
   const metrics=(['impressions','spots','cost','cpm','weeklySpots'] as const).map(key=>{
     const before=a[key],after=b[key];
@@ -49,7 +50,9 @@ export function compareProposedOrder(current:OrderDocument,proposed:OrderDocumen
     for(const line of rows){
       if(line.media==='Digital')continue;
       const label=[line.station,line.program].filter(Boolean).join(' · ')||'Unnamed placement';
-      const key=[line.media,line.station,line.program,line.days].map(s=>s.trim().toLowerCase()).join('|');
+      const slotId=slotLinks&&Object.hasOwn(slotLinks[side],line.id)?slotLinks[side][line.id]:undefined;
+      const key=slotLinks?JSON.stringify(slotId?['slot',slotId]:['line',line.marketId,line.media,line.id]):
+        [line.media,line.station,line.program,line.days].map(s=>s.trim().toLowerCase()).join('|');
       const item=programs.get(key)??{label,current:0,proposed:0};
       item[side]=item[side]===null||line.quantity===null?null:item[side]+line.quantity;
       programs.set(key,item);
@@ -64,6 +67,7 @@ export type SavedRationale = RationaleText & {
   comparison:ReturnType<typeof compareProposedOrder>;
   currentRevision:number;
   draftRevision:number;
+  slotCatalogRevision?:number;
   createdAt:string;
 };
 
