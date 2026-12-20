@@ -533,8 +533,8 @@ const layerNotes={
  Blend:'Audience and CPM efficiency weighted by your stars. Overlapping programs add heat.'
 };
 const windowPicks=c=>c.opts.filter(r=>flagged(r)&&(!onFlight()||(weeklyK(r,weekIndex)>0&&(r.days.length===1||weekdayBuy(r)))));
-// Colors always use the map's peak for this medium and factor.
-// Timed segments are shared by the offer list and the weekly grid.
+// The weekly grid and offer bars share the all-offers colors for the chosen
+// medium and measure.
 let heatOn=true;
 let bands=new Map();
 let timeCoverage={total:0,covered:0};
@@ -548,18 +548,17 @@ function prepareBands(cells,color,peak){
    timeCoverage.total+=c.duration;
    if(c.checks.length)timeCoverage.covered+=c.duration;
   }
-  c.tint=color(c.on.length?c.score:c.marketScore);
+  c.tint=color(c.marketScore);
   for(const r of c.opts){
    if(!bands.has(r))bands.set(r,new Map());
    const byDay=bands.get(r);
    if(!byDay.has(c.day))byDay.set(c.day,[]);
    const parts=byDay.get(c.day);
    const prior=parts.at(-1);
-   const faint=!c.on.length;
-   if(prior&&prior.end===c.start&&prior.tint===c.tint&&prior.faint===faint){
+   if(prior&&prior.end===c.start&&prior.tint===c.tint&&prior.value===c.marketValue){
     prior.end=c.end;
     prior.duration+=c.duration;
-   }else parts.push({start:c.start,end:c.end,duration:c.duration||1,tint:c.tint,faint,value:faint?c.marketValue:c.value});
+   }else parts.push({start:c.start,end:c.end,duration:c.duration||1,tint:c.tint,value:c.marketValue});
   }
  }
 }
@@ -567,14 +566,14 @@ function timeBands(r){
  if(onFlight()||!bands.has(r))return '';
  const groups=new Map();
  for(const [d,parts] of bands.get(r)){
-  const key=parts.map(p=>[p.tint,p.duration,p.faint,p.value].join('|')).join('/');
+  const key=parts.map(p=>[p.tint,p.duration,p.value].join('|')).join('/');
   if(!groups.has(key))groups.set(key,{parts,days:[]});
   groups.get(key).days.push(day[d]);
  }
  const entries=Array.from(groups.values());
- const description=entries.map(g=>g.days.join(', ')+' · '+g.parts.map(p=>(r.rotation?'ROS':range(p.start,p.end))+' '+layerLabel(p.value)+(p.faint?' (market)':'')).join(' / ')).join('\n');
- return '<span class="timeBands" title="'+esc(layerNames[layer]+' · '+description)+'" aria-hidden="true">'+entries.map(g=>
-  '<span class="heatTrack">'+g.parts.map(p=>'<span class="heatPart'+(p.faint?' faint':'')+'" style="'+p.tint+';flex:'+p.duration+'"></span>').join('')+'</span>'
+ const description=entries.map(g=>g.days.join(', ')+' · '+g.parts.map(p=>(r.rotation?'ROS':range(p.start,p.end))+' '+layerLabel(p.value)).join(' / ')).join('\n');
+ return '<span class="timeBands" title="'+esc(layerNames[layer]+' for all offers · '+description)+'" aria-hidden="true">'+entries.map(g=>
+  '<span class="heatTrack">'+g.parts.map(p=>'<span class="heatPart" style="'+p.tint+';flex:'+p.duration+'"></span>').join('')+'</span>'
  ).join('')+'</span>';
 }
 function syncHeat(){
@@ -682,7 +681,7 @@ function grid(){
   if(floatingCount)$('#seeOpen').onclick=()=>manageLines(flightRows().filter(r=>floating(r,weekIndex)));
   $('#source').innerHTML='<span>Only spots assigned to a day are shown here.</span><span>Central time</span>';
  }else{
-  $('#readout').innerHTML=c?'<strong>'+c.name+' · '+layerLabel(c.value)+'</strong> · '+c.on.length+' offers · '+c.checks.length+' checked. Compare programs on the left.':'<strong>'+layerNames[layer]+'</strong> · '+layerNotes[layer]+' Select a time to compare shows.';
+  $('#readout').innerHTML=c?'<strong>'+c.name+' · '+layerLabel(c.value)+'</strong> · '+c.on.length+' offers · '+c.checks.length+' checked. Compare programs on the left.':'<strong>'+layerNames[layer]+'</strong> · '+layerNotes[layer]+(checkedOnly?' Values show checked offers. Colors show all offers.':' Select a time to compare shows.');
   const key=!showKrista?'White = your picks':samePicks?'Black = order and picks':'Black = order · White = your picks';
   $('#source').innerHTML='<span>'+key+'</span><span title="'+esc(coverageText())+'">Top time ≥ 80% of peak · '+hours(timeCoverage.covered)+' of '+hours(timeCoverage.total)+'</span><span class="openKey">Top time gap</span>';
  }
