@@ -1,7 +1,7 @@
 import { legacyAsset } from '@/lib/legacy-pages';
 
 /** Use the same navigation markup and responsive sizing as the existing app. */
-export default async function AppSidebar({current='research'}: {current?:'research'|'campaign'} = {}){
+export default async function AppSidebar({current='research',embedded=false}: {current?:'research'|'campaign';embedded?:boolean} = {}){
   const {content}=await legacyAsset('campaign.html');
   const styles=content.match(/<style id="workbook-navigation-styles">([\s\S]*?)<\/style>/)?.[1];
   const footer=content.match(/<footer>([\s\S]*?)<\/footer>/)?.[1];
@@ -10,5 +10,7 @@ export default async function AppSidebar({current='research'}: {current?:'resear
   const navigation=footer.replace(/ aria-current="page"/g,'')
     .replace(activeLink, activeLink + ' aria-current="page"')
     .replace(/<div class="workbook-status">[\s\S]*?<\/div>/,'');
-  return <><style dangerouslySetInnerHTML={{__html:styles}}/><footer dangerouslySetInnerHTML={{__html:navigation}}/></>;
+  return <><style dangerouslySetInnerHTML={{__html:styles}}/>{embedded
+    ? <div className="embedded-app-sidebar" dangerouslySetInnerHTML={{__html:navigation}}/>
+    : <footer dangerouslySetInnerHTML={{__html:navigation}}/>}</>;
 }

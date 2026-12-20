@@ -1,6 +1,6 @@
 import {headers} from 'next/headers';
 import {pilotCampaign,pilotMarket} from './workbook/hosted';
-import {hosted,isLocal} from './workbook/local';
+import {isLocal,usesMarketOrderWorkbook} from './workbook/local';
 import {campaignKey} from '@/lib/service';
 import { redirect } from 'next/navigation';
 import { AccessError, requireMember } from '@/lib/access';
@@ -45,7 +45,7 @@ export default async function CampaignOrdersPage({ searchParams, calendar }: {
   }
   const sameScope=campaign?.id && (!value('clientId')||value('clientId')===campaign.clientId) && (!year||year===campaign.year);
   if(!calendar&&sameScope&&campaignId===pilotCampaign&&value('workbook')==='1'&&!value('id')&&!value('view')&&
-     hosted((await headers()).get('host')))
+     usesMarketOrderWorkbook((await headers()).get('host')))
     redirect('/campaign/workbook?market='+encodeURIComponent(value('marketId')||pilotMarket));
   if(!calendar && sameScope && value('workbook')==='1' && isLocal((await headers()).get('host'))){
     const {ordersAdmin}=await import('@/lib/orders/runtime');

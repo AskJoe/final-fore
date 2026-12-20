@@ -5,7 +5,7 @@ import {headers} from 'next/headers';
 import {pilotMarket,pilotCampaign,hostedMarket,campaignTabs} from './hosted';
 import {ordersAdmin} from '@/lib/orders/runtime';
 import {requireMember} from '@/lib/access';
-import {database,hosted} from './local';
+import {database,usesMarketOrderWorkbook,workbookHeatMapEnabled} from './local';
 import {model,type Sheet} from './model';
 import {AccessError} from '@/lib/access';
 import {notFound,redirect} from 'next/navigation';
@@ -16,7 +16,7 @@ export const dynamic='force-dynamic';
 export const metadata={title:'Campaign orders | Final Fore'};
 export default async function Page({searchParams}:{searchParams:Promise<{market?:string|string[]}>}){
  const {market}=await searchParams;
- if(hosted((await headers()).get('host'))){
+ if(usesMarketOrderWorkbook((await headers()).get('host'))){
   const {supabase}=await requireMember().catch(error=>{if(error instanceof AccessError)redirect(loginPath(error));throw error});
   const db=ordersAdmin();
   const [{data},{data:rows}]=await Promise.all([
@@ -37,8 +37,10 @@ export default async function Page({searchParams}:{searchParams:Promise<{market?
    if(!order)throw Error('Missing saved order for '+tab.title);
    return hostedMarket(plan,{...order,history:tab.id===pilotMarket?history?.data??[]:[]});
   });
-  return <><AppSidebar current="campaign"/><Workbook initialMarket={typeof market==='string'?market:pilotMarket} initial={markets}
-   live campaign={pilotCampaign} name={plan.name} year={plan.year} client={plan.clientId} appReserve={plan.weatherReserve}/></>;
+  return <Workbook initialMarket={typeof market==='string'?market:pilotMarket} initial={markets}
+   live heatMap={workbookHeatMapEnabled()} campaign={pilotCampaign} name={plan.name} year={plan.year} client={plan.clientId} appReserve={plan.weatherReserve}>
+   <AppSidebar current="campaign" embedded/>
+  </Workbook>;
  }
  const db=await database().catch(error=>{if(error instanceof AccessError)redirect(loginPath(error));throw error});
  const {data,error}=await db.from('ff_local_market_sheets').select('*').order('position');
@@ -54,5 +56,7 @@ export default async function Page({searchParams}:{searchParams:Promise<{market?
   return orderMarket(s,order);
  }));
  if(market!==undefined&&!markets.some(m=>m.id===market))notFound();
- return <><AppSidebar current="campaign"/><Workbook initialMarket={typeof market==='string'?market:undefined} initial={markets} campaign={campaign} name={name} year={year} client={clientId} appReserve={weatherReserve}/></>;
+ return <Workbook initialMarket={typeof market==='string'?market:undefined} initial={markets} campaign={campaign} name={name} year={year} client={clientId} appReserve={weatherReserve}>
+  <AppSidebar current="campaign" embedded/>
+ </Workbook>;
 }
