@@ -11,6 +11,7 @@ import {AccessError} from '@/lib/access';
 import {notFound,redirect} from 'next/navigation';
 import {loginPath} from '@/lib/login-errors';
 import Workbook from './Workbook';
+import {heatMapDataset} from './view/dataset';
 import './workbook.css';
 export const dynamic='force-dynamic';
 export const metadata={title:'Campaign orders | Final Fore'};
@@ -37,8 +38,16 @@ export default async function Page({searchParams}:{searchParams:Promise<{market?
    if(!order)throw Error('Missing saved order for '+tab.title);
    return hostedMarket(plan,{...order,history:tab.id===pilotMarket?history?.data??[]:[]});
   });
-  return <Workbook initialMarket={typeof market==='string'?market:pilotMarket} initial={markets}
-   live heatMap={workbookHeatMapEnabled()} campaign={pilotCampaign} name={plan.name} year={plan.year} client={plan.clientId} appReserve={plan.weatherReserve}>
+  const initialMarket=typeof market==='string'?market:pilotMarket;
+  const initial=markets.find(m=>m.id===initialMarket);
+  const draft=drafts.get(initialMarket);
+  const heatMap=workbookHeatMapEnabled();
+  const initialOrder=heatMap&&initial&&draft?heatMapDataset(draft.document,{
+   market:initial.title,marketId:initial.id,orderId:draft.id,campaign:pilotCampaign,
+   revision:draft.revision,year:plan.year,budget:initial.available,
+  }):undefined;
+  return <Workbook initialMarket={initialMarket} initial={markets} initialOrder={initialOrder}
+   live heatMap={heatMap} campaign={pilotCampaign} name={plan.name} year={plan.year} client={plan.clientId} appReserve={plan.weatherReserve}>
    <AppSidebar current="campaign" embedded/>
   </Workbook>;
  }

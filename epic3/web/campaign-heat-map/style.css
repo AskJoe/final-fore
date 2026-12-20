@@ -349,6 +349,8 @@ select,.rFilters input,.applyLine input{border:1px solid #d7d3db;border-radius:6
 #week,#orderPane {display:flex;flex:1;flex-direction:column;min-height:0}
 #orderScroller {min-width:0;overflow-x:auto;overflow-y:hidden;background:white}
 #orderDocument {display:block;width:816px;margin:0 auto;background:white}
+.saved-order-first .space{display:block}
+.saved-order-first #picker,.saved-order-first #paneDivider,.saved-order-first #medium,.saved-order-first #views{display:none}
 #orderEmpty {padding:20px;text-align:center;color:var(--sub)}
 @container (max-width:540px) {
   #week .head,#week .guide,#week #source {flex-wrap:wrap;gap:5px}

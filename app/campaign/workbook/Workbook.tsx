@@ -5,6 +5,7 @@ import {type Market,type Edit,type Edits,duplicate,linesFor,validate,media,money
 import AddPlacement from './AddPlacement';
 import MarketNavigation from './MarketNavigation';
 import HeatMap from './HeatMap';
+import type {HeatMapDataset} from './view/dataset';
 import {spring,type Rating} from './spring';
 import {radioMarket,followUp,type Offer} from '@/lib/orders/radio-market';
 import {ratings} from './ratings';
@@ -27,7 +28,7 @@ function Totals({market,group,items}:{market:Market;group:string;items:ReturnTyp
  <td/><td>{changed?sum('spots')||'':source?.spots}</td><td/><td>{impressions}</td><td colSpan={4}/><td>{cpm}</td><td>{changed?'':source?.vs}</td><td colSpan={2}/></tr>
 }
 
-export default function Workbook({live,heatMap,initialMarket,initial,campaign,name,year,client,appReserve,children}:{live?:boolean;heatMap?:boolean;initialMarket?:string;initial:Market[];campaign:string;name:string;year:number;client:string;appReserve:number;children:ReactNode}){
+export default function Workbook({live,heatMap,initialMarket,initial,initialOrder,campaign,name,year,client,appReserve,children}:{live?:boolean;heatMap?:boolean;initialMarket?:string;initial:Market[];initialOrder?:HeatMapDataset;campaign:string;name:string;year:number;client:string;appReserve:number;children:ReactNode}){
  const [markets,setMarkets]=useState(initial);
  const [id,setId]=useState(initialMarket??initial[0].id);
  const [draft,setDraft]=useState<Edits|null>(null);
@@ -263,7 +264,8 @@ export default function Workbook({live,heatMap,initialMarket,initial,campaign,na
   </>}
   {hasHeatMap&&<>
    {status&&<p role="status">{status}</p>}
-   <HeatMap key={marketKey} campaign={campaign} market={m} onSave={savePlacement} onEditing={setInlineEditing} onSelectionTotal={updateCheckedCost}/>
+   <HeatMap key={marketKey} campaign={campaign} market={m} initialOrder={initialOrder}
+    onSave={savePlacement} onEditing={setInlineEditing} onSelectionTotal={updateCheckedCost}/>
   </>}
   </section>
  </main>

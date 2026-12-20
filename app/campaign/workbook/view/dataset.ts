@@ -82,7 +82,8 @@ function printFields(line:OrderLine,year:number){
 }
 function card(input:{id:string;medium:Medium;station:string;program:string;slot:string;window:ReturnType<typeof offerWindow>;
  rate:number|null;audience:number|null;quoted:number|null;status:string;genre:string;source:string;record:string;book:string;
- flight:string;quoteStart?:string;quoteEnd?:string;tieredQuote?:boolean;reason:string;fixed?:boolean;negotiationTarget?:number|null}){
+ flight:string;quoteStart?:string;quoteEnd?:string;tieredQuote?:boolean;reason:string;fixed?:boolean;negotiationTarget?:number|null;
+ locator?:string;sourceName?:string}){
  const {window,quoted,reason,...fields}=input;
  return {...fields,...window,quote:quoted,negotiated:quoted!=null&&input.rate!=null&&input.rate<quoted?input.rate:null,
   cpm:input.audience&&input.rate!=null?input.rate*1000/input.audience:null,submitted:input.audience,
@@ -117,10 +118,13 @@ function comparableRates(medium:Medium,lines:PriorRate[]){
  };
 }
 
-export function heatMapDataset(doc:OrderDocument,options:{
+type DatasetOptions={
  market:string;marketId:string;orderId:string;campaign:string;revision:number;year:number;budget:number;
- sheets:Sheets;unavailable:Medium[];priorRates?:Partial<Record<Medium,PriorRate[]>>;
-}){
+ sheets?:Sheets;unavailable?:Medium[];priorRates?:Partial<Record<Medium,PriorRate[]>>;
+ includeResearch?:boolean;
+};
+
+export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
  const {market,marketId,orderId,campaign,revision,year,budget,sheets,unavailable}=options;
  const flight=dateRange(doc);
  const sources:Record<string,{name:string}>={saved:{name:'Saved market order'}};
@@ -128,7 +132,7 @@ export function heatMapDataset(doc:OrderDocument,options:{
  const records:{id:string;source:string;loc:string;market:string;med:Medium;kind:string;c:CellValue[];card:string|null}[]=[];
  const cards:ReturnType<typeof card>[]=[];
  for(const medium of media){
-  const sheet=sheets[medium];
+  const sheet=sheets?.[medium];
   if(!sheet)continue;
   const negotiationTarget=comparableRates(medium,options.priorRates?.[medium]??[]);
   const labels=sheet.columns.map(c=>c.label);
@@ -141,7 +145,8 @@ export function heatMapDataset(doc:OrderDocument,options:{
    const program=text(value('Program'))||row.program;
    const audience=number(measurementValue(value(medium==='TV'?'Audience count':'AQH (people)')));
    const source=row.source?.id||'unattributed';
-   sources[source]={name:row.source?.title||'Broadcast research'};
+   const sourceName=row.source?.title||'Broadcast research';
+   if(options.includeResearch)sources[source]={name:sourceName};
    const kind=text(value('Source type'))||'Broadcast research';
    const quoted=money(value('Spot rate'));
    const periods=row.periods?.length?row.periods.map(({line})=>line):[row.line];
@@ -154,7 +159,7 @@ export function heatMapDataset(doc:OrderDocument,options:{
     const eligible=!!(line&&line.start&&line.end&&audience&&window.days.length&&rate);
     cards.push(card({id:id+':'+index,medium,station,program,slot,window,rate,quoted,audience,
       status:eligible?'Eligible':'Review',fixed:rate==null,
-      source,record:id,book:text(value(medium==='TV'?'Book':'Period')),
+      source,record:id,sourceName,locator:row.source?.locator,book:text(value(medium==='TV'?'Book':'Period')),
       genre:text(value('Genre')),flight:line?.start&&line.end?line.start+' – '+line.end:text(value(medium==='TV'?'Effective dates':'Quoted flight')),
       quoteStart:line?.start&&validOrderDate(line.start)?line.start:undefined,
       quoteEnd:line?.end&&validOrderDate(line.end)?line.end:undefined,
@@ -162,7 +167,7 @@ export function heatMapDataset(doc:OrderDocument,options:{
       negotiationTarget:negotiationTarget(station,program,window,line?.format||text(value('Spot (sec)')),rate),
       reason:eligible?'':'Confirm the quote, applicable dates, or ratings before buying.'}));
    }
-   records.push({id,source,loc:row.source?.locator??'',market,med:medium,kind,c:row.cells,
+   if(options.includeResearch)records.push({id,source,loc:row.source?.locator??'',market,med:medium,kind,c:row.cells,
     card:station&&choices.length?id+':0':null});
   }
  }
@@ -192,7 +197,7 @@ export function heatMapDataset(doc:OrderDocument,options:{
   const pending=spots>0&&!dated;
   picks[id]={row:index,station:line.station,program:detail.program,rate:line.rate,spots,start,end,weekly,
    cost:charges.due??0,impressions:line.impressions,pending,timing:pending?'Weeks need assignment':'',original:detail};
-  columns[medium]=columns[medium].length?columns[medium]:['Station','Program','Schedule','Rate','Audience'];
+  columns[medium]=columns[medium].length?columns[medium]:['Station','Program','Schedule','Spot rate','Audience count'];
   const researchKey='saved:'+medium+':'+line.id;
   const c=columns[medium].map(label=>label==='Station'?line.station:label==='Program'?detail.program:
    label==='Schedule'||label==='Daypart'?slot:label==='Spot rate'&&line.rate!=null?{value:line.rate/100,unit:'USD',locator:'',raw:String(line.rate/100)}:
@@ -215,6 +220,8 @@ export function heatMapDataset(doc:OrderDocument,options:{
  }
  const source=createHash('sha256').update(JSON.stringify([campaign,orderId,revision,cards.map(item=>item.id),digital.map(item=>item.id)])).digest('hex').slice(0,16);
  const {number:orderNumber,date,clientName,terms,start,end}=doc;
- return {application:true,market,marketId,source,year,cards,budget,campaign:flight,digital,
-  research:{records,sources,columns,unavailable},krista:{picks,revision},order:{number:orderNumber,date,clientName,terms,start,end}};
+ return {application:true,market,marketId,orderId,source,year,cards,budget,campaign:flight,digital,
+  research:{records,sources,columns,unavailable:unavailable??[]},krista:{picks,revision},order:{number:orderNumber,date,clientName,terms,start,end}};
 }
+
+export type HeatMapDataset=ReturnType<typeof heatMapDataset>;

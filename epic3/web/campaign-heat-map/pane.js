@@ -73,7 +73,7 @@ const orderDocument = $('#orderDocument');
 const orderRoot=orderDocument.attachShadow({mode:'open'});
 const orderScroller = $('#orderScroller');
 const orderAssets = /*ORDER_ASSETS*/ null;
-let previewMode = 'heat';
+let previewMode = 'order';
 let digitalMode = false;
 let zoomMode = 'fit';
 const minimumZoom = 25, maximumZoom = 250, zoomStep = 25;
@@ -86,9 +86,9 @@ function broadcastPreview(line, offer, tier) {
   return {
     line,
     actions: {
-      rate: tier && canNegotiate(tier) ? id(tier) : null,
+      rate: !editor.savedOnly && tier && canNegotiate(tier) ? id(tier) : null,
       target: target == null ? null : usd(target,true),
-      spots: offer.fixed || offer.status === 'Excluded' ? null : id(offer),
+      spots: editor.savedOnly || offer.fixed || offer.status === 'Excluded' ? null : id(offer),
     },
   };
 }

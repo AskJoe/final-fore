@@ -5,6 +5,7 @@ const ui=/*UI_ASSETS*/ null;
 const marketText=String(data.market).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 root.innerHTML='<style>'+ui.style+'</style><div id="heat-map-surface">'+ui.template.replace(/\bAustin\b/g,()=>marketText)+'</div>';
 const $=s=>root.querySelector(s),$$=s=>Array.from(root.querySelectorAll(s));
+$('#heat-map-surface').classList.toggle('saved-order-first',Boolean(editor.savedOnly));
 const offers=data.cards,ready=offers;
 const submittedPrices=new Map(offers.map(r=>[r.id,{rate:r.rate,cpm:r.cpm}]));
 const market=data.market, hasOpenWeeks=Object.values(data.krista.picks).some(p=>p.pending);
@@ -378,7 +379,7 @@ function savedNegotiations(terms){
 let state=fresh(),med='Both',layer='Audience',sortKey='audience',direction=-1,focus=null,cellData=[],listed=[],scope=[],active=[],summary={},persist=false;
 const storageKey='ff-workbook-'+data.marketId+'-order-windows-v3-'+data.source+'-'+data.krista.revision;
 try{
- const old=JSON.parse(localStorage.getItem(storageKey));
+ const old=editor.savedOnly?null:JSON.parse(localStorage.getItem(storageKey));
  if(old?.state?.dates&&Array.isArray(old.state.on)&&old.state.on.every(n=>ready.includes(offers[n]))&&
    Object.values(old.state.ratings).every(v=>[1,2,3].includes(v))){
   state={...old.state,digitalOn:Array.isArray(old.state.digitalOn)
@@ -761,8 +762,7 @@ function rows(){
   el.setAttribute('aria-label','Filter '+placementColumns[key].label+(applied?' (active)':''));
  }
  $('#pickerName').textContent=med==='TV'?'TV programs':med==='Radio'?'Radio windows':'Broadcast options';
- $('#pending').textContent='All data · '+num(data.research.records.length);
- if(c&&!sorted&&!onFlight())listed=measureRows(listed);
+ $('#pending').textContent=fullResearchCount==null?'All data':'All data · '+num(fullResearchCount);
  if(!c&&!stationFilter&&!$('#screen').value&&sortKey==='audience'&&!sorted)listed.sort((a,b)=>(pick(a)?.row??99)-(pick(b)?.row??99));
  const h=listed.map(r=>{
   const n=id(r),name=esc(identity(r)),when=windowOf(r),pick=selected(r);
@@ -787,6 +787,7 @@ function rows(){
  $('#foot').textContent=(persist?'Saved in this browser. ':'Local session only. ')+(onFlight()?'Checks filter availability. Use Schedule spots to change spots.':checkedOnly?'Checks and filters control this view.':'Check programs to save your picks. The map still shows every offer.');
 }
 function draw(){
+ if(editor.savedOnly){drawRightPane();return}
  const el=root.activeElement,idx=el?.closest('.row')?.dataset.id,prior=el?.dataset.cell;
  dismissTip();
  scope=ready.filter(inScope);active=scope.filter(r=>eligible(r)&&selected(r));
@@ -809,8 +810,8 @@ function draw(){
  $('#krista').setAttribute('aria-pressed',String(showKrista));$('#pickedList').hidden=!showKrista;
  $('#pickedList').textContent='View '+scope.filter(flagged).length+(hasOpenWeeks?' rate rows':' picks');
  if(onFlight()){calendar();cellData=[]}
- if(!$('#grid').hidden)grid();
- rows();
+ if(!$('#grid').hidden&&previewMode==='heat')grid();
+ if(!digitalMode)rows();
  drawRightPane();
  if(idx!=null)root.querySelector('.row[data-id="'+idx+'"] '+(el.dataset.stars?'[data-stars="'+el.dataset.stars+'"]':el.matches('input')?'input':'.program'))?.focus({preventScroll:true});
  if(idx!=null)mark(+idx);
@@ -845,10 +846,6 @@ $('#layerScope').onclick=e=>{
 function chooseLayer(value){
  layer=value;
  checkedOnly=false;
- sorted=false;
- sortKey=({Audience:'audience',CPM:'cpm',Rate:'rate',Quality:'stars'})[layer]||'audience';
- direction=ascending()?1:-1;
- $('#list').scrollTop=0;
  draw();
 }
 $('#layers').onclick=e=>{const b=e.target.closest('[data-layer]');if(b)chooseLayer(b.dataset.layer)};
@@ -859,12 +856,8 @@ $('#sort').onclick=e=>{
  const k=e.target.closest('[data-sort]')?.dataset.sort;if(!k)return;
  closeColumnFilter();
  sorted=true;
- if(!onFlight()&&k!=='program'){
-  layer=({audience:'Audience',cpm:'CPM',rate:'Rate',stars:'Quality'})[k];
-  checkedOnly=false;
- }
  direction=k===sortKey?-direction:['program','rate','cpm'].includes(k)?1:-1;
- sortKey=k;$('#list').scrollTop=0;draw();
+ sortKey=k;$('#list').scrollTop=0;rows();
 };
 const placementColumns={
  program:{label:'Station & time',timed:true},
@@ -1076,7 +1069,9 @@ popup.onclick=e=>{
 };
 window.addEventListener('scroll',dismissTip,{signal});window.addEventListener('resize',dismissTip,{signal});
 const dlg=$('#dialog');
+let modalVersion=0;
 function modal(title,html,buttons=[]){
+ modalVersion++;
  dismissTip();$('#title').textContent=title;$('#inside').innerHTML=html;$('#actions').replaceChildren();
  for(const [label,action,primary] of buttons){
   const b=document.createElement('button');b.className=primary?'primary':'secondary';b.textContent=label;b.onclick=action;$('#actions').append(b);
@@ -1103,27 +1098,54 @@ root.addEventListener('keydown',e=>{
   dismissTip();
  }else if(focus){resetView();draw()}
 },{signal});
-const {records,sources,columns}=data.research;
-const byId=new Map(records.map(x=>[x.id,x]));
-const srcLabel=x=>sources[x.source]?.name||'Broadcast research';
+const byId=new Map(data.research.records.map(x=>[x.id,x]));
+const srcLabel=(x,research)=>research.sources[x.source]?.name||'Broadcast research';
 function rawValue(v){
  if(v==null||v==='')return '';
  if(typeof v!=='object')return String(v);
  return (v.value??v.raw??'')+' '+(v.unit||'')+(v.raw!=null&&String(v.value)!==v.raw?' (raw '+v.raw+')':'');
 }
-const researchRows=records.map(x=>{
+function indexResearch(research){
+ const {records,columns}=research;
+ return records.map(x=>{
  const t=x.med==='TV',c=x.c;
  const column=label=>c[columns[x.med].indexOf(label)];
  const station=column('Station'),program=t?column('Program'):'',period=column(t?'Book':'Period')||'Unknown',
   slot=column(t?'Schedule':'Daypart'),aud=column(t?'Audience count':'AQH (people)'),price=column('Spot rate')?.value;
  const audience=typeof aud==='number'?aud:aud?.value;
- return {x,station,period,slot,program,aud:audience,price,text:[x.kind,x.loc,srcLabel(x),...c.map(rawValue)].join(' ').toLowerCase()};
-});
+ return {x,station,period,slot,program,aud:audience,price,text:[x.kind,x.loc,srcLabel(x,research),...c.map(rawValue)].join(' ').toLowerCase()};
+ });
+}
 const refState={kind:'',station:'',period:'',query:'',page:0};
+let fullResearch;
+const sourceRequests=new Map();
+function showResearchLoad(title,request,show,retry,back){
+ modal(title,'<p role="status">Loading research…</p>',[['Back',back]]);
+ const current=modalVersion;
+ request.then(result=>{
+  if(!signal.aborted&&dlg.open&&current===modalVersion)show(result);
+ }).catch(()=>{
+  if(!signal.aborted&&dlg.open&&current===modalVersion)
+   modal(title,'<p role="status">Research is unavailable. Try again or reload if the order changed.</p>',
+    [['Back',back],['Retry',retry,true]]);
+ });
+}
 function researchBrowser(){
+ fullResearch??=editor.loadResearch().then(research=>({research,rows:indexResearch(research)})).catch(error=>{
+  fullResearch=undefined;
+  throw error;
+ });
+ showResearchLoad(market+' research',fullResearch,({research,rows})=>renderResearch(research,rows),researchBrowser,close);
+}
+let fullResearchCount;
+function renderResearch(research,researchRows){
+ const {records,sources}=research;
+ fullResearchCount=records.length;
+ $('#pending').textContent='All data · '+num(fullResearchCount);
  const filters=[['kind','Source types',z=>z.x.kind],['station','Stations',z=>z.station],['period','Books and periods',z=>z.period]];
  const select=([key,label,get])=>'<select aria-label="'+label+'" data-ref="'+key+'"><option value="">All '+label.toLowerCase()+'</option>'+[...new Set(researchRows.map(get))].sort().map(v=>'<option '+(refState[key]===v?'selected':'')+'>'+esc(v)+'</option>').join('')+'</select>';
  modal(market+' research · '+num(records.length)+' records',
+ (research.unavailable.length?'<p class="note">'+esc(research.unavailable.join(' and '))+' research is unavailable.</p>':'')+
  '<p>'+['TV','Radio'].map(m=>num(records.filter(r=>r.med===m).length)+' '+m+' records · '+offers.filter(r=>r.medium===m).length+' offers').join(' / ')+' across '+Object.keys(sources).length+' files.</p>'+
 
  '<div class="rFilters"><input id="lookup" type="search" aria-label="Search all records" placeholder="Program, time or file" value="'+esc(refState.query)+'">'+filters.map(select).join('')+'</div>'+
@@ -1140,28 +1162,39 @@ function researchBrowser(){
  $('#lookup').oninput=e=>{refState.query=e.target.value;refState.page=0;redraw()};
  for(const f of $$('[data-ref]'))f.onchange=()=>{refState[f.dataset.ref]=f.value;refState.page=0;redraw()};
  $('#rCounts').onclick=e=>{
-  if(e.target.hasAttribute('data-resetref')){Object.assign(refState,{kind:'',station:'',period:'',query:'',page:0});researchBrowser()}
+  if(e.target.hasAttribute('data-resetref')){Object.assign(refState,{kind:'',station:'',period:'',query:'',page:0});renderResearch(research,researchRows)}
   else if(e.target.dataset.page){refState.page+=+e.target.dataset.page;redraw()}
  };
  $('#rList').onclick=e=>{
-  const x=byId.get(e.target.dataset.record);
-  if(x){const y=$('#rList').scrollTop;rawDetail(x,()=>{researchBrowser();$('#rList').scrollTop=y})}
+  const x=records.find(row=>row.id===e.target.dataset.record);
+  if(x){const y=$('#rList').scrollTop;rawDetail(x,research,()=>{renderResearch(research,researchRows);$('#rList').scrollTop=y})}
  };
  redraw();
 }
-function rawDetail(x,back){
+function openSource(record,back){
+ const saved=byId.get(record);
+ if(saved){rawDetail(saved,data.research,back);return}
+ if(!sourceRequests.has(record))sourceRequests.set(record,editor.loadResearch(record).catch(error=>{
+  sourceRequests.delete(record);
+  throw error;
+ }));
+ showResearchLoad('Source row',sourceRequests.get(record),research=>rawDetail(research.records[0],research,back),
+  ()=>openSource(record,back),back);
+}
+function rawDetail(x,research,back){
  const r=x.card&&offers.find(r=>r.id===x.card);
  const actions=[['Back',back]];
  if(r)actions.push(['View offer',()=>detail(r),true]);
- modal(x.kind,'<p>'+esc(srcLabel(x))+' · '+esc(x.loc)+' · '+esc(x.market)+'</p><dl>'+
- x.c.map((v,j)=>v==null||v===''?'':'<dt>'+esc(columns[x.med][j])+'<small> '+esc(v.locator)+'</small></dt><dd>'+esc(rawValue(v))+'</dd>').join('')+'</dl>',actions);
+ modal(x.kind,'<p>'+esc(srcLabel(x,research))+' · '+esc(x.loc)+' · '+esc(x.market)+'</p><dl>'+
+ x.c.map((v,j)=>v==null||v===''?'':'<dt>'+esc(research.columns[x.med][j])+'<small> '+esc(v.locator)+'</small></dt><dd>'+esc(rawValue(v))+'</dd>').join('')+'</dl>',actions);
 }
 function detail(r,focusRate=false,editingRate=false){
  const x=byId.get(r.record);
  const terms=negotiation(r);
  const proposed=proposedRate(r),recorded=proposed??terms?.approved??r.negotiated;
  const rateDisplay=recorded==null?'None recorded':usd(recorded,true);
- const values=[['Status',offerStatus(r)],['Submitted time',r.originalSlot||r.slot],...(r.originalSlot&&r.originalSlot!==r.slot?[['Negotiated time',r.slot]]:[]),['Submitted audience',num(r.submitted)],['Map audience per spot',num(r.audience)],['Audience source',r.basis+' · '+r.demo],['Submitted rate',usd(submittedRate(r),true)],['Negotiated rate',rateDisplay],['Effective rate',usd(r.rate,true)],['Gross CPM',usd(r.cpm,true)],['Signal coverage',r.coverage==null?'Unverified':r.coverage+'%'+(r.mapping?' · '+r.mapping:'')],['Submitted flight',r.flight||'Unknown'],['Buyer quality',stars(r)+' / 3'],['Source',srcLabel(x)+' · '+x.loc]];
+ const source=[x?srcLabel(x,data.research):r.sourceName,x?.loc||r.locator].filter(Boolean).join(' · ');
+ const values=[['Status',offerStatus(r)],['Submitted time',r.originalSlot||r.slot],...(r.originalSlot&&r.originalSlot!==r.slot?[['Negotiated time',r.slot]]:[]),['Submitted audience',num(r.submitted)],['Map audience per spot',num(r.audience)],['Audience source',r.basis+' · '+r.demo],['Submitted rate',usd(submittedRate(r),true)],['Negotiated rate',rateDisplay],['Effective rate',usd(r.rate,true)],['Gross CPM',usd(r.cpm,true)],['Signal coverage',r.coverage==null?'Unverified':r.coverage+'%'+(r.mapping?' · '+r.mapping:'')],['Submitted flight',r.flight||'Unknown'],['Buyer quality',stars(r)+' / 3'],['Source',source||'Broadcast research']];
  const rateEditor=editingRate?'<form id="rateNegotiation" aria-label="Edit negotiated rate">'+
   '<label class="rateInput"><span aria-hidden="true">$</span><input id="negotiatedRate" type="number" aria-label="Negotiated rate per spot" aria-describedby="negotiationStatus" min="0" max="1000000" step="0.01" value="'+(proposed==null?'':(proposed/100).toFixed(2))+'"></label>'+
   '<div class="rateActions"><button type="button" class="secondary" id="cancelRateEdit">Cancel</button>'+
@@ -1177,8 +1210,8 @@ function detail(r,focusRate=false,editingRate=false){
  '<dl>'+values.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+(k==='Negotiated rate'&&canNegotiate(r)?rateEditor:
   k==='Status'&&v==='Negotiate'?'<span class="status Negotiate">Negotiate</span>':esc(v))+'</dd>').join('')+'</dl>'+
  (r.ratingRefs.length?'<h3>March hourly audience</h3>'+r.ratingRefs.map(key=>{const z=byId.get(key);return '<button class="link refHour" data-hour="'+esc(key)+'">'+esc(z.c[3])+' · '+num(z.c[5].value)+'</button>'}).join(''):''),
- [['Source row',()=>rawDetail(x,()=>detail(r))],[selected(r)?'Uncheck':'Check on map',()=>{close();saveChange(()=>toggle([r],!selected(r)))}],...(r.fixed||r.status==='Excluded'?[]:[['Add to order',()=>editFlight(r,{includeInOrder:true}),true]])]);
- for(const b of $$('[data-hour]'))b.onclick=()=>rawDetail(byId.get(b.dataset.hour),()=>detail(r));
+ [['Source row',()=>openSource(r.record,()=>detail(r))],[selected(r)?'Uncheck':'Check on map',()=>{close();saveChange(()=>toggle([r],!selected(r)))}],...(r.fixed||r.status==='Excluded'?[]:[['Add to order',()=>editFlight(r,{includeInOrder:true}),true]])]);
+ for(const b of $$('[data-hour]'))b.onclick=()=>openSource(b.dataset.hour,()=>detail(r));
  if(!canNegotiate(r))return;
  if(editingRate){
   const input=$('#negotiatedRate');

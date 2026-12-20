@@ -762,7 +762,7 @@ function exactLabels(items: string[], desired: string, compare = normalize) {
 }
 
 export async function broadcastOrderResearch(directory: Directory, query: ResearchQuery, load: WorkbookLoader,
-  radioQuoteDetails?: OrderArchive['radioQuoteDetails'], allRows = false) {
+  radioQuoteDetails?: OrderArchive['radioQuoteDetails'], allRows = false, includeFacts = true) {
   const client = selectedMarket(directory, query.clientId, query.marketId);
   const name = query.sheet;
   if (query.workflow !== 'broadcast' || !['tv','radio','notes','reference','demographics'].includes(name)) {
@@ -795,7 +795,7 @@ export async function broadcastOrderResearch(directory: Directory, query: Resear
   const seen = new Set<string>();
   function append(result: Awaited<ReturnType<WorkbookLoader>>, filters: ViewQuery['filters']) {
     if (!result.view) throw new StorageError('Broadcast Research changed while loading the results. Try again.');
-    for (const item of broadcastResearchRows(result.view, result.reviews, {...query,market,rep:filters.rep,firm:filters.firm},radioQuoteDetails)) {
+    for (const item of broadcastResearchRows(result.view, result.reviews, {...query,market,rep:filters.rep,firm:filters.firm},radioQuoteDetails,includeFacts)) {
       if (!seen.has(item.id)) rows.push(item);
       seen.add(item.id);
     }
@@ -885,7 +885,7 @@ function quotedFlight(value: string, year: number) {
 }
 
 function broadcastResearchRows(view: WorkbookView, reviews: Awaited<ReturnType<WorkbookLoader>>['reviews'],
-  query: ResearchQuery & {market:string;rep:string;firm:string}, radioQuoteDetails?: OrderArchive['radioQuoteDetails']) {
+  query: ResearchQuery & {market:string;rep:string;firm:string}, radioQuoteDetails?: OrderArchive['radioQuoteDetails'],includeFacts=true) {
   const { sheet:name, market, rep, firm } = query;
   const labels = view.sheet.columns;
   const radio = name === 'radio' ? radioFields(view.sheet, name) : null;
@@ -926,12 +926,12 @@ function broadcastResearchRows(view: WorkbookView, reviews: Awaited<ReturnType<W
     if (cpmIndex>=0 && (cells[cpmIndex]===undefined || cells[cpmIndex]===null) && calculated!==null) {
       cells[cpmIndex]={value:calculated,raw:String(calculated),unit:'USD',locator:typeof quote==='object'&&quote?quote.locator:'',derived:true} as CellValue;
     }
-    const facts=[...researchFacts(labels,cells,view.sheet.groups),{label:'Source row',value:row.locator??null},
+    const facts=includeFacts?[...researchFacts(labels,cells,view.sheet.groups),{label:'Source row',value:row.locator??null},
       {label:'Source file',value:source?.title??null},
       {label:'Representative',value:file?.rep||entry.rep||null},{label:'Firm',value:file?.firm||entry.firm||null},
       {label:'Source content hashes',value:row.sourceKeys.join(', ')},
       ...(row.pricePeriods?.length?[{label:'All quoted periods',value:JSON.stringify(row.pricePeriods)}]:[]),
-      ...entry.files.map((original,index)=>({label:'Original file '+(index+1),value:JSON.stringify(original)}))];
+      ...entry.files.map((original,index)=>({label:'Original file '+(index+1),value:JSON.stringify(original)}))]:[];
     const station = cellText(cell('Station') ?? '');
     const program = cellText(cell(name === 'radio' ? 'Daypart' : 'Program') ?? '');
     const title = program || station || cellText(row.cells[0] ?? '') || 'Workbook reference';
