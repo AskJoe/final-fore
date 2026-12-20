@@ -179,3 +179,52 @@ body>main.wb{color:var(--ff-black);font:14px/1.42 'Helvetica Neue',Arial,sans-se
  font-weight:650;
  text-decoration:none;
 }
+
+.wb-market-actions button { min-height:28px; font-size:12px; }
+.wb-proposal-header,.wb-proposal-pane-heading,.wb-proposal-header nav,.wb-proposal-header>div,.wb-proposed-tools {
+ display:flex;
+ align-items:center;
+ flex-wrap:wrap;
+ gap:6px 12px;
+}
+.wb-proposal-header,.wb-proposal-pane-heading { justify-content:space-between; }
+.wb-proposal-header { margin:0 0 10px; }
+.wb-proposal-header h2,.wb-proposal-pane-heading h3 { margin:0; }
+.wb-proposal-split {
+ display:grid;
+ grid-template-columns:repeat(2,minmax(390px,1fr));
+ gap:10px;
+ align-items:start;
+ overflow:auto;
+}
+.wb-proposal-pane { min-width:0; padding:10px; border:1px solid #ded9e2; border-radius:7px; }
+.wb-proposal-pane-heading { margin-bottom:8px; }
+.wb-proposal-pane .wb-grid tr:not(.wb-group,.wb-final)>:nth-child(2) { left:auto; }
+.wb-proposed-totals { display:flex; flex-wrap:wrap; gap:8px 24px; margin:8px 0; }
+.wb-proposed-totals dd { margin:0; font-variant-numeric:tabular-nums; font-weight:700; }
+.wb-proposed-version { font-size:12px; color:#5d5666; }
+.wb-proposed-tools { margin-block:6px; }
+.wb-proposed-lines { margin-block:8px; }
+.wb-proposed-lines ul { margin:5px 0; list-style:none; padding:0; }
+.wb-proposed-lines li {
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ gap:6px;
+ padding:4px 0;
+ border-bottom:1px solid #eeeaf0;
+}
+.wb-proposed-line-actions { display:inline-flex; flex-wrap:wrap; gap:4px; justify-content:end; flex-shrink:0; }
+.wb-proposed-form {
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(104px,1fr));
+ gap:6px 9px;
+ padding:8px;
+ border:1px solid #ded9e2;
+ border-radius:6px;
+}
+.wb-proposed-form label { display:grid; gap:3px; align-content:start; }
+.wb-proposed-form :is(input:not([type=checkbox]),textarea,select) { width:100%; min-width:0; font:inherit; }
+.wb-proposed-form .wb-proposed-check { display:flex; align-items:center; }
+.wb-proposed-notes,.wb-proposed-form .wb-proposed-tools { grid-column:1/-1; }
+.wb-proposed-preview { display:block; width:100%; height:clamp(385px,65vh,730px); border:1px solid #ded9e2; background:white; }

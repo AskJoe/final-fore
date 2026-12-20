@@ -5,7 +5,10 @@ const ui=/*UI_ASSETS*/ null;
 const marketText=String(data.market).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 root.innerHTML='<style>'+ui.style+'</style><div id="heat-map-surface">'+ui.template.replace(/\bAustin\b/g,()=>marketText)+'</div>';
 const $=s=>root.querySelector(s),$$=s=>Array.from(root.querySelectorAll(s));
-$('#heat-map-surface').classList.toggle('saved-order-first',Boolean(editor.savedOnly));
+$('#heat-map-surface').classList.toggle('saved-order-first',Boolean(editor.savedOnly||editor.orderOnly));
+$('#heat-map-surface').classList.toggle('proposal-current',Boolean(editor.orderOnly));
+$('#heat-map-surface').classList.toggle('proposal-research',Boolean(editor.researchOnly));
+if(editor.researchOnly) $('.heat-map-identity h1').textContent=String(data.market)+' offers';
 const offers=data.cards,ready=offers;
 const market=data.market, hasOpenWeeks=Object.values(data.krista.picks).some(p=>p.pending);
 const pendingSpots=r=>qty(r,'unplaced');
@@ -422,9 +425,9 @@ function savedNegotiations(terms){
  }]));
 }
 let state=fresh(),med='Both',layer='Audience',sortKey='audience',direction=-1,focus=null,cellData=[],listed=[],scope=[],active=[],summary={},persist=false;
-const storageKey='ff-workbook-'+data.marketId+'-order-windows-v3-'+data.source+'-'+data.krista.revision;
+const storageKey='ff-workbook-'+data.marketId+'-order-windows-v3-'+data.source+'-'+data.krista.revision+(editor.researchOnly?'-proposal-research':editor.orderOnly?'-proposal-current':'');
 try{
- const old=editor.savedOnly?null:JSON.parse(localStorage.getItem(storageKey));
+ const old=editor.savedOnly||editor.orderOnly?null:JSON.parse(localStorage.getItem(storageKey));
  if(old?.state?.dates&&Array.isArray(old.state.on)&&old.state.on.every(n=>ready.includes(offers[n]))&&
    Object.values(old.state.ratings).every(v=>[1,2,3].includes(v))){
   state={...old.state,digitalOn:Array.isArray(old.state.digitalOn)
@@ -436,7 +439,7 @@ try{
  persist=true;
 }catch{}
 const negotiation=r=>state.negotiations[r.id];
-const canNegotiate=r=>!r.fixed&&r.status!=='Excluded';
+const canNegotiate=r=>!editor.researchOnly&&!r.fixed&&r.status!=='Excluded';
 const submittedRate=r=>r.quote??r.rate;
 const proposedRate=r=>canNegotiate(r)?(negotiation(r)?negotiation(r).proposed:positiveRate(r.negotiationTarget)):null;
 const offerStatus=r=>proposedRate(r)!=null?'Negotiate':r.status;
@@ -797,7 +800,7 @@ function rows(){
   const rateNote=target!=null?'Target '+usd(target,true):
    r.approvedRate!=null||r.negotiated!=null?'Quoted '+usd(submittedRate(r),true):'';
   const spots=lineSpots(r);
-  const scheduleAction=r.fixed||r.status==='Excluded'?'':'<button type="button" class="link plan" data-plan="'+n+'"'+
+  const scheduleAction=editor.researchOnly||r.fixed||r.status==='Excluded'?'':'<button type="button" class="link plan" data-plan="'+n+'"'+
    (spots?' aria-description="'+num(spots)+' scheduled '+(spots===1?'spot':'spots')+'"':'')+'>Schedule spots</button>';
   return '<div class="lrow row '+(pick?'':'off')+(negotiating?' negotiating':'')+'" data-id="'+n+'">'+
    '<input type="checkbox" aria-label="'+name+' '+when+'" '+(pick?'checked':'')+'>'+
@@ -813,7 +816,7 @@ function rows(){
  $('#foot').textContent=(persist?'Saved in this browser. ':'Local session only. ')+(onFlight()?'Checks filter availability. Use Schedule spots to change spots.':checkedOnly?'Checks and filters control this view.':'Check programs to save your picks. The map still shows every offer.');
 }
 function draw(){
- if(editor.savedOnly){drawRightPane();return}
+ if(editor.savedOnly||editor.orderOnly){drawRightPane();return}
  const el=root.activeElement,idx=el?.closest('.row')?.dataset.id,prior=el?.dataset.cell;
  dismissTip();
  scope=ready.filter(inScope);active=scope.filter(r=>eligible(r)&&selected(r));
@@ -1251,7 +1254,7 @@ function detail(r,focusRate=false,editingRate=false){
  '<dl>'+values.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+(k==='Negotiated rate'&&canNegotiate(r)?rateEditor:
   k==='Status'&&v==='Negotiate'?'<span class="status Negotiate">Negotiate</span>':esc(v))+'</dd>').join('')+'</dl>'+
  (r.ratingRefs.length?'<h3>March hourly audience</h3>'+r.ratingRefs.map(key=>{const z=byId.get(key);return '<button class="link refHour" data-hour="'+esc(key)+'">'+esc(z.c[3])+' · '+num(z.c[5].value)+'</button>'}).join(''):''),
- [['Source row',()=>openSource(r.record,()=>detail(r))],[selected(r)?'Uncheck':'Check on map',()=>{close();saveChange(()=>toggle([r],!selected(r)))}],...(r.fixed||r.status==='Excluded'?[]:[['Add to order',()=>editFlight(r),true]])]);
+ [['Source row',()=>openSource(r.record,()=>detail(r))],[selected(r)?'Uncheck':'Check on map',()=>{close();saveChange(()=>toggle([r],!selected(r)))}],...(editor.researchOnly||r.fixed||r.status==='Excluded'?[]:[['Add to order',()=>editFlight(r),true]])]);
  for(const b of $$('[data-hour]'))b.onclick=()=>openSource(b.dataset.hour,()=>detail(r));
  if(!canNegotiate(r))return;
  if(editingRate){

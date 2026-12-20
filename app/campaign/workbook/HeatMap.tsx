@@ -8,10 +8,10 @@ import {mountHeatMap} from './view/inline.generated.mjs';
 
 class OrderRevisionChanged extends Error {}
 
-export default function HeatMap({campaign,market,initialOrder,onSave,onEditing,onSelectionTotal,onSaveBroadcast,menu,costs,orderLink,actions}:{
+export default function HeatMap({campaign,market,initialOrder,onSave,onEditing,onSelectionTotal,onSaveBroadcast,menu,costs,orderLink,actions,proposedTab,mode='normal'}:{
  campaign:string;market:Market;initialOrder?:HeatMapDataset;onSave:(id:string,edit:Edit)=>Promise<string|null>;onEditing:(editing:boolean)=>void;
- onSelectionTotal:(amount:number,unpriced:boolean)=>void;menu:ReactNode;costs:ReactNode;orderLink:ReactNode;actions:ReactNode;
- onSaveBroadcast:(change:BroadcastChange)=>Promise<string|null>;
+ onSelectionTotal:(amount:number,unpriced:boolean)=>void;menu:ReactNode;costs:ReactNode;orderLink:ReactNode;actions:ReactNode;proposedTab?:ReactNode;
+ onSaveBroadcast:(change:BroadcastChange)=>Promise<string|null>;mode?:'normal'|'current'|'research';
 }){
  const host=useRef<HTMLDivElement>(null);
  const [message,setMessage]=useState('Loading saved order…');
@@ -57,18 +57,25 @@ export default function HeatMap({campaign,market,initialOrder,onSave,onEditing,o
   async function load(){
    let savedVisible=false;
    setError(null);
-   setMessage('Loading saved order…');
+   setMessage(mode==='research'?'Loading market offers…':'Loading saved order…');
    const offersRead=read<HeatMapDataset>('offers');
    offersRead.catch(()=>{});
    try{
     const saved=current(initialOrder)?initialOrder!:await read<HeatMapDataset>('order');
     if(request.signal.aborted)return;
     if(!current(saved))throw new OrderRevisionChanged();
-    const editor={lines:market.lines,save:onSave,saveBroadcast:onSaveBroadcast,onEditing,onSelectionTotal,loadResearch};
+    const researchOnly=mode==='research';
+    const editor={
+     lines:researchOnly?[]:market.lines,
+     save:researchOnly?async()=> 'Edit placements in the proposed order.':onSave,
+     saveBroadcast:researchOnly?async()=> 'Edit placements in the proposed order.':onSaveBroadcast,
+     onEditing,onSelectionTotal,loadResearch,
+     orderOnly:mode==='current',researchOnly,
+    };
     unmount=mountHeatMap(root,saved,{...editor,savedOnly:true});
     savedVisible=true;
     setShowCosts(true);
-    setMessage('Loading heat map…');
+    setMessage(researchOnly?'Loading market offers…':mode==='current'?'Opening order editing tools…':'Loading heat map…');
     const offers=await offersRead;
     if(request.signal.aborted)return;
     if(!current(offers))throw new OrderRevisionChanged();
@@ -84,7 +91,9 @@ export default function HeatMap({campaign,market,initialOrder,onSave,onEditing,o
     if(request.signal.aborted)return;
     if(cause instanceof OrderRevisionChanged){revisionChanged();return}
     setError('retry');
-    setMessage(savedVisible?'The heat map is unavailable. The saved order is still shown.':'Unable to load the saved order.');
+    setMessage(mode==='research'?'Unable to load market offers.':savedVisible
+     ? mode==='current'?'Editing tools are unavailable. The saved order is shown.':'The heat map is unavailable. The saved order is still shown.'
+     : 'Unable to load the saved order.');
    }
   }
   void load();
@@ -94,10 +103,10 @@ export default function HeatMap({campaign,market,initialOrder,onSave,onEditing,o
    unmount?.();
    root.replaceChildren();
   };
- },[attempt,campaign,initialOrder,market,onSave,onSaveBroadcast,onEditing,onSelectionTotal]);
+ },[attempt,campaign,initialOrder,market,mode,onSave,onSaveBroadcast,onEditing,onSelectionTotal]);
 
  return <>{message&&<p role="status">{message}{error&&<> <button type="button" onClick={()=>{
   if(error==='revision')window.location.reload();
   else setAttempt(n=>n+1);
- }}>{error==='revision'?'Reload workbook':'Retry'}</button></>}</p>}<div className="wb-inline-heat-map" ref={host}>{menu}{actions}{showCosts&&<>{costs}{orderLink}</>}</div></>;
+ }}>{error==='revision'?'Reload workbook':'Retry'}</button></>}</p>}<div className="wb-inline-heat-map" ref={host}>{menu}{actions}{proposedTab}{showCosts&&<>{costs}{orderLink}</>}</div></>;
 }

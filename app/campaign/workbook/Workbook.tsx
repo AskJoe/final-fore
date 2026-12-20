@@ -6,6 +6,7 @@ import {type Market,type Edit,type Edits,duplicate,linesFor,validate,media,money
 import AddPlacement from './AddPlacement';
 import MarketNavigation from './MarketNavigation';
 import HeatMap from './HeatMap';
+import WorkingOrder from './WorkingOrder';
 import type {HeatMapDataset} from './view/dataset';
 import {spring,type Rating} from './spring';
 import {radioMarket,followUp,type Offer} from '@/lib/orders/radio-market';
@@ -40,6 +41,9 @@ export default function Workbook({live,heatMap,initialMarket,initial,initialOrde
  const [busy,setBusy]=useState(false),[status,setStatus]=useState('');
  const menu=useRef<HTMLDialogElement>(null);
  const [menuOpen,setMenuOpen]=useState(false);
+ const [proposed,setProposed]=useState(false);
+ const [compare,setCompare]=useState(false);
+ const [proposalDirty,setProposalDirty]=useState(false);
  const [checkedCost,setCheckedCost]=useState<{marketKey:string;amount:number;unpriced:boolean}>();
  const m=markets.find(x=>x.id===id)!;
  const marketKey=m.id+':'+m.revision;
@@ -105,16 +109,16 @@ export default function Workbook({live,heatMap,initialMarket,initial,initialOrde
   if(initial.some(x=>x.id===selected))setId(selected!);
  },[initial,campaign]);
  useEffect(()=>{
-  if(!draft&&!inlineEditing)return;
+  if(!draft&&!inlineEditing&&!proposalDirty)return;
   const guard=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=true};
   window.addEventListener('beforeunload',guard);
   return ()=>window.removeEventListener('beforeunload',guard);
- },[draft,inlineEditing]);
+ },[draft,inlineEditing,proposalDirty]);
  function choose(marketId:string){
   if(marketId===id){menu.current?.close();return}
-  if(busy||draft||inlineEditing){setStatus('Save or cancel this edit before switching markets.');return}
+  if(busy||draft||inlineEditing||proposalDirty){setStatus('Save or cancel this edit before switching markets.');return}
   menu.current?.close();
-  setAdding('');
+  setAdding('');setProposed(false);setCompare(false);
   try{sessionStorage.setItem('workbook-market:'+campaign,marketId)}catch{}
   setId(marketId);setStatus('');setRemoved([]);
   const u=new URL(location.href);u.searchParams.set('market',marketId);history.replaceState(null,'',u);
@@ -169,7 +173,24 @@ export default function Workbook({live,heatMap,initialMarket,initial,initialOrde
  const menuButton=<button type="button" slot="workbook-menu" className="wb-menu-toggle" aria-label="Menu" title="Menu"
   aria-haspopup="dialog" aria-expanded={menuOpen} aria-controls="wb-menu"
   onClick={()=>{menu.current?.showModal();setMenuOpen(true)}}><span aria-hidden="true">☰</span></button>;
+ function toggleProposal(open:boolean){
+  if(busy||draft||inlineEditing||(!open&&proposalDirty)){
+   setStatus('Save or cancel your edits before changing views.');
+   return;
+  }
+  setStatus('');
+  setProposed(open);
+ }
+ function toggleComparison(){
+  if(compare&&(busy||draft||inlineEditing)){
+   setStatus('Save or cancel your current order edits before leaving comparison.');
+   return;
+  }
+  setStatus('');
+  setCompare(value=>!value);
+ }
  const actions=<div slot="workbook-market-actions" className="wb-market-actions" aria-label={m.title+' order actions'}>
+  {!hasHeatMap&&live&&m.unified&&<button type="button" onClick={()=>toggleProposal(true)}>Frankie’s Proposed Order</button>}
   <a href={negotiationHref({campaignId:campaign,marketId:m.id})}
    onClick={event=>{if(draft||inlineEditing){event.preventDefault();setStatus('Save or cancel this edit before opening negotiations.')}}}>Negotiations</a>
   <a href={frankieHref({campaignId:campaign,marketId:m.id})} target="_blank" rel="noreferrer">Ask Frankie</a>
@@ -200,8 +221,23 @@ export default function Workbook({live,heatMap,initialMarket,initial,initialOrde
    </div>
   </dialog>
   <section id="workbook-order" role="tabpanel" aria-label={m.title}>
-  {showEditor&&<>
-  <div className="wb-head"><div className="wb-market-heading">{!hasHeatMap&&menuButton}<div><h2 id="workbook-market-title">{m.title}</h2><span>{m.flight} · {lines.length} placements · Revision {m.revision}</span></div></div>
+  {proposed&&<header className="wb-proposal-header">
+   <div>{menuButton}<h2>{m.title}</h2></div>
+   <nav aria-label="Order views">
+    <button type="button" onClick={()=>toggleProposal(false)}>Order</button>
+    <strong aria-current="page">Frankie’s Proposed Order</strong>
+   </nav>
+   <button type="button" aria-pressed={compare} onClick={toggleComparison}>Compare side by side</button>
+  </header>}
+  {proposed&&status&&<p role="status">{status}</p>}
+  <div className={proposed?'wb-proposal-split':''}>
+  <div className={proposed?'wb-proposal-pane':''} aria-label={proposed?(compare?'Current order':'Market offers'):undefined}>
+  {proposed&&compare&&<div className="wb-proposal-pane-heading">
+   <h3>Current order</h3>
+   {hasHeatMap&&!draft&&<button type="button" disabled={inlineEditing||busy} onClick={()=>setDraft(m.edits)}>Edit current placements</button>}
+  </div>}
+  {(!proposed||compare)&&showEditor&&<>
+  <div className="wb-head"><div className="wb-market-heading">{!hasHeatMap&&!proposed&&menuButton}<div><h2 id="workbook-market-title">{m.title}</h2><span>{m.flight} · {lines.length} placements · Revision {m.revision}</span></div></div>
    <div className="wb-edit"><span role="status">{!valid?'Check rates, amounts or weekly counts':status}</span>
     {m.unified&&!draft&&<a href={'/campaign/orders?'+scope+'&id='+m.order+'&marketId='+m.id}>Open saved order</a>}
     {live&&m.unified&&!draft&&<a href={'/campaign/digital-performance?id='+encodeURIComponent(m.order)+'&back=workbook'}>Digital performance</a>}
@@ -209,7 +245,7 @@ export default function Workbook({live,heatMap,initialMarket,initial,initialOrde
     {draft?<><button disabled={busy} onClick={()=>{setDraft(null);setRemoved([]);setStatus('')}}>Cancel</button><button className="primary" disabled={busy||!valid} onClick={commit}>{busy?'Saving…':'Save changes'}</button></>:<button className="primary" onClick={()=>setDraft(m.edits)}>Edit order</button>}
    </div>
   </div>
-  {!hasHeatMap&&<>{actions}{marketCosts}</>}
+  {!hasHeatMap&&<>{!proposed&&actions}{marketCosts}</>}
   <div className="wb-split">{media.map(g=>{const n=total(lines.filter(l=>l.group===g));return <div key={g}>{g} <b>{money(n)}</b> <span>{placed?(n/placed*100).toFixed(1):0}%</span></div>})}</div>
   {draft&&<p>Edit highlighted cells. Enter one spot count per week separated by spaces. {m.unified?'Changes save to the same order used by Ask Frankie.':'Changes save only to this local worksheet.'}</p>}
   {hidden.length>0&&<details className="wb-removed"><summary>Removed placements ({hidden.length})</summary>
@@ -267,16 +303,25 @@ export default function Workbook({live,heatMap,initialMarket,initial,initialOrde
    <p>This local copy uses the 35 review tabs. The separate campaign plan uses saved app orders. Its weather reserve is {money(appReserve)}. The sheet holds {money(sum(markets,'reserve'))}. Fresno follows the March 8 Mid flight in this view.</p>
    {!m.unified&&<><a href={'/campaign/orders?'+scope+'&id='+m.order+'&marketId='+m.id}>View the separate app order</a> · Ask Frankie uses that saved order. Workbook edits stay here.</>}</details></>}
   </>}
-  {hasHeatMap&&<>
-   {status&&<p role="status">{status}</p>}
+  {hasHeatMap&&(!proposed||!compare||!draft)&&<>
+   {!proposed&&status&&<p role="status">{status}</p>}
    <HeatMap key={marketKey} campaign={campaign} market={m} initialOrder={initialOrder}
     onSave={savePlacement} onEditing={setInlineEditing} onSelectionTotal={updateCheckedCost}
-    onSaveBroadcast={saveBroadcast} menu={menuButton} costs={marketCosts} actions={actions}
+    onSaveBroadcast={saveBroadcast} menu={proposed?null:menuButton} costs={marketCosts} actions={proposed?null:actions}
+    mode={proposed?(compare?'current':'research'):'normal'}
+    proposedTab={!proposed&&<button type="button" slot="workbook-proposed-tab" className="wb-proposed-tab"
+      onClick={()=>toggleProposal(true)}>Frankie’s Proposed Order</button>}
     orderLink={<span slot="workbook-order-link" style={{display:'inline-flex',gap:'1em',flexWrap:'wrap'}}>
       <a href={'/campaign/orders?'+scope+'&id='+m.order+'&marketId='+m.id}>Open saved order</a>
       <a href={'/api/orders?view=saved-pdf&id='+encodeURIComponent(m.order)+'&revision='+m.revision} download>Download saved PDF</a>
     </span>}/>
   </>}
+  </div>
+  {proposed&&<section className="wb-proposal-pane" aria-label="Frankie’s proposed order">
+   <div className="wb-proposal-pane-heading"><h3>Frankie’s Proposed Order</h3></div>
+   <WorkingOrder key={m.order} market={m} campaign={campaign} onDirty={setProposalDirty}/>
+  </section>}
+  </div>
   </section>
  </main>
 }

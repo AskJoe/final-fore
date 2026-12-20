@@ -386,6 +386,7 @@ select,.rFilters input,.applyLine input{border:1px solid #d7d3db;border-radius:6
 .heat-map-header h1 {margin:0;font-size:clamp(18px,1.55vw,24px)}
 .view-links {display:flex;flex-wrap:wrap;align-items:center;gap:3px}
 #views {margin-inline-start:auto;justify-content:end}
+#views ::slotted(.wb-proposed-tab) {white-space:nowrap}
 .view-links button {min-height:27px;padding:3px 5px;border:1px solid #dad6df;border-bottom:0;border-radius:5px 5px 0 0;color:var(--sub);font-size:12px}
 .view-links button:is(:hover,:focus-visible) {background:var(--soft);color:var(--action)}
 .view-links button[aria-pressed=true] {border-color:#c887a8;background:var(--wash);color:var(--action);box-shadow:inset 0 -2px var(--action)}
@@ -410,3 +411,8 @@ select,.rFilters input,.applyLine input{border:1px solid #d7d3db;border-radius:6
  #paneDivider {display:none}
  #grid {grid-template-columns:45px repeat(5,minmax(0,1fr)) 4px repeat(2,minmax(0,1fr))}
 }
+
+.proposal-research .space {display:block}
+.proposal-research #views,.proposal-research #paneDivider,.proposal-research #previewPane {display:none}
+
+.proposal-current .heat-map-header {display:none}
