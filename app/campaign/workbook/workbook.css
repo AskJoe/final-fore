@@ -161,3 +161,21 @@ body>main.wb{color:var(--ff-black);font:14px/1.42 'Helvetica Neue',Arial,sans-se
 @media print{.wb-menu-toggle,.wb-market-costs,.wb-menu{display:none!important}}
 
 .wb-inline-heat-map{display:block;width:100%;min-width:0}
+
+.wb-market-actions {
+ display:inline-flex;
+ align-items:center;
+ flex-wrap:wrap;
+ gap:4px 10px;
+}
+.wb-market-actions a {
+ display:inline-flex;
+ align-items:center;
+ min-height:28px;
+ padding:2px 7px;
+ border:1px solid #ded9e2;
+ border-radius:5px;
+ font-size:12px;
+ font-weight:650;
+ text-decoration:none;
+}

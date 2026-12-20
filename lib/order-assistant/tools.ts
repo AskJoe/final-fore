@@ -27,6 +27,7 @@ const changes=z.strictObject({sheet:z.enum(['tv','radio','digital']),add:z.array
 })).max(100),remove:z.array(z.string().min(1).max(100)).max(100)});
 const uri='ui://final-fore/market-order-v1.html';
 const campaignUri='ui://final-fore/campaign-planner-v3.html';
+const scopedCampaignUri='ui://final-fore/campaign-planner-v4.html';
 const label=z.string().trim().min(1).max(160);
 const marketInput={campaignId:label,marketId:label,revision:z.number().int().nonnegative(),media:z.enum(['Both','TV','Radio']).default('Both')};
 const read={readOnlyHint:true,destructiveHint:false,openWorldHint:false};
@@ -48,23 +49,33 @@ export function createMarketMcpServer(assistant:MarketOrderAssistant|null){
       'openai/widgetDescription':'Frankie’s current market and source-backed order change review.'},
   }]}));
   const planner=()=>new CampaignPlanner(market().runtime);
-  server.registerResource('campaign-planner',campaignUri,{mimeType:'text/html;profile=mcp-app'},async()=>({contents:[{
-    uri:campaignUri,mimeType:'text/html;profile=mcp-app',text:campaignWidgetHtml,_meta:{ui:{csp:{connectDomains:[],resourceDomains:[]}},
-      'openai/widgetDescription':'Choose regions and markets, compare broadcast offers, and review a proposed spot mix.'},
-  }]}));
+  for (const [name,resource] of [['campaign-planner',campaignUri],['scoped-campaign-planner',scopedCampaignUri]] as const) {
+    server.registerResource(name,resource,{mimeType:'text/html;profile=mcp-app'},async()=>({contents:[{
+      uri:resource,mimeType:'text/html;profile=mcp-app',text:campaignWidgetHtml,_meta:{ui:{csp:{connectDomains:[],resourceDomains:[]}},
+        'openai/widgetDescription':'Choose regions and markets, compare broadcast offers, and review a proposed spot mix.'},
+    }]}));
+  }
   server.registerTool('open_campaign_planner',{
     title:'Open campaign planner',
     description:'Use when someone asks Frankie to look at, review, or plan a campaign. Pass any campaign, regions, and markets the user names. The widget asks the user to check missing regions then markets.',
     inputSchema:z.strictObject({campaign:label.optional(),regions:z.array(label).max(20).optional(),markets:z.array(label).max(80).optional()}),
     annotations:read,_meta:{...oauth,ui:{resourceUri:campaignUri}},
   },async input=>result(await planner().picker(input)));
+  server.registerTool('open_scoped_campaign_planner',{
+    title:'Ask Frankie',
+    description:'Open Frankie from a campaign, region, or market page in Final Fore.',
+    inputSchema:z.strictObject({}), annotations:read,
+    _meta:{...oauth,ui:{resourceUri:scopedCampaignUri,visibility:['app']},'openai/ui':{entrypoints:[{type:'global'}]}},
+  },async()=>result(await planner().picker({})));
   server.registerTool('select_campaign_for_planner',{
     title:'Select campaign', description:'Load the campaign selected in the planner.',
-    inputSchema:z.strictObject({campaign:label}),annotations:read,_meta:{...oauth,ui:{visibility:['app']}},
+    inputSchema:z.strictObject({campaign:label.optional(),scope:z.strictObject({
+      campaignId:label,region:label.optional(),marketId:label.optional(),
+    }).optional()}).refine(input=>Boolean(input.campaign)!==Boolean(input.scope),'Choose a campaign or open a scoped view.'),annotations:read,_meta:{...oauth,ui:{visibility:['app']}},
   },async input=>result(await planner().picker(input)));
   server.registerTool('get_campaign_spots',{
     title:'Compare campaign spots',
-    description:'Use the campaign picker’s IDs and revision to list a market’s top 15 broadcast options by estimated impressions per spot and its separate TV negotiation shortlist. Includes verified prior-year paid rates and CPM when available, and flags higher current rates for negotiation. Offers and saved placements are distinct.',
+    description:'Use the campaign picker’s IDs and revision to list a market’s top 15 broadcast options by estimated impressions per spot and its separate TV negotiation shortlist. Includes verified prior-year paid rates and CPM when available, and flags higher current rates for negotiation. The negotiations field lists open rate comparisons for the saved order.',
     inputSchema:z.strictObject(marketInput),annotations:read,_meta:oauth,
   },async input=>result(await planner().spots(input)));
   server.registerTool('review_campaign_mix',{

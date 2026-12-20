@@ -118,3 +118,6 @@ body .campaign-shell small a{color:var(--campaign-link);font-weight:600;text-dec
  body .campaign-shell nav [aria-current=page]{color:var(--ff-black);border-color:var(--ff-magenta)}
  .campaign-page #campaign-main #campaign-actions #save-campaign:hover:not(:disabled){background:var(--ff-black)}
 }
+
+.regional-actions:not([hidden]){display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px 12px}
+.regional-actions a{color:var(--campaign-link);font-size:13px;font-weight:600}

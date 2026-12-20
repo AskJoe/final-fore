@@ -1,4 +1,6 @@
 import { App } from '@modelcontextprotocol/ext-apps';
+import { z } from 'zod/v4';
+import type { CampaignScope } from '../../lib/order-assistant/campaign-scope';
 import type { CampaignPlanner } from '../../lib/order-assistant/campaign-service';
 import type { MediaFilter, RadioPattern, RadioStrategy, Spot } from '../../lib/order-assistant/campaign-planning';
 import { defaultCampaignSort, nextCampaignSort, percentageChange, sortCampaignSpots, type CampaignSort, type SortKey } from './campaign-sort';
@@ -19,6 +21,8 @@ let picker: Picker | null = null;
 let state: State = { campaignId:'',regions:[],marketIds:[],active:'',step:'regions',selections:{} };
 let page: 'offers'|'tv'|'mix' = 'offers';
 let busy = false;
+let deepLink = '';
+let pendingScope: CampaignScope | undefined;
 let error = '';
 const days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const formatNumber = new Intl.NumberFormat('en-US');
@@ -79,12 +83,12 @@ async function run(task:()=>Promise<void>, status='Loading from Final Fore…') 
   render(status);
   try { await task(); }
   catch (err) { error=err instanceof Error?err.message:'Final Fore could not load this step.'; }
-  finally { busy=false;remember();render(); }
+  finally { busy=false;remember();render();openPendingScope(); }
 }
 
 function reset(campaign:Campaign, open:Picker) {
   const stored=host?.widgetState;
-  if (!state.campaignId && stored?.campaignId===campaign.id) {
+  if (!open.scope && !state.campaignId && stored?.campaignId===campaign.id) {
     const regions=new Set(campaign.regions.map(region=>region.id));
     const markets=new Set(campaign.markets.map(market=>market.id));
     state={...stored,regions:stored.regions.filter(id=>regions.has(id)),marketIds:stored.marketIds.filter(id=>markets.has(id))};
@@ -172,7 +176,9 @@ function renderPicker(campaign:Campaign) {
     void run(()=>loadOffers(state.active));
   },'primary');
   next.disabled=busy||!state.marketIds.length;
-  root.append(box,action('Back to regions',()=>{state.step='regions';remember();render();}),next);
+  root.append(box);
+  if (!picker?.scope?.region) root.append(action('Back to regions',()=>{state.step='regions';remember();render();}));
+  root.append(next);
 }
 
 function rateComparison(current:number|null,previous:number|null,year:number,showMissing:boolean) {
@@ -379,6 +385,20 @@ async function discuss(mix:Mix) {
   });
 }
 
+async function askAboutMarket(data:Offers) {
+  await run(async()=>{
+    const {id:campaignId,revision}=data.campaign;
+    const {id:marketId,region,orderRevision}=data.market;
+    await app.updateModelContext({structuredContent:{campaignId,revision,marketId,region,orderRevision}});
+    const message=await app.sendMessage({role:'user',content:[{type:'text',
+      text:'Frankie, help me review the saved '+data.market.name+' order for '+data.campaign.name+
+        '. Use get_campaign_spots with campaignId '+campaignId+', revision '+revision+' and marketId '+marketId+
+        '. Explain which saved rates need negotiation, using the published client rules. Leave the saved order as it is.'}],
+      ...(app.getHostCapabilities()?.experimental?.['openai/message']&&{_meta:{'openai/message':{target:'new',send:false}}})});
+    if (message.isError) throw new Error('ChatGPT could not open a conversation for this market.');
+  });
+}
+
 function renderSpots(campaign:Campaign) {
   const nav=element('nav',undefined,'market-nav');
   nav.setAttribute('aria-label','Selected markets');
@@ -400,6 +420,7 @@ function renderSpots(campaign:Campaign) {
   const chosen=selection(data.market.id);
   const info=element('p',dateRange(data.market.flight)+(data.market.orderRevision===null?' · No saved market order':' · Saved order revision '+data.market.orderRevision),'muted');
   root.append(info,action('Refresh offers',()=>{void run(()=>loadOffers(data.market.id));}));
+  if (picker?.scope) root.append(action('Ask Frankie about '+data.market.name,()=>{void askAboutMarket(data);}));
   const controls=element('div',undefined,'controls');
   const filter=element('select');
   filter.setAttribute('aria-label','Media');
@@ -484,10 +505,17 @@ function render(status='Loading from Final Fore…') {
   const header=element('header');
   header.append(element('h1',picker?.campaign?.name??'Campaign planner'));
   if (picker?.campaign) {
-    header.append(action('Change campaign',()=>{if(picker) picker={...picker,campaign:null};render();}));
-    if (state.step==='spots') header.append(action('Change regions or markets',()=>{state.step='regions';remember();render();}));
+    const scope=picker.scope;
+    if (!scope) header.append(action('Change campaign',()=>{if(picker) picker={...picker,campaign:null};render();}));
+    if (state.step==='spots' && !scope?.marketId) header.append(action(scope?.region?'Change markets':'Change regions or markets',()=>{
+      state.step=scope?.region?'markets':'regions';remember();render();
+    }));
   }
   root.append(header);
+  if (picker?.scope?.region) {
+    const market=picker.campaign?.markets.find(row=>row.id===picker?.scope?.marketId);
+    root.append(element('p','Working in '+(market?market.name+' · ':'')+picker.scope.region,'muted'));
+  }
   if (busy) {
     const feedback=element('p',status,'notice');
     feedback.setAttribute('role','status');
@@ -509,7 +537,39 @@ function render(status='Loading from Final Fore…') {
   else renderPicker(picker.campaign);
 }
 
+function openPendingScope() {
+  if (busy || !pendingScope) return;
+  const scope=pendingScope;
+  pendingScope=undefined;
+  picker=null;
+  void run(async()=>{
+    const initial=await call<Picker>('select_campaign_for_planner',{scope});
+    if (!initial.campaign || !initial.scope) throw new Error('This campaign scope is unavailable.');
+    picker=initial;
+    reset(initial.campaign,initial);
+    if (state.step==='spots' && state.active) await loadOffers(state.active);
+  });
+}
+
+function openLink(raw:unknown) {
+  if (typeof raw!=='string' || raw===deepLink) return;
+  const url=new URL(raw,'https://final-fore.invalid');
+  const campaignId=url.searchParams.get('campaignId');
+  if (url.pathname!=='/campaign-planner' || !campaignId) return;
+  deepLink=raw;
+  pendingScope={campaignId,region:url.searchParams.get('region')??undefined,marketId:url.searchParams.get('marketId')??undefined};
+  openPendingScope();
+}
+
+app.setNotificationHandler(z.object({method:z.literal('openai/notifications/navigate'),params:z.object({url:z.string()})}),
+  notification=>openLink(notification.params.url));
+function openHostLink(context: ReturnType<typeof app.getHostContext>) {
+  const link=context?.['openai/deepLink'];
+  if (link && typeof link==='object' && 'url' in link) openLink(link.url);
+}
+app.onhostcontextchanged=openHostLink;
 app.ontoolresult=event=>{
+  if (deepLink) return;
   if (event.isError) {
     error=event.content?.find(item=>item.type==='text')?.text??'Could not open the campaign planner.';
     render();
@@ -522,4 +582,4 @@ app.ontoolresult=event=>{
   render();
   if (initial.campaign && state.step==='spots' && state.active && !marketData.has(state.active)) void run(()=>loadOffers(state.active));
 };
-app.connect().catch(err=>{error=String(err);render();});
+app.connect().then(()=>openHostLink(app.getHostContext())).catch(err=>{error=String(err);render();});

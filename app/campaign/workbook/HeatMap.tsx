@@ -8,9 +8,9 @@ import {mountHeatMap} from './view/inline.generated.mjs';
 
 class OrderRevisionChanged extends Error {}
 
-export default function HeatMap({campaign,market,initialOrder,onSave,onEditing,onSelectionTotal,onSaveBroadcast,menu,costs,orderLink}:{
+export default function HeatMap({campaign,market,initialOrder,onSave,onEditing,onSelectionTotal,onSaveBroadcast,menu,costs,orderLink,actions}:{
  campaign:string;market:Market;initialOrder?:HeatMapDataset;onSave:(id:string,edit:Edit)=>Promise<string|null>;onEditing:(editing:boolean)=>void;
- onSelectionTotal:(amount:number,unpriced:boolean)=>void;menu:ReactNode;costs:ReactNode;orderLink:ReactNode;
+ onSelectionTotal:(amount:number,unpriced:boolean)=>void;menu:ReactNode;costs:ReactNode;orderLink:ReactNode;actions:ReactNode;
  onSaveBroadcast:(change:BroadcastChange)=>Promise<string|null>;
 }){
  const host=useRef<HTMLDivElement>(null);
@@ -99,5 +99,5 @@ export default function HeatMap({campaign,market,initialOrder,onSave,onEditing,o
  return <>{message&&<p role="status">{message}{error&&<> <button type="button" onClick={()=>{
   if(error==='revision')window.location.reload();
   else setAttempt(n=>n+1);
- }}>{error==='revision'?'Reload workbook':'Retry'}</button></>}</p>}<div className="wb-inline-heat-map" ref={host}>{menu}{showCosts&&<>{costs}{orderLink}</>}</div></>;
+ }}>{error==='revision'?'Reload workbook':'Retry'}</button></>}</p>}<div className="wb-inline-heat-map" ref={host}>{menu}{actions}{showCosts&&<>{costs}{orderLink}</>}</div></>;
 }

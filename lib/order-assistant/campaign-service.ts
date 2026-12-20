@@ -4,6 +4,7 @@ import { check, Conflict } from '../domain/types';
 import { publishedLibrary } from '../instruction-library/store';
 import { heatMapDataset } from '../orders/heat-map-dataset';
 import { marketOrderKey } from '../orders/market-order';
+import { orderNegotiations } from '../orders/negotiations';
 import { orderLineCharges } from '../orders/metrics';
 import { loadBuyingPolicy } from '../orders/order-policy';
 import type { OrderRuntime } from '../orders/runtime';
@@ -14,6 +15,7 @@ import { validOrderDate, type OrderDocument } from '../orders/store';
 import { verifiedInputs } from '../orders/verified-inputs';
 import { campaignKey } from '../service';
 import { StorageError } from '../store';
+import type { CampaignScope } from './campaign-scope';
 import { canonicalDigest } from './digest';
 import {
   campaignBuyingRules, coversFlight, intersectFlight, planMix, rankSpots,
@@ -26,7 +28,11 @@ type Market = {
   radioBudget: number | null; sharedBudget: boolean;
 };
 type Campaign = { id: string; name: string; clientId: string; year: number; revision: number; regions: Region[]; markets: Market[] };
-type PickerInput = { campaign?: string; regions?: string[]; markets?: string[] };
+type Picker = {
+  campaigns: Pick<Campaign,'id'|'name'|'year'>[]; campaign: Campaign | null;
+  selectedRegions: string[]; selectedMarkets: string[]; scope?: CampaignScope; message?: string;
+};
+type PickerInput = { campaign?: string; regions?: string[]; markets?: string[]; scope?: CampaignScope };
 type MarketInput = { campaignId: string; marketId: string; revision: number; media: MediaFilter };
 const unassigned = 'Unassigned';
 const media = { TV:'tv', Radio:'radio' } as const;
@@ -86,8 +92,23 @@ export class CampaignPlanner {
     return {campaigns:campaigns.sort((a,b) => b.year-a.year || a.name.localeCompare(b.name)), directory};
   }
 
-  async picker(input: PickerInput) {
+  async picker(input: PickerInput): Promise<Picker> {
     const {campaigns} = await this.catalog();
+    if (input.scope) {
+      const { campaignId, region, marketId } = input.scope;
+      const campaign = campaigns.find(row => row.id === campaignId);
+      check(campaign, 'This campaign is unavailable.');
+      const market = campaign.markets.find(row => row.id === marketId);
+      check(!marketId || market, 'This market is outside the campaign.');
+      check(!region || campaign.regions.some(row => row.id === region), 'This region is outside the campaign.');
+      check(!region || !market || market.region === region, 'This market is outside the region.');
+      return {
+        campaigns: [{ id: campaign.id, name: campaign.name, year: campaign.year }], campaign,
+        selectedRegions: market ? [market.region] : region ? [region] : [],
+        selectedMarkets: market ? [market.id] : [],
+        scope: { campaignId, region: market?.region ?? region, marketId },
+      };
+    }
     const exact = choose(campaigns,input.campaign?[input.campaign]:[])[0];
     const partial = input.campaign && normalize(input.campaign).length>=3
       ? campaigns.filter(campaign=>normalize(campaign.name).includes(normalize(input.campaign!))) : [];
@@ -198,7 +219,8 @@ export class CampaignPlanner {
     }));
     return {
       market:{...market,flight,orderRevision:saved?.revision??null}, campaign:{id:campaign.id,revision:campaign.revision,name:campaign.name,year:scope.year},
-      media:input.media, offers, tvNegotiation, savedLines, rules:enabled?campaignBuyingRules:[],
+      media:input.media, offers, tvNegotiation, savedLines,
+      negotiations:orderNegotiations(doc,history.records.map(row=>({...row.payload,source:row.source_ref}))), rules:enabled?campaignBuyingRules:[],
       offerRevision:canonicalDigest({offers,tvNegotiation,policy:policy.effective}),
       libraryRevision:library.client?.revision??null, enabled, policy:policy.effective,
       historyAvailable:history.records.length>0,

@@ -1,4 +1,5 @@
 'use client';
+import {frankieHref,negotiationHref} from '@/lib/order-assistant/campaign-scope';
 import CampaignHeader from '@/app/campaign/CampaignHeader';
 import {useCallback,useEffect,useState,useMemo,useRef,Fragment,type ReactNode} from 'react';
 import {type Market,type Edit,type Edits,duplicate,linesFor,validate,media,money} from './model';
@@ -168,6 +169,11 @@ export default function Workbook({live,heatMap,initialMarket,initial,initialOrde
  const menuButton=<button type="button" slot="workbook-menu" className="wb-menu-toggle" aria-label="Menu" title="Menu"
   aria-haspopup="dialog" aria-expanded={menuOpen} aria-controls="wb-menu"
   onClick={()=>{menu.current?.showModal();setMenuOpen(true)}}><span aria-hidden="true">☰</span></button>;
+ const actions=<div slot="workbook-market-actions" className="wb-market-actions" aria-label={m.title+' order actions'}>
+  <a href={negotiationHref({campaignId:campaign,marketId:m.id})}
+   onClick={event=>{if(draft||inlineEditing){event.preventDefault();setStatus('Save or cancel this edit before opening negotiations.')}}}>Negotiations</a>
+  <a href={frankieHref({campaignId:campaign,marketId:m.id})} target="_blank" rel="noreferrer">Ask Frankie</a>
+ </div>;
  const marketCosts=<dl slot="workbook-order-costs" className="wb-market-costs" aria-label={m.title+' market costs'}>
   <div title={sharedMarkets?'Budget shared with '+sharedMarkets:undefined}><dt>{sharedMarkets?'Shared available':'Available'}</dt><dd>{money(available)}</dd></div>
   <div><dt>Placed</dt><dd>{money(placed)}</dd></div>
@@ -190,7 +196,7 @@ export default function Workbook({live,heatMap,initialMarket,initial,initialOrde
     </details>
     <details className="wb-menu-section"><summary>Main navigation</summary>{children}</details>
     {menuOpen&&status&&<p role="status">{status}</p>}
-    <MarketNavigation markets={markets} active={m.id} onChoose={choose}/>
+    <MarketNavigation campaign={campaign} markets={markets} active={m.id} onChoose={choose}/>
    </div>
   </dialog>
   <section id="workbook-order" role="tabpanel" aria-label={m.title}>
@@ -203,7 +209,7 @@ export default function Workbook({live,heatMap,initialMarket,initial,initialOrde
     {draft?<><button disabled={busy} onClick={()=>{setDraft(null);setRemoved([]);setStatus('')}}>Cancel</button><button className="primary" disabled={busy||!valid} onClick={commit}>{busy?'Saving…':'Save changes'}</button></>:<button className="primary" onClick={()=>setDraft(m.edits)}>Edit order</button>}
    </div>
   </div>
-  {!hasHeatMap&&marketCosts}
+  {!hasHeatMap&&<>{actions}{marketCosts}</>}
   <div className="wb-split">{media.map(g=>{const n=total(lines.filter(l=>l.group===g));return <div key={g}>{g} <b>{money(n)}</b> <span>{placed?(n/placed*100).toFixed(1):0}%</span></div>})}</div>
   {draft&&<p>Edit highlighted cells. Enter one spot count per week separated by spaces. {m.unified?'Changes save to the same order used by Ask Frankie.':'Changes save only to this local worksheet.'}</p>}
   {hidden.length>0&&<details className="wb-removed"><summary>Removed placements ({hidden.length})</summary>
@@ -265,7 +271,7 @@ export default function Workbook({live,heatMap,initialMarket,initial,initialOrde
    {status&&<p role="status">{status}</p>}
    <HeatMap key={marketKey} campaign={campaign} market={m} initialOrder={initialOrder}
     onSave={savePlacement} onEditing={setInlineEditing} onSelectionTotal={updateCheckedCost}
-    onSaveBroadcast={saveBroadcast} menu={menuButton} costs={marketCosts}
+    onSaveBroadcast={saveBroadcast} menu={menuButton} costs={marketCosts} actions={actions}
     orderLink={<span slot="workbook-order-link" style={{display:'inline-flex',gap:'1em',flexWrap:'wrap'}}>
       <a href={'/campaign/orders?'+scope+'&id='+m.order+'&marketId='+m.id}>Open saved order</a>
       <a href={'/api/orders?view=saved-pdf&id='+encodeURIComponent(m.order)+'&revision='+m.revision} download>Download saved PDF</a>

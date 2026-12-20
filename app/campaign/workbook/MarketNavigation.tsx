@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState,type KeyboardEvent} from 'react';
+import {frankieHref,negotiationHref} from '@/lib/order-assistant/campaign-scope';
 import type {Market} from './model';
 
 type MarketTab=Pick<Market,'id'|'title'|'region'>;
@@ -52,8 +53,8 @@ function MarketFilter({label,options,selected,onChange,searchable=false}:{
  </details>;
 }
 
-export default function MarketNavigation({markets,active,onChoose}:{
- markets:MarketTab[];active:string;onChoose:(marketId:string)=>void;
+export default function MarketNavigation({campaign,markets,active,onChoose}:{
+ campaign:string;markets:MarketTab[];active:string;onChoose:(marketId:string)=>void;
 }){
  const [regions,setRegions]=useState<string[]>([]);
  const [marketIds,setMarketIds]=useState<string[]>([]);
@@ -83,6 +84,10 @@ export default function MarketNavigation({markets,active,onChoose}:{
    <MarketFilter label="Markets" options={ordered.map(m=>({id:m.id,label:m.title,detail:regionName(m.region)}))}
     selected={marketIds} onChange={setMarketIds} searchable/>
   </div>
+  {regions.map(region=><div className="wb-market-actions" key={region}>
+   <a href={negotiationHref({campaignId:campaign,region})}>{region} negotiations</a>
+   <a href={frankieHref({campaignId:campaign,region})} target="_blank" rel="noreferrer">Ask Frankie about {region}</a>
+  </div>)}
   {visible.length>0?<div className="wb-market-tabs" role="tablist" aria-label="Campaign markets" aria-orientation="vertical" ref={tabs}
    onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))setFocused(undefined)}}>
    {visible.map((market,index)=><button type="button" key={market.id} role="tab" aria-selected={active===market.id}

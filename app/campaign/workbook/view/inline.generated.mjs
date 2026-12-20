@@ -14,6 +14,7 @@ function Qa(u,m){if(!Number.isSafeInteger(u*1e4)||u<0||!Number.isInteger(u)||!Nu
    <button type="button" data-view="campaign" id="flightName">Campaign</button>
    <button type="button" data-view="order" aria-controls="orderPane">Order</button>
   </div>
+  <slot name="workbook-market-actions"></slot>
  </div>
  <section id="shows" aria-label="Shows by time" hidden>
   <aside class="weekIndex">

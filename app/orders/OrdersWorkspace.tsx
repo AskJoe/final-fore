@@ -336,6 +336,8 @@ export default function OrdersWorkspace({ initialOrderId, initialClientId, initi
   if(client)calendarParams.set('clientId',client.id);
   const inCampaign=campaignId&&(!initialClientId||!client||client.id===initialClientId)&&(!initialYear||year===initialYear);
   if(inCampaign)calendarParams.set('campaignId',campaignId);
+  const editorMarkets=editor?.marketIds;
+  const currentMarket=editorMarkets?.length===1?editorMarkets[0]:undefined;
   const guardLeave = (event: React.MouseEvent<HTMLAnchorElement>) => {
     if (dirty || operation) { event.preventDefault(); move(() => {}); }
   };
@@ -363,7 +365,7 @@ export default function OrdersWorkspace({ initialOrderId, initialClientId, initi
   </>;
   return <OrderFeedbackContext.Provider value={error}><div className="orders-workspace" role="region" aria-label="Orders">
     <CampaignHeader title={(inCampaign&&campaignName)||[client?.name,year].filter(Boolean).join(' · ')}
-      current={calendar?'calendar':'orders'} scope={calendarParams} guard={guardLeave} onCalendar={closeEditor}/>
+      current={calendar?'calendar':'orders'} scope={calendarParams} currentMarket={currentMarket} guard={guardLeave} onCalendar={closeEditor}/>
     {error && <div className="ow-feedback" role="alert">{error}</div>}
     {notice && <div className="ow-feedback ow-success" role="status">{notice}</div>}
     {workspace.error && <div className="ow-feedback" role="alert">{workspace.error} <button type="button" onClick={workspace.retry}>Retry</button></div>}

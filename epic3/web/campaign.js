@@ -54,6 +54,11 @@ function buttons(){
   $('campaign-calendar').href=calendarUrl();
   $('campaign-checklist').hidden=!draft.id;
   $('campaign-checklist').href=checklistUrl();
+  for(const [id,path] of [['campaign-negotiations','negotiations'],['campaign-frankie','ask-frankie']]){
+   const link=$(id);link.hidden=!draft.id;
+   link.href=campaignToolUrl(path);
+  }
+  regionalActions();
   $('order-list').href=ordersUrl();$('order-history').href=ordersUrl(null,'historical');
   document.querySelectorAll('a.market-order').forEach(link=>{link.href=ordersUrl(link.closest('[data-market]').dataset.market);});
  }
@@ -62,6 +67,23 @@ function campaignScope(){
  const params=new URLSearchParams({clientId:draft.clientId==='weed-man'?'epic3':draft.clientId,year:String(draft.year),workflow});
  if(draft.id)params.set('campaignId',draft.id);
  return params;
+}
+function campaignToolUrl(path,region){
+ const params=new URLSearchParams({campaignId:draft.id||''});
+ if(region)params.set('region',region==='unassigned'?'Unassigned':region);
+ return '/campaign/'+path+'?'+params;
+}
+function regionalActions(){
+ const region=$('region-filter').value;
+ const visible=Boolean(draft?.id&&region&&draft.markets.some(row=>(row.region||'unassigned')===region));
+ $('regional-actions').hidden=!visible;
+ if(visible){
+  const label=region==='unassigned'?'Unassigned':region;
+  $('region-negotiations').href=campaignToolUrl('negotiations',region);
+  $('region-negotiations').textContent=label+' negotiations';
+  $('region-frankie').href=campaignToolUrl('ask-frankie',region);
+  $('region-frankie').textContent='Ask Frankie about '+label;
+ }
 }
 function calendarUrl(){return '/campaign/calendar?'+campaignScope();}
 function checklistUrl(){return '/campaign/checklist?'+campaignScope();}
@@ -111,7 +133,7 @@ function cacheCampaignView(){
 }
 function restoreCampaignView(fresh=false){
  let saved=null;try{if(!fresh)saved=JSON.parse(localStorage.getItem('ffm.campaign.view.v1.'+(draft.id||'new'))||'null');}catch{}
- $('market-search').value=saved?.search||'';$('region-filter').value=saved?.region||'';renderRows();
+ $('market-search').value=saved?.search||'';$('region-filter').value=saved?.region||'';regionalActions();renderRows();
 }
 function queueAutosave(){clearTimeout(autosaveTimer);autosaveTimer=setTimeout(()=>saveCampaign(),700);}
 function markDirty(){dirty=true;editVersion++;status('Saving…');buttons();queueMicrotask(cacheRecovery);queueAutosave();}
@@ -384,7 +406,7 @@ for(const [id,key] of [['campaign-name','name'],['campaign-year','year'],['campa
  input.addEventListener('change',commit);
  if(key==='budget')input.addEventListener('blur',commit);
 }
-$('market-search').addEventListener('input',()=>{renderRows();cacheCampaignView();});$('region-filter').addEventListener('change',()=>{renderRows();cacheCampaignView();});
+$('market-search').addEventListener('input',()=>{renderRows();cacheCampaignView();});$('region-filter').addEventListener('change',()=>{renderRows();regionalActions();cacheCampaignView();});
 $('new-campaign').addEventListener('click',async()=>{
  if(await flushCampaign())location.assign('/campaigns?create=1');
 });
