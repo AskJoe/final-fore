@@ -28,9 +28,9 @@ export function workbookHeatMapEnabled(){
  return process.env.FINAL_FORE_WORKBOOK_HEAT_MAP!=='0';
 }
 
-export async function marketOrderId(market:string){
+export async function marketOrderId(market:string,clientId:string,year:number){
  const {marketOrderKey}=await import('@/lib/orders/market-order');
- const {data}=await ordersAdmin().from('ff_order_drafts').select('id').eq('client_id','epic3')
-  .eq('workflow','broadcast').eq('year',2027).eq('origin_key',marketOrderKey('epic3',2027,market)).single().throwOnError();
+ const {data}=await ordersAdmin().from('ff_order_drafts').select('id').eq('client_id',clientId)
+  .eq('workflow','broadcast').eq('year',year).eq('origin_key',marketOrderKey(clientId,year,market)).single().throwOnError();
  return String(data!.id);
 }

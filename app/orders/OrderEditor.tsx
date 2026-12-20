@@ -13,7 +13,7 @@ import { orderPdfMarkup } from '@/lib/orders/print-markup';
 import { orderVendorGroups, orderVendorLabel } from '@/lib/orders/vendor-groups';
 import type { ResearchView } from '@/lib/order-assistant/types';
 import { displayTime, OrdersDialog, type ClientOption, type MarketOption, type Mutate } from './OrderCalendar';
-import { OrderResearch, ordersJson, ordersUrl, PriorBilling, quantity, Source, usd, type BillingReference } from './OrdersCatalog';
+import { OrderResearch, ordersUrl, PriorBilling, quantity, Source, usd, type BillingReference } from './OrdersCatalog';
 
 export type OpenOrder = {
   document: OrderDocument; clientId: string; year: number; workflow: OrderWorkflow; marketIds: string[];
@@ -125,7 +125,7 @@ function PaperValue({ value, placement, type = 'text', label, changed, readOnly,
 }
 
 const sheetHeaders = ['date', 'number', 'vendor', 'rep', 'terms', 'clientName', 'buyer', 'buyerEmail', 'billing', 'start', 'end', 'notes'] as const;
-type SheetColumn = { key: Exclude<keyof OrderLine, 'noCharge' | 'source' | 'workbook'> | 'managementFee' | 'amountDue'; title: string; type?: FieldType; max?: number };
+type SheetColumn = { key: Exclude<keyof OrderLine, 'noCharge' | 'source' | 'workbook' | 'spotAssignments' | 'rateApproval'> | 'managementFee' | 'amountDue'; title: string; type?: FieldType; max?: number };
 const sheetPlacements: SheetColumn[] = [
   { key: 'station', title: 'Station' }, { key: 'program', title: 'Placement / program' },
   { key: 'rate', title: 'Booked rate', type: 'money' },
@@ -181,7 +181,9 @@ function OrderSpreadsheet({ clientId,lines, markets, marketIds, digital, shared,
 }) {
   const name = digital ? 'Digital' : 'Broadcast';
   const year=useContext(DraftYear);
-  const evidence=useOrdersQuery<BroadcastEvidence[]>(!digital&&year===2027&&clientId==='epic3'?
+  const [crossCheck,setCrossCheck]=useState(false);
+  const canCrossCheck=!digital&&year===2027&&clientId==='epic3';
+  const evidence=useOrdersQuery<BroadcastEvidence[]>(crossCheck&&canCrossCheck?
     ordersUrl({view:'broadcast-comparisons',year,clientId,marketId:marketIds.length===1?marketIds[0]:undefined}):'');
   const columns = digital ? digitalPlacements : sheetPlacements;
   const multiMarket = marketIds.length > 1;
@@ -192,7 +194,10 @@ function OrderSpreadsheet({ clientId,lines, markets, marketIds, digital, shared,
   return <section className="ow-placement-sheet" aria-label={name + ' placements'}>
     <div className="ow-sheet-toolbar">
       <h3>{name} placements</h3>
-      {evidence.error&&<button type="button" onClick={evidence.retry}>Retry comparisons</button>}
+      {canCrossCheck&&<button type="button" className="ow-link" aria-pressed={crossCheck} onClick={()=>setCrossCheck(open=>!open)}>
+        {crossCheck?'Hide source comparison':'Cross-check source records'}
+      </button>}
+      {crossCheck&&evidence.error&&<button type="button" onClick={evidence.retry}>Retry comparisons</button>}
       <span>{lines.length} {lines.length === 1 ? 'placement' : 'placements'}</span>
       {shared && <span className="ow-placement-access">{readOnly ? 'View only' : 'Editing'}</span>}
       {!readOnly && <button type="button" className="ow-link" onClick={onAdd}>+ Add row</button>}
@@ -228,7 +233,7 @@ function OrderSpreadsheet({ clientId,lines, markets, marketIds, digital, shared,
               title={value == null ? missingSource : undefined}>
               {key==='notes'&&!digital?<div className="ow-rate-comparison">
                 {line.notes&&<div>{line.notes}</div>}
-                {line.workbook?.internalNotes?<div>{line.workbook.internalNotes}</div>:evidence.value&&<div>{comparison(line,year,evidence.value)}</div>}
+                {line.workbook?.internalNotes?<div>{line.workbook.internalNotes}</div>:crossCheck&&evidence.value&&<div>{comparison(line,year,evidence.value)}</div>}
               </div>:<PaperValue spreadsheet placement={key==='program'?line:undefined} fieldKey={'line:'+line.id+':'+key} value={value} label={title + ', line ' + (index + 1)} type={type} max={max}
                 readOnly={readOnly || formula} onChange={next => onLine(line.id, { [key]: next })} />}
             </td>;
@@ -535,7 +540,6 @@ export function OrderEditor({ selection, client, markets, canEdit, busy, fromCal
   const readOnly=immutable || !!order && !researchState.ready || researchState.viewConflict || applying;
   const dirty=researchState.saving || !!researchState.error || sync.dirty || recoveryConflict || Object.keys(recoveryFields).length>0 || researchState.status.phase==='pending' || researchState.status.phase==='saving' || researchState.status.phase==='error';
   const [editorError,setEditorError]=useState('');
-  const [loadingPriorDigital, setLoadingPriorDigital] = useState(false);
   const [launching,setLaunching]=useState(false);
   const researchView=useRef<ResearchView>({sheet:sheet==='digital'?'digital':sheet==='radio'?'radio':'tv'});
   const launchContext=useRef<string|null>(null);
@@ -604,29 +608,6 @@ export function OrderEditor({ selection, client, markets, canEdit, busy, fromCal
   const source = (order?.seed ?? selection.seed) as { id?: string; title?: string; url?: string; orderNumber?: string; year?: number;
     related?: { id: string; title?: string; url?: string }[]; billing?: BillingReference | null } | null | undefined;
   const hasLineSource = !!sourceLine?.source?.facts?.length;
-  const priorDigitalYear = marketOrder && digitalSection && order && !readOnly &&
-    !document.lines.some(line => line.media === 'Digital') ? source?.year : undefined;
-
-  async function usePriorDigital() {
-    if (!priorDigitalYear || busy || loadingPriorDigital) return;
-    setLoadingPriorDigital(true);
-    setEditorError('');
-    try {
-      const template = await fetch(ordersUrl({
-        view: 'seed', clientId: selection.clientId, year: selection.year,
-        marketId: selection.marketIds[0], workflow: selection.workflow,
-      }), { cache: 'no-store' }).then(ordersJson<OpenOrder>);
-      const lines = template.document.lines.filter(line => line.media === 'Digital' && line.source?.year === priorDigitalYear);
-      if (!lines.length) throw new Error('No prior Digital placements were found for this market.');
-      setDocument(current => current.lines.some(line => line.media === 'Digital')
-        ? current : { ...current, lines: [...current.lines, ...lines] });
-    } catch (error) {
-      setEditorError(error instanceof Error ? error.message : 'Could not load prior Digital placements.');
-    } finally {
-      setLoadingPriorDigital(false);
-    }
-  }
-
   const leave=useRef(saveAndLeave);leave.current=saveAndLeave;
   const unsaved=useRef(dirty);unsaved.current=dirty;
   useEffect(()=>{
@@ -812,8 +793,6 @@ export function OrderEditor({ selection, client, markets, canEdit, busy, fromCal
       {marketOrder && digitalSection && order && selection.clientId==='epic3' && <a className="ow-link"
         href={'/campaign/digital-performance?id='+encodeURIComponent(order.id)}
         target="_blank" rel="noopener">Digital performance ↗</a>}
-      {priorDigitalYear && <button type="button" className="ow-link" disabled={busy || loadingPriorDigital}
-        onClick={() => void usePriorDigital()}>{loadingPriorDigital ? 'Loading prior placements…' : `Use ${priorDigitalYear} Digital placements`}</button>}
       {selection.workflow === 'broadcast' && <div className="ow-order-views" role="group" aria-label="Order view">
         <button type="button" aria-pressed={!spreadsheet} onClick={() => setSpreadsheet(false)}>Order view</button>
         <button type="button" aria-pressed={spreadsheet} onClick={() => setSpreadsheet(true)}>Spreadsheet view</button>
@@ -832,6 +811,8 @@ export function OrderEditor({ selection, client, markets, canEdit, busy, fromCal
         {canEdit && order.sent && <button type="button" disabled={busy} onClick={() => setSend('correct')}>Correct send record</button>}
         {canEdit && <button type="button" disabled={busy} onClick={() => confirm('revision')}>Create revision</button>}
       </>}
+      {order && !issue && <a className="ow-link" href={ordersUrl({view:'saved-pdf',id:order.id,revision:String(order.revision)})}
+        download>Download saved draft PDF</a>}
       {order && canEdit && !issue && <>
         {broadcast && <button type="button" className="ow-link" disabled={busy || dirty || readOnly}
           onClick={() => confirm('send')}>Send order</button>}

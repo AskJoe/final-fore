@@ -1,21 +1,23 @@
-import {radioMarket,followUp,type Offer} from '../orders/radio-market';
+import {publishedLibrary} from '../instruction-library/store';
+import {loadBuyingPolicy} from '../orders/order-policy';
+import {verifiedInputs} from "../orders/verified-inputs";
+import {checkBuyingPolicy} from '../orders/quote-check';
+import {followUp,type Offer} from '../orders/radio-market';
 import {stationBooks} from '../orders/station-books';
 import {ratingReview} from '../orders/ratings-review';
 import { loadBuyPerformance, loadDigitalPerformance, type PerformancePeriod } from '../orders/digital-performance';
 import { createHmac,randomUUID } from 'node:crypto';
 import { canonicalDigest as digest } from './digest';
 import { projectDocument,projectLine,projectResearchPage } from './projection';
-import { loadOrderArchive, loadOrderArchiveDigest } from '../orders/archive-source';
 import assignments from '../../data/research-assignment-seed.json';
 import { AccessError } from '../access';
 import { check,Conflict,object } from '../domain/types';
-import { CHANNEL_CATALOG, MARKETS } from '../domain/catalogs';
+import { MARKETS } from '../domain/catalogs';
 import { StorageError } from '../store';
 import type { OrderRuntime } from '../orders/runtime';
 import { loadOrderResearch } from '../orders/research-service';
 import { stateCommand } from '../orders/research-state';
 import { orderLineAmount, orderTotal,type OrderDetail, type OrderLine } from '../orders/store';
-import { archiveOrderSeed } from '../orders/sources';
 import { orderVendorGroups } from '../orders/vendor-groups';
 import { selectedResearchKeys } from '../orders/research-selection';
 import mapping from '../../data/research-market-links.json';
@@ -84,12 +86,18 @@ export class MarketOrderAssistant {
   async versions(marketId:string):Promise<SourceVersions>{
     const {data,error}=await this.runtime.admin.rpc('ff_order_assistant_versions',{p_market:marketId});
     storage(error,'Could not verify current research. Try again.');
-    return {database:data,build:digest({mapping,assignments,markets:MARKETS,digital:CHANNEL_CATALOG,archive:await loadOrderArchiveDigest(),
-      version:'market-order-4',radioDirectory:radioMarket(marketId,2027)})};
+    return {database:data,build:digest({mapping,assignments,markets:MARKETS,
+      version:'market-order-6'})};
   }
   async read(contextId:string){
     const {context,order}=await this.scoped(contextId);
-    const [state,sources]=await Promise.all([stateCommand(this.runtime,order.id,'get'),this.versions(context.marketId)]);
+    const [state,sources]=await Promise.all([
+      stateCommand(this.runtime,order.id,'get'),this.versions(context.marketId),
+    ]);
+    const library=await publishedLibrary(this.runtime.admin,context.clientId);
+    if(digest(library.versions)!==digest(sources.database.library??{}))
+      throw new Conflict('Published instructions changed. Reopen the order context.');
+    const policy=await loadBuyingPolicy(this.runtime.admin,context,library.client);
     const stamp:RevisionStamp={order:order.revision,research:state.revision,view:state.viewRevision,sources};
     const broadcast=order.document.lines.filter(l=>l.media!=='Digital'&&l.marketId===context.marketId);
     const offers:Offer[]=[];
@@ -104,10 +112,12 @@ export class MarketOrderAssistant {
     if(broadcast.length&&order.clientId==='epic3'&&(await this.runtime.orders.readOrder(order.id))?.revision!==order.revision)
       throw new Conflict('Order changed during ratings review. Refresh the order.');
     // Do not expose storage paths, PDF artifacts, historical attachments, or other markets to the model.
-    return {context,ratingsReview:ratings,
-      radioDirectory:order.clientId==='epic3'?radioMarket(context.marketId,order.year):null,
+    return {context, instructionLibrary:library,
+      effectiveBuyingPolicy:policy.effective,buyingPolicySources:policy.sources,
+      buyingPolicy:policy.market.records[0]??null,
+      buyingPolicyAvailability:Object.keys(policy.effective).length?'available':policy.market.available?'missing':'unconfigured',ratingsReview:ratings,
       radioOffers:ratings===null?null:offers,
-      buyerReview:broadcast.map(l=>({lineId:l.id,savedRateCents:l.rate,matchCeiling:l.workbook?.target||null,
+      buyerReview:broadcast.map(l=>({lineId:l.id,savedRateCents:l.rate,
         status:followUp(l.workbook?.terms??'',(l.workbook?.internalNotes??'')+' '+l.notes)})),marketName:String(MARKETS[context.marketId]?.name??context.marketId),
       order:{id:order.id,revision:order.revision,document:projectDocument(order.document),total:orderTotal(order.document),finalized:!!order.currentIssue},
       shortlist:state.shortlist,view:this.contextView(context,state.view),hasIncompleteFields:!!state.recovery,
@@ -148,9 +158,12 @@ export class MarketOrderAssistant {
     const {context,order}=await this.scoped(contextId);
     const scope={clientId:order.clientId,marketId:context.marketId,year:order.year};
     const before=await this.versions(context.marketId);
-    const [{data:directory},archive]=await Promise.all([this.runtime.share.directory(),loadOrderArchive()]);
-    const sample=archive && archive.year===scope.year-1 ? archiveOrderSeed(archive,directory,{...scope,
-      marketIds:[scope.marketId],workflow:'broadcast',archiveId:''}) : null;
+    const historyScope={...scope,year:scope.year-1};
+    const [{data:directory},broadcastHistory,digitalHistory]=await Promise.all([
+      this.runtime.share.directory(),
+      verifiedInputs(this.runtime.admin,historyScope,'past-broadcast'),
+      verifiedInputs(this.runtime.admin,historyScope,'past-digital'),
+    ]);
     const research=await Promise.all((['tv','radio'] as const).map(async sheet=>{
       const data=await loadOrderResearch(directory,new URLSearchParams({workflow:'broadcast',sheet,quoteFilters:'1'}),
         this.runtime.supabase,scope,{includeMarketCoverage:true},this.runtime.researchApiKey);
@@ -166,9 +179,13 @@ export class MarketOrderAssistant {
         amount:orderLineAmount(line),impressions:line.impressions,source:line.source?.label,locator:line.source?.locator})),
     }));
     const placementLines=order.document.lines;
+    const history=[
+      ...broadcastHistory.records.map(record=>({id:record.id,medium:record.payload.media,source:record.source_ref,...record.payload})),
+      ...digitalHistory.records.map(record=>({id:record.id,medium:'Digital' as const,source:record.source_ref,...record.payload})),
+    ];
     return {marketId:context.marketId,marketName:String(MARKETS[context.marketId]?.name??context.marketId),orderYear:order.year,
-      scope:'whole_market',archiveAvailability:archive?'available':'unconfigured',
-      sample:archive && sample?.lines.length ? {year:archive.year,groups:group(sample.lines),placementCount:sample.lines.length} : null,
+      scope:'whole_market',archiveAvailability:history.length?'available':broadcastHistory.available&&digitalHistory.available?'missing':'unconfigured',
+      sample:history.length?{year:historyScope.year,placements:history,placementCount:history.length}:null,
       currentOrder:{revision:order.revision,groups:group(placementLines),placementCount:placementLines.length},
       research,sources:after,checkedAt:new Date().toISOString()};
   }
@@ -179,6 +196,7 @@ export class MarketOrderAssistant {
     const differentSheet=object(override)&&override.sheet!==undefined&&override.sheet!==current.sheet;
     const view=cleanResearchView({...(!wholeMarket&&!differentSheet ? current : {sheet:current.sheet}),...override as object});
     const before=await this.versions(context.marketId);
+    check(view.sheet!=='station-history','Use the verified prior order comparison for historical rates.');
     const result=await this.research(order,view);
     const after=await this.versions(context.marketId);
     if(digest(before)!==digest(after))throw new Conflict('Research changed while loading. Read it again.');
@@ -231,6 +249,13 @@ export class MarketOrderAssistant {
     }
     const rows=changes.add.length?await this.rows(contextId,changes.sheet,[...new Set(changes.add.map(item=>item.rowId))]):[];
     const after=buildOrderChanges(order,changes,rows,randomUUID);
+    const savedIds=new Set(order.document.lines.map(line=>line.id));
+    for(const line of after.lines){
+      if(savedIds.has(line.id))continue;
+      check(line.media==='Digital'?line.amount!==null:line.rate!==null&&line.start&&line.end,
+        'The database is missing verified pricing or effective dates for '+line.program+'.');
+      checkBuyingPolicy(current.effectiveBuyingPolicy,line);
+    }
     if(digest(await this.versions(current.context.marketId))!==digest(stamp.sources))throw new Conflict('Research changed. Review again.');
     const proposal:MarketProposal={id:randomUUID(),contextId,orderId:order.id,userId:this.runtime.user.id,stamp,changes,
       before:order.document,after,hash:'',status:'pending',operationId,createdAt:new Date().toISOString()};
@@ -286,7 +311,7 @@ export class MarketOrderAssistant {
     const sources=await this.versions(context.marketId);
     if(proposal.status!=='applied'){
       const current=await this.read(contextId);
-      if(digest(current.stamp)!==digest(proposal.stamp))throw new Conflict('Order or research changed. Review an updated proposal.');
+      if(digest(current.stamp)!==digest(proposal.stamp))throw new Conflict('The order, research, or published guidance changed. Review an updated proposal.');
       check(!current.hasIncompleteFields,'Correct incomplete fields before applying changes.');
       if(proposal.undoOf){
         const original=await this.proposalForOrder(order.id,proposal.undoOf);

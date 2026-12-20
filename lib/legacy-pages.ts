@@ -71,7 +71,8 @@ export async function legacyAsset(name:string) {
       content=content.replace('data-tab="campaign"','data-tab="campaign" aria-current="page"');
     }
     const links=[['clients','Clients'],['vendors','Vendors']].map(([id,label])=>`<a class="workbook-tab" href="/${id}.html" aria-label="${label}" title="${label}"${name===id+'.html'?' aria-current="page"':''}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 17V6l7-3 7 3v11H3M7 8v1M13 8v1M7 12v1M13 12v1"/></svg><span class="nav-label">${label}</span></a>`).join('')+'<a class="workbook-tab" href="/research/new" aria-label="Research" title="Research"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5h16v11H2zM2 5l8 6 8-6"/></svg><span class="nav-label">Research</span></a>';
-    content=content.replace(/(<nav class="workbook-nav"[^>]*>[\s\S]*?)(<\/nav>)/,(_,navigation,close)=>navigation+links+close);
+    const libraryLink='<a class="workbook-tab" href="/instruction-library" aria-label="Frankie library" title="Frankie library"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h5a2 2 0 0 1 2 2v11a3 3 0 0 0-3-2H3Zm7 2a2 2 0 0 1 2-2h5v11h-4a3 3 0 0 0-3 2"/></svg><span class="nav-label">Frankie library</span></a>';
+    content=content.replace(/(<nav class="workbook-nav"[^>]*>[\s\S]*?)(<\/nav>)/,(_,navigation,close)=>navigation+links+libraryLink+close);
     content=content.replace('<div class="sidebar-brand"><span class="sidebar-mark" aria-hidden="true">ff</span><div><strong>Final Fore</strong><span>Weed Man</span></div></div>',sidebarBrand);
     content=content.replace('<html lang="en">','<html lang="en" class="ff-workspace">')
       .replace(/<link rel="icon" href="\/favicon\.svg"(?: type="image\/svg\+xml")?>/,brandIcon)

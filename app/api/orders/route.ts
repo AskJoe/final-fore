@@ -1,7 +1,8 @@
+import {loadBuyingPolicy} from '@/lib/orders/order-policy';
 import { createHash } from 'node:crypto';
 import type {BroadcastEvidence} from '@/lib/orders/broadcast-comparison';
 import {readFile} from 'node:fs/promises';
-import { AccessError, requireMember } from '@/lib/access';
+import { AccessError } from '@/lib/access';
 import { MARKETS } from '@/lib/domain/catalogs';
 import type { Directory } from '@/lib/domain/directory';
 import { check, Conflict, object, today, type Data } from '@/lib/domain/types';
@@ -9,13 +10,14 @@ import { failure, json, privateHeaders, sameOrigin } from '@/lib/http';
 import { ORDER_PDF_VERSION, renderOrderPdf } from '@/lib/orders/pdf';
 import { isMarketOrder, marketOrderKey } from '@/lib/orders/market-order';
 import { orderMediaTotals } from '@/lib/orders/metrics';
-import { attestLine, verifyDraftSources } from '@/lib/orders/provenance';
+import { verifyDraftSources } from '@/lib/orders/provenance';
 import { archiveOrderSeed, loadOrderArchive, marketBroadcastHistory, orderOpportunities, searchOrderArchive, type ResearchQuery } from '@/lib/orders/sources';
 import { cleanOrderDocument, orderStore, orderTotal, validateOrderForIssue, type OrderAction, type OrderDocument, type OrderLine } from '@/lib/orders/store';
 import { campaignKey, orderKey, Service } from '@/lib/service';
 import { StorageError } from '@/lib/store';
 import { orderRuntime as context, ordersSecret } from '@/lib/orders/runtime';
 import { loadOrderResearch } from '@/lib/orders/research-service';
+import { verifyChangedOrderInputs } from '@/lib/orders/quote-check';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -76,7 +78,6 @@ function legacySummary(record: Data, clientId: string, year: number) {
 }
 
 async function seed(directory: Directory, input: Data) {
-  const archive = await loadOrderArchive();
   const client = findClient(directory, input.clientId);
   const year = yearNumber(input.year);
   const requestedWorkflow = workflowName(input.workflow);
@@ -92,14 +93,14 @@ async function seed(directory: Directory, input: Data) {
   check(!key || key === originKey || requestedWorkflow === 'digital' &&
     key === ['digital', client.id, year, marketId].join('|'),
     'This order opportunity is no longer available. Reopen it before saving.');
-  const history = archiveOrderSeed(archive, directory, {archiveId:'',workflow,clientId:client.id,year,marketIds});
+  const template = archiveOrderSeed(null, directory, {archiveId:'',workflow,clientId:client.id,year,marketIds});
   const scope = {clientId:client.id,year,workflow};
   const document: OrderDocument = {
-    ...history.header,
-    lines: history.lines.map(line => attestLine(line, scope, ordersSecret())),
+    ...template.header,
+    lines: [],
   };
   return {document,...scope,marketIds,originKey,
-    firmId:null,repId:null,archiveId:null,seed:history.source};
+    firmId:null,repId:null,archiveId:null,seed:template.source};
 }
 
 async function researchResponse(directory: Directory, params: URLSearchParams, memberClient: OrderContext['supabase'],
@@ -115,6 +116,18 @@ export async function GET(request: Request) {
     const get = (key: string) => params.get(key) ?? '';
     const view = get('view') || (get('id') ? 'order' : 'workspace');
     if (view === 'issued-pdf') return await serveIssuedPdf(ctx, {id: get('id'), issueId: get('issueId')});
+    if (view === 'saved-pdf') {
+      const id=get('id'),revision=Number(get('revision'));
+      requireId(id);
+      check(Number.isSafeInteger(revision)&&revision>0,'Choose a saved revision.');
+      const order=await ctx.orders.readOrder(id);
+      if(!order)throw new AccessError('Order not found.',404);
+      if(order.revision!==revision)throw new Conflict('The order changed. Reload to download the current saved revision.');
+      if(order.currentIssue)return await serveIssuedPdf(ctx,{id,issueId:order.currentIssue.id});
+      const bytes=await renderOrderPdf(order.document,marketNames,isMarketOrder(order),true);
+      return new Response(new Uint8Array(bytes),{headers:{...privateHeaders,'Content-Type':'application/pdf',
+        'Content-Disposition':'attachment; filename="Media-Order-draft-v'+revision+'.pdf"'}});
+    }
     if (view === 'order') {
       requireId(get('id'));
       const order = await ctx.orders.readOrder(get('id'));
@@ -144,25 +157,23 @@ export async function GET(request: Request) {
     if (view === 'campaign-budget') {
       const marketIds = (client.marketIds as string[]).filter(id => Object.hasOwn(marketNames, id));
       const origin = (id: string) => marketOrderKey(clientId, year, id);
-      const [archive, drafts] = await Promise.all([
-        loadOrderArchive(),
-        marketIds.length ? ctx.admin.from('ff_order_drafts').select('origin_key, market_ids, lines:document->lines')
-          .eq('client_id', clientId).eq('year', year).eq('workflow', 'broadcast').in('origin_key', marketIds.map(origin))
-          : Promise.resolve({ data: [], error: null }),
-      ]);
-      if (!archive) throw new StorageError('The broadcast order archive is unavailable.');
+      const drafts = marketIds.length ? await ctx.admin.from('ff_order_drafts')
+        .select('year,origin_key,market_ids,lines:document->lines').eq('client_id',clientId)
+        .in('year',[year,year-1]).eq('workflow','broadcast')
+        .in('origin_key',marketIds.flatMap(id=>[origin(id),marketOrderKey(clientId,year-1,id)]))
+        : {data:[],error:null};
       if (drafts.error) throw new StorageError('Unable to load campaign order budgets.');
-      const current = new Map((drafts.data as { origin_key: string; market_ids: string[]; lines: OrderLine[] }[])
-        .filter(order => order.market_ids.length === 1).map(order => [order.origin_key, order.lines]));
+      const saved = new Map((drafts.data as {year:number;origin_key:string;market_ids:string[];lines:OrderLine[]}[])
+        .filter(order=>order.market_ids.length===1).map(order=>[order.origin_key,order.lines]));
       const amounts = marketIds.map(id=>{
-        const previous=archiveOrderSeed(archive,directory,{archiveId:'',workflow:'broadcast',clientId,year,marketIds:[id]});
-        const baseline=orderTotal({...previous.header,lines:previous.lines});
-        const saved = current.get(origin(id));
-        const totals = saved ? orderMediaTotals(saved) : null;
+        const previous = saved.get(marketOrderKey(clientId,year-1,id));
+        const baseline = previous ? orderTotal({lines:previous} as OrderDocument) : null;
+        const lines = saved.get(origin(id));
+        const totals = lines ? orderMediaTotals(lines) : null;
         const actual = totals ? totals.broadcast + totals.digital : null;
-        return [id,{baseline,actual,broadcast:totals?.broadcast ?? null,digital:totals?.digital ?? null,placements:saved?.length ?? 0}] as const;
+        return [id,{baseline,actual,broadcast:totals?.broadcast ?? null,digital:totals?.digital ?? null,placements:lines?.length ?? 0}] as const;
       });
-      return json({priorYear:year>archive.year?archive.year:null,markets:Object.fromEntries(amounts)});
+      return json({priorYear:year-1,markets:Object.fromEntries(amounts)});
     }
     if (view === 'seed') {
       const campaignId=get('campaignId');
@@ -201,8 +212,8 @@ export async function GET(request: Request) {
       return json({clients,clientId,year,markets:marketDirectory(),orders:[],calendars:[],canEdit:true});
     }
     const history = get('scope') === 'history';
-    const [state,archive,legacy] = await Promise.all([
-      ctx.orders.readWorkspace(clientId,year),history ? null : loadOrderArchive().catch(() => null),ctx.directoryStore.list('campaign_order'),
+    const [state,legacy] = await Promise.all([
+      ctx.orders.readWorkspace(clientId,year),ctx.directoryStore.list('campaign_order'),
     ]);
     const legacyOrders = legacy.map(row=>legacySummary(row,clientId,year)).filter(row=>row&&client.marketIds.includes(row.marketId));
     if (history) {
@@ -211,7 +222,7 @@ export async function GET(request: Request) {
     return json({
       ...state,clients,clientId,year,
       markets:marketDirectory(),
-      opportunities:await orderOpportunities(archive,directory,{clientId,year,marketWide:true}),
+      opportunities:await orderOpportunities(null,directory,{clientId,year,marketWide:true}),
       legacyOrders,
       canEdit:true,
     });
@@ -333,6 +344,8 @@ export async function POST(request: Request) {
       verifyDraftSources(input.document,scope,ordersSecret(),input.id ? scope.document : null,
         input.id ? null : scope.document);
       input.document = cleanOrderDocument(input.document,scope);
+      await verifyChangedOrderInputs(ctx.admin,ctx.supabase,(await ctx.share.directory()).data,scope,input.document,
+        input.id ? scope.document : undefined,market=>loadBuyingPolicy(ctx.admin,market).then(result=>result.effective));
     }
     if (action === 'createRevision' || action === 'reviseOrder' || action === 'restoreRevision') {
       requireId(input.id);

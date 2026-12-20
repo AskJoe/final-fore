@@ -1,24 +1,30 @@
 'use client';
 
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,type ReactNode} from 'react';
 import type {Edit,Market} from './model';
 import type {HeatMapDataset} from './view/dataset';
+import type {BroadcastChange} from '@/lib/orders/spot-assignments';
 import {mountHeatMap} from './view/inline.generated.mjs';
 
 class OrderRevisionChanged extends Error {}
 
-export default function HeatMap({campaign,market,initialOrder,onSave,onEditing,onSelectionTotal}:{
+export default function HeatMap({campaign,market,initialOrder,onSave,onEditing,onSelectionTotal,onSaveBroadcast,menu,costs,orderLink}:{
  campaign:string;market:Market;initialOrder?:HeatMapDataset;onSave:(id:string,edit:Edit)=>Promise<string|null>;onEditing:(editing:boolean)=>void;
- onSelectionTotal:(amount:number,unpriced:boolean)=>void;
+ onSelectionTotal:(amount:number,unpriced:boolean)=>void;menu:ReactNode;costs:ReactNode;orderLink:ReactNode;
+ onSaveBroadcast:(change:BroadcastChange)=>Promise<string|null>;
 }){
  const host=useRef<HTMLDivElement>(null);
  const [message,setMessage]=useState('Loading saved order…');
  const [error,setError]=useState<'retry'|'revision'|null>(null);
  const [attempt,setAttempt]=useState(0);
+ const [showCosts,setShowCosts]=useState(false);
 
  useEffect(()=>{
   if(!host.current)return;
   const root=host.current.shadowRoot??host.current.attachShadow({mode:'open'});
+  const menuSlot=document.createElement('slot');
+  menuSlot.name='workbook-menu';
+  root.replaceChildren(menuSlot);
   const request=new AbortController();
   let unmount:(()=>void)|undefined;
   const params=new URLSearchParams({campaign,market:market.id,order:market.order,revision:String(market.revision)});
@@ -58,9 +64,10 @@ export default function HeatMap({campaign,market,initialOrder,onSave,onEditing,o
     const saved=current(initialOrder)?initialOrder!:await read<HeatMapDataset>('order');
     if(request.signal.aborted)return;
     if(!current(saved))throw new OrderRevisionChanged();
-    const editor={lines:market.lines,save:onSave,onEditing,onSelectionTotal,loadResearch};
+    const editor={lines:market.lines,save:onSave,saveBroadcast:onSaveBroadcast,onEditing,onSelectionTotal,loadResearch};
     unmount=mountHeatMap(root,saved,{...editor,savedOnly:true});
     savedVisible=true;
+    setShowCosts(true);
     setMessage('Loading heat map…');
     const offers=await offersRead;
     if(request.signal.aborted)return;
@@ -87,10 +94,10 @@ export default function HeatMap({campaign,market,initialOrder,onSave,onEditing,o
    unmount?.();
    root.replaceChildren();
   };
- },[attempt,campaign,initialOrder,market,onSave,onEditing,onSelectionTotal]);
+ },[attempt,campaign,initialOrder,market,onSave,onSaveBroadcast,onEditing,onSelectionTotal]);
 
  return <>{message&&<p role="status">{message}{error&&<> <button type="button" onClick={()=>{
   if(error==='revision')window.location.reload();
   else setAttempt(n=>n+1);
- }}>{error==='revision'?'Reload workbook':'Retry'}</button></>}</p>}<div className="wb-inline-heat-map" ref={host}/></>;
+ }}>{error==='revision'?'Reload workbook':'Retry'}</button></>}</p>}<div className="wb-inline-heat-map" ref={host}>{menu}{showCosts&&<>{costs}{orderLink}</>}</div></>;
 }

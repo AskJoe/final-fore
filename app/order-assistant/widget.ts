@@ -25,7 +25,7 @@ async function startChat(){
   if(!capabilities?.experimental?.['openai/message'])throw new Error('This host cannot open a new market chat from the app. Use the current conversation with this market context.');
   const mention=pluginId?'[@Ask Frankie · Final Fore](plugin://'+pluginId+') ':'';
   const text=mention+'Frankie, help me review '+current.marketName+' for '+current.context.clientId+' ('+current.context.year+
-    '). Use market context '+contextId+'. Use only get_market_context and scoped Final Fore research tools. Report missing evidence. Never use chat or prior proposals as evidence. Stay within this market and order. Show proposed placement changes for review.';
+    '). Use market context '+contextId+'. Read the published Instruction Library and client settings from get_market_context. Use scoped Final Fore research tools. Report missing evidence. Never use chat or prior proposals as evidence. Stay within this market and order. Show proposed placement changes for review.';
   const message={role:'user' as const,content:[{type:'text' as const,text}],_meta:{'openai/message':{target:'new',send:false}}};
   const response=await app.sendMessage(message);
   if(response.isError)throw new Error('The host did not open the market chat.');
@@ -38,7 +38,6 @@ function render(){
     root.append(element('h1',current.marketName),element('p',current.context.clientId+' · '+current.context.year+
       ' · '+(current.order.document.number||'Market draft')),element('p','Current draft '+money(current.order.total)));
     root.append(element('p','Saved revision '+current.order.revision));
-    if(current.radioDirectory)root.append(element('p',current.radioDirectory.summary),element('p',current.radioDirectory.guidance));
     if(current.ratingsReview===null)root.append(element('p','Research unavailable. Check the app before contacting reps.'));
     for(const row of current.ratingsReview??[]){
       const line=current.order.document.lines.find((l:any)=>l.id===row.lineId);

@@ -725,7 +725,8 @@ export function OrderResearch({ client, markets, marketIds, workflow, year, init
     {busy && <p className="ow-empty" role="status">Loading research…</p>}
     {error && <p className="ow-empty" role="alert">{error} <button type="button" onClick={retry}>Retry</button></p>}
     {!busy && value && !value.rows.length && <p className="ow-empty">{value.availability === 'unconfigured'
-      ? 'This research source is not configured.' : canFilterSelection && selection === 'selected'
+      ? 'This research source is not configured.' : value.availability === 'missing'
+        ? 'No verified database records are available for this market and year.' : canFilterSelection && selection === 'selected'
         ? 'No selected research matches these filters.' : 'No research matches these filters.'}</p>}
     {spreadsheet ? <div className="ow-sheet-scroll" role="region" aria-label="Scroll research results" tabIndex={0}>
       <table className="ow-sheet-table ow-research-grid" aria-label="Research spreadsheet results">

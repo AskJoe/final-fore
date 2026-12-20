@@ -9,7 +9,8 @@ import type {HeatMapDataset} from './view/dataset';
 import {spring,type Rating} from './spring';
 import {radioMarket,followUp,type Offer} from '@/lib/orders/radio-market';
 import {ratings} from './ratings';
-import {save,acceptEstimate} from './actions';
+import {save,acceptEstimate,saveBroadcastChange} from './actions';
+import type {BroadcastChange} from '@/lib/orders/spot-assignments';
 
 const cols=['Vendor','Placement','Gross','Net value','Fee','Order total','Weekly schedule / format','Spots','Rate / spot','Est. impressions','Run days','Flight start','Flight end','Pricing / terms','2027 CPM','vs. 2026 CPM','Need rate / spot','Notes'];
 const dollars=(n:number)=>n?money(n):'';
@@ -37,7 +38,6 @@ export default function Workbook({live,heatMap,initialMarket,initial,initialOrde
  const [removed,setRemoved]=useState<string[]>([]);
  const [busy,setBusy]=useState(false),[status,setStatus]=useState('');
  const menu=useRef<HTMLDialogElement>(null);
- const toolbar=useRef<HTMLDivElement>(null);
  const [menuOpen,setMenuOpen]=useState(false);
  const [checkedCost,setCheckedCost]=useState<{marketKey:string;amount:number;unpriced:boolean}>();
  const m=markets.find(x=>x.id===id)!;
@@ -94,16 +94,6 @@ export default function Workbook({live,heatMap,initialMarket,initial,initialOrde
  const left=available-placed-pool.reduce((n,x)=>n+(x===m?0:totals.get(x.id)!),0);
  const campaignPlaced=markets.reduce((s,x)=>s+(x===m?placed:totals.get(x.id)!),0);
  const scope=new URLSearchParams({campaignId:campaign,year:String(year),clientId:client,workflow:'broadcast'});
- useEffect(()=>{
-  const bar=toolbar.current;
-  const workbook=bar?.parentElement;
-  if(!bar||!workbook)return;
-  const measure=()=>workbook.style.setProperty('--wb-market-toolbar-height',bar.getBoundingClientRect().height+'px');
-  measure();
-  const observer=new ResizeObserver(measure);
-  observer.observe(bar,{box:'border-box'});
-  return ()=>observer.disconnect();
- },[]);
  useEffect(()=>{
   let selected=new URLSearchParams(window.location.search).get('market');
   try{
@@ -162,21 +152,29 @@ export default function Workbook({live,heatMap,initialMarket,initial,initialOrde
    return null;
   }catch{return 'Unable to save this placement. Your edits are still here.'}
  },[campaign,m]);
+ const saveBroadcast=useCallback(async(change:BroadcastChange)=>{
+  try{
+   const result=await saveBroadcastChange(campaign,m.id,m.revision,change);
+   if(typeof result==='string')return result;
+   setMarkets(current=>current.map(market=>market.id===m.id?result:market));
+   setStatus('Saved to the market order.');
+   return null;
+  }catch{return 'Unable to save. Check that the order is current and try again.'}
+ },[campaign,m]);
  function amountInput(key:string,field:'rate'|'amount',value:number){
   return <input aria-label={(field==='rate'?'Rate':'Total')+' row '+key} type="number" min=".01" step=".01" disabled={busy} defaultValue={(value/100).toFixed(2)} onChange={e=>patch(key,{[field]:e.target.validity.valid?Math.round(+e.target.value*100):0})}/>;
  }
  const sharedMarkets=pool.filter(x=>x!==m).map(x=>x.title).join(', ');
+ const menuButton=<button type="button" slot="workbook-menu" className="wb-menu-toggle" aria-label="Menu" title="Menu"
+  aria-haspopup="dialog" aria-expanded={menuOpen} aria-controls="wb-menu"
+  onClick={()=>{menu.current?.showModal();setMenuOpen(true)}}><span aria-hidden="true">☰</span></button>;
+ const marketCosts=<dl slot="workbook-order-costs" className="wb-market-costs" aria-label={m.title+' market costs'}>
+  <div title={sharedMarkets?'Budget shared with '+sharedMarkets:undefined}><dt>{sharedMarkets?'Shared available':'Available'}</dt><dd>{money(available)}</dd></div>
+  <div><dt>Placed</dt><dd>{money(placed)}</dd></div>
+  <div><dt>{sharedMarkets?'Shared remaining':'Remaining'}</dt><dd className={left?'warn':''}>{money(left)}</dd></div>
+  {hasHeatMap&&<div title="Checked placements and draft edits in this browser"><dt>Checked total</dt><dd aria-live="polite">{checkedCost?.marketKey===marketKey?money(checkedCost.amount)+(checkedCost.unpriced?' + TBD':''):'—'}</dd></div>}
+ </dl>;
  return <main className="wb" data-region={m.region}>
-  <div className="wb-market-toolbar" ref={toolbar}>
-   <button type="button" className="wb-menu-toggle" aria-haspopup="dialog" aria-expanded={menuOpen} aria-controls="wb-menu"
-    onClick={()=>{menu.current?.showModal();setMenuOpen(true)}}><span aria-hidden="true">☰</span> Menu</button>
-   <dl className="wb-market-costs" aria-label={m.title+' market costs'}>
-    <div title={sharedMarkets?'Budget shared with '+sharedMarkets:undefined}><dt>{sharedMarkets?'Shared available':'Available'}</dt><dd>{money(available)}</dd></div>
-    <div><dt>Placed</dt><dd>{money(placed)}</dd></div>
-    <div><dt>{sharedMarkets?'Shared remaining':'Remaining'}</dt><dd className={left?'warn':''}>{money(left)}</dd></div>
-    {hasHeatMap&&<div title="Checked placements and draft edits in this browser"><dt>Checked total</dt><dd aria-live="polite">{checkedCost?.marketKey===marketKey?money(checkedCost.amount)+(checkedCost.unpriced?' + TBD':''):'—'}</dd></div>}
-   </dl>
-  </div>
   <dialog id="wb-menu" className="wb-menu" ref={menu} aria-labelledby="wb-menu-title" onClose={()=>setMenuOpen(false)}
    onClick={event=>{if(event.target===event.currentTarget)event.currentTarget.close()}}>
    <div className="wb-menu-content">
@@ -197,7 +195,7 @@ export default function Workbook({live,heatMap,initialMarket,initial,initialOrde
   </dialog>
   <section id="workbook-order" role="tabpanel" aria-label={m.title}>
   {showEditor&&<>
-  <div className="wb-head"><div><h2 id="workbook-market-title">{m.title}</h2><span>{m.flight} · {lines.length} placements · Revision {m.revision}</span></div>
+  <div className="wb-head"><div className="wb-market-heading">{!hasHeatMap&&menuButton}<div><h2 id="workbook-market-title">{m.title}</h2><span>{m.flight} · {lines.length} placements · Revision {m.revision}</span></div></div>
    <div className="wb-edit"><span role="status">{!valid?'Check rates, amounts or weekly counts':status}</span>
     {m.unified&&!draft&&<a href={'/campaign/orders?'+scope+'&id='+m.order+'&marketId='+m.id}>Open saved order</a>}
     {live&&m.unified&&!draft&&<a href={'/campaign/digital-performance?id='+encodeURIComponent(m.order)+'&back=workbook'}>Digital performance</a>}
@@ -205,6 +203,7 @@ export default function Workbook({live,heatMap,initialMarket,initial,initialOrde
     {draft?<><button disabled={busy} onClick={()=>{setDraft(null);setRemoved([]);setStatus('')}}>Cancel</button><button className="primary" disabled={busy||!valid} onClick={commit}>{busy?'Saving…':'Save changes'}</button></>:<button className="primary" onClick={()=>setDraft(m.edits)}>Edit order</button>}
    </div>
   </div>
+  {!hasHeatMap&&marketCosts}
   <div className="wb-split">{media.map(g=>{const n=total(lines.filter(l=>l.group===g));return <div key={g}>{g} <b>{money(n)}</b> <span>{placed?(n/placed*100).toFixed(1):0}%</span></div>})}</div>
   {draft&&<p>Edit highlighted cells. Enter one spot count per week separated by spaces. {m.unified?'Changes save to the same order used by Ask Frankie.':'Changes save only to this local worksheet.'}</p>}
   {hidden.length>0&&<details className="wb-removed"><summary>Removed placements ({hidden.length})</summary>
@@ -213,7 +212,7 @@ export default function Workbook({live,heatMap,initialMarket,initial,initialOrde
     return <p key={key}>{item?.vendor} · {item?.placement} <button disabled={busy} onClick={()=>restore(key)}>Restore</button></p>;
    })}
   </details>}
-  {adding&&<AddPlacement market={m} group={adding} scope={scope.toString()} left={left} close={()=>setAdding('')} add={added=>append({added},adding)}/>}
+  {adding&&!m.unified&&<AddPlacement market={m} group={adding} scope={scope.toString()} left={left} close={()=>setAdding('')} add={added=>append({added},adding)}/>}
   {live&&client==='epic3'&&<details style={{fontSize:13,margin:'10px 0',lineHeight:1.6}}>
    <summary>Radio research · {directory.summary}</summary>
    <div>{directory.guidance} <a href={directory.source+'#page='+(directory.entries[0]?.page??3)} target="_blank" rel="noreferrer">Nielsen {directory.edition} directory</a></div>
@@ -238,10 +237,10 @@ export default function Workbook({live,heatMap,initialMarket,initial,initialOrde
    {media.map(g=>{
     const group=lines.filter(l=>l.group===g);
     if(!group.length&&!draft)return null;
-    return <Fragment key={g}><tr className="wb-group"><th>{g==='Digital'?g:'Broadcast '+g}</th><td><button disabled={busy||!valid} className="wb-add" aria-label={'Add '+g+' placement'} onClick={()=>setAdding(g)}>+ Add placement</button></td><td colSpan={16}/></tr>
+    return <Fragment key={g}><tr className="wb-group"><th>{g==='Digital'?g:'Broadcast '+g}</th><td>{m.unified?<a href={'/campaign/orders?'+scope+'&id='+m.order+'&marketId='+m.id+'&step='+g.toLowerCase()}>Find placements in Research</a>:<button disabled={busy||!valid} className="wb-add" aria-label={'Add '+g+' placement'} onClick={()=>setAdding(g)}>+ Add placement</button>}</td><td colSpan={16}/></tr>
     {group.map(l=><tr key={l.id} id={l.id.startsWith('new-')?l.id:undefined}>
      <td>{l.vendor}{draft&&<div className="wb-actions">
-      <button disabled={busy||!valid} aria-label={'Duplicate '+l.placement} onClick={()=>append(duplicate(l.id,edits),g)}>Duplicate</button>
+      {!m.unified&&<button disabled={busy||!valid} aria-label={'Duplicate '+l.placement} onClick={()=>append(duplicate(l.id,edits),g)}>Duplicate</button>}
       <button disabled={busy||!valid} aria-label={'Remove '+l.placement} onClick={()=>{patch(l.id,{removed:true});setRemoved([...removed,l.id]);setStatus(l.placement+' removed · '+money(l.amount)+' released.')}}>Remove</button>
      </div>}</td><td>{l.placement}</td><td>{dollars(l.gross)}</td><td>{dollars(l.net)}</td><td>{dollars(l.fee)}</td>
      <td>{draft&&l.price?amountInput(l.id,'amount',l.amount):money(l.amount)}</td>
@@ -265,7 +264,12 @@ export default function Workbook({live,heatMap,initialMarket,initial,initialOrde
   {hasHeatMap&&<>
    {status&&<p role="status">{status}</p>}
    <HeatMap key={marketKey} campaign={campaign} market={m} initialOrder={initialOrder}
-    onSave={savePlacement} onEditing={setInlineEditing} onSelectionTotal={updateCheckedCost}/>
+    onSave={savePlacement} onEditing={setInlineEditing} onSelectionTotal={updateCheckedCost}
+    onSaveBroadcast={saveBroadcast} menu={menuButton} costs={marketCosts}
+    orderLink={<span slot="workbook-order-link" style={{display:'inline-flex',gap:'1em',flexWrap:'wrap'}}>
+      <a href={'/campaign/orders?'+scope+'&id='+m.order+'&marketId='+m.id}>Open saved order</a>
+      <a href={'/api/orders?view=saved-pdf&id='+encodeURIComponent(m.order)+'&revision='+m.revision} download>Download saved PDF</a>
+    </span>}/>
   </>}
   </section>
  </main>

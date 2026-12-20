@@ -78,8 +78,9 @@ export function changeMarket(m:Market,o:OrderDetail,revision:number,edits:Edits)
   const prev=o.document.lines.find(x=>x.id===(e?.copy??l.id))!;
   if(!e)return prev;
   const next={...prev,id:l.id};
-  if(e.rate!==undefined)next.rate=l.rate;
+  if(e.rate!==undefined&&next.rate!==l.rate){next.rate=l.rate;delete next.rateApproval;}
   if(e.weeks!==undefined){
+   delete next.spotAssignments;
    next.quantity=l.spots;next.weeks=e.weeks.split(' ').length;next.spotsPerWeek=null;
    next.impressions=l.imps??null;
   }

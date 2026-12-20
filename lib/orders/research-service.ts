@@ -2,8 +2,9 @@ import { loadWorkbookPage } from '../broadcast/store';
 import { check } from '../domain/types';
 import type { Directory } from '../domain/directory';
 import { attestLine } from './provenance';
-import { broadcastOrderResearch,loadOrderArchive,orderResearch,type ResearchQuery } from './sources';
-import { ordersSecret,type OrderRuntime } from './runtime';
+import { broadcastOrderResearch,loadOrderArchive,orderResearch,verifiedDigitalResearch,type ResearchQuery } from './sources';
+import { verifiedInputs } from './verified-inputs';
+import { ordersAdmin,ordersSecret,type OrderRuntime } from './runtime';
 
 /** Shared by the native research pane and MCP; the caller supplies a verified member client. */
 export async function loadOrderResearch(directory:Directory,params:URLSearchParams,memberClient:OrderRuntime['supabase'],
@@ -20,10 +21,13 @@ export async function loadOrderResearch(directory:Directory,params:URLSearchPara
     quoteFilters:get('quoteFilters')==='1'&&(sheet==='tv'||sheet==='radio')?
       {station:get('station').slice(0,120),exact:cpm('exactCpm'),low:cpm('lowCpm'),high:cpm('highCpm')}:undefined,
     quotesOnly:(sheet==='radio'||sheet==='tv')&&get('avails')==='1'};
-  const research=workflow==='broadcast'&&!['station-history','digital-history','digital'].includes(sheet)?
-    await broadcastOrderResearch(directory,query,(name,input)=>loadWorkbookPage(name,input,memberClient,researchApiKey),
-      sheet==='radio'?(await loadOrderArchive())?.radioQuoteDetails:undefined):
-    orderResearch(await loadOrderArchive(),directory,query);
+  const digital=sheet==='digital'||sheet==='digital-history';
+  const published=digital?await verifiedInputs(ordersAdmin(),{...scope,year:scope.year-Number(sheet==='digital-history')},
+    sheet==='digital'?'digital-quote':'past-digital'):null;
+  const research=published?verifiedDigitalResearch(published.records,query,published.available):
+    workflow==='broadcast'&&sheet!=='station-history'?
+      await broadcastOrderResearch(directory,query,(name,input)=>loadWorkbookPage(name,input,memberClient,researchApiKey)):
+      orderResearch(await loadOrderArchive(),directory,query);
   return {...research,rows:research.rows.map(row=>({...row,line:row.line&&attestLine(row.line,query,ordersSecret()),
     periods:row.periods?.map(period=>({...period,line:attestLine(period.line,query,ordersSecret())}))}))};
 }

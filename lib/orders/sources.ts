@@ -12,6 +12,7 @@ import { marketOrderKey } from './market-order';
 import { orderLineCharges, calculatedOrderCpm } from './metrics';
 import { validOrderDate } from './dates';
 import { isResearchSelected, type ResearchSelection } from './research-selection';
+import type {VerifiedInput} from './verified-inputs';
 import type { OrderDocument, OrderLine, OrderSource, OrderSourceFact, OrderWorkflow } from './store';
 
 export { loadOrderArchive, type OrderArchive, type SourceRef } from './archive-source';
@@ -659,6 +660,28 @@ function emptyResearchLine(id: string, marketId: string, media: Media, program: 
   return { id, marketId, media, program, station: '', format: '', days: '', start: '', end: '',
     rate: null, quantity: null, amount: null, impressions: null, noCharge: false, notes: '',
     source: lineSource(ref, year) };
+}
+
+export function verifiedDigitalResearch(
+    records:VerifiedInput<'digital-quote'|'past-digital'>[],query:ResearchQuery,available:boolean) {
+  const history=query.sheet==='digital-history';
+  const labels=columns(['Placement','Vendor','Format','Start','End','Media amount','Fee','Amount due','Impressions','CPM']);
+  const rows=records.map(({id,source_ref,verified_at,payload}):ResearchRow=>{
+    const {product,vendor,format,start,end,amount,feeBasisPoints,impressions}=payload;
+    const rowId='verified-digital:'+id;
+    const source:SourceRef={kind:history?'historical-order':'digital-catalog',id:rowId,title:source_ref,version:verified_at};
+    const line:OrderLine={id:rowId,marketId:query.marketId,media:'Digital',station:'',program:product,format,days:'',
+      start,end,rate:null,quantity:null,amount,feeBasisPoints,impressions,noCharge:false,notes:'',
+      source:{...lineSource(source,history?query.year-1:query.year),researchRowId:rowId,
+        facts:[{label:'Verified input',value:id},{label:'Vendor',value:vendor}]}};
+    const charge=orderLineCharges(line);
+    const cpm=calculatedOrderCpm(line);
+    return {id:rowId,marketId:query.marketId,market:displayMarket(query.marketId),program:product,firm:vendor,rep:'',
+      cells:[product,vendor,format,start,end,moneyCell(amount,''),moneyCell(charge.fee,''),moneyCell(charge.due,''),
+        countCell(impressions,''),moneyCell(cpm,'')],source,line:history?null:line};
+  });
+  return {...finishResearch(labels,rows,query,available),
+    availability:available&&!records.length?'missing' as const:available?'available' as const:'unconfigured' as const};
 }
 
 export function orderResearch(archive: OrderArchive | null, directory: Directory, query: ResearchQuery) {

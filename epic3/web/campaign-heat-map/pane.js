@@ -222,7 +222,7 @@ function drawRightPane() {
   const showOrder = previewMode === 'order';
   $('#week').hidden = showOrder;
   $('#orderPane').hidden = !showOrder;
-  $('#orderZoom').hidden = !showOrder;
+  $('#orderHeader').hidden = !showOrder;
   if (showOrder) {
     drawOrder();
     applyOrderZoom();

@@ -1,7 +1,7 @@
 <div class="heat-map">
 <p id="researchAvailability" role="status" hidden></p>
  <div class="heat-map-header">
-  <h1>Austin heat map</h1>
+  <div class="heat-map-identity"><slot name="workbook-menu"></slot><h1>Austin heat map</h1></div>
   <div class="view-links" id="medium" aria-label="Medium" role="group">
    <button type="button" data-med="TV">TV<span class="media-pick-count" data-media-count="TV" aria-hidden="true" hidden></span></button>
    <button type="button" data-med="Radio">Radio<span class="media-pick-count" data-media-count="Radio" aria-hidden="true" hidden></span></button>
@@ -82,11 +82,15 @@
   <div id="paneDivider" role="separator" aria-label="Resize offer and preview panes" aria-orientation="vertical"
        aria-controls="picker previewPane" aria-valuemin="0" aria-valuemax="100" aria-valuenow="47" tabindex="0"></div>
   <section id="previewPane" aria-label="Right pane">
-   <div id="orderZoom" class="orderZoom" role="group" aria-label="Order zoom" hidden>
-    <button id="zoomOut" type="button" aria-label="Zoom out">−</button>
-    <button id="zoomReset" type="button" title="Reset to 100%">100%</button>
-    <button id="zoomIn" type="button" aria-label="Zoom in">+</button>
-    <button id="zoomFit" type="button" aria-pressed="false">Fit</button>
+   <div id="orderHeader" class="orderHeader" hidden>
+    <div id="orderZoom" class="orderZoom" role="group" aria-label="Order zoom">
+     <button id="zoomOut" type="button" aria-label="Zoom out">−</button>
+     <button id="zoomReset" type="button" title="Reset to 100%">100%</button>
+     <button id="zoomIn" type="button" aria-label="Zoom in">+</button>
+     <button id="zoomFit" type="button" aria-pressed="false">Fit</button>
+    </div>
+    <slot name="workbook-order-costs"></slot>
+    <slot name="workbook-order-link"></slot>
    </div>
    <section id="week" aria-label="Weekly heat map">
    <div class="bar head"><h2 id="panelName">Weekly heat map</h2>

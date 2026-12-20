@@ -3,6 +3,7 @@ const $=id=>document.getElementById(id),make=(tag,text='',className='')=>{const 
 const params=new URLSearchParams(location.search),isClients=location.pathname==='/clients.html';
 const collection=isClients?'clients':['firms','reps','stations'].includes(params.get('view'))?params.get('view'):'firms';
 const names={clients:['Client','Clients'],firms:['Firm','Firms'],reps:['Rep','Reps'],stations:['Station / property','Stations & properties']};
+function frankieLink(id){const link=make('a','Frankie settings');link.href='/instruction-library?client='+encodeURIComponent(id);return link;}
 const roles={'rep-firm':'Rep firm','station-owner':'Station owner','direct-vendor':'Direct vendor'};
 let data,page=0,editing=null,busy=false,dirty=false;
 async function api(path,body){const r=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const result=await r.json();if(!r.ok)throw Error(result.error||'Unable to save.');return result;}
@@ -41,7 +42,7 @@ function render(){
   if(collection==='stations'){
    const market=make('div',mediaName(row.mediaType));market.append(make('small',row.market),make('small',row.network));cell(tr,market);cell(tr,lookup('firms',row.ownerFirmId)?.name||'Not specified');cell(tr,lookup('firms',row.repFirmId)?.name||'Not specified');
   }
-  cell(tr,row.active?'Active':'Inactive');const edit=make('button','Edit');edit.type='button';edit.setAttribute('aria-label','Edit '+row.name);edit.onclick=()=>openEditor(row);cell(tr,edit);[...tr.children].forEach((td,i)=>td.dataset.label=headers[i]);$('table-body').append(tr);
+  cell(tr,row.active?'Active':'Inactive');const edit=make('button','Edit');edit.type='button';edit.setAttribute('aria-label','Edit '+row.name);edit.onclick=()=>openEditor(row);const actions=cell(tr,edit);if(collection==='clients'){actions.append(make('br'),frankieLink(row.id));}[...tr.children].forEach((td,i)=>td.dataset.label=headers[i]);$('table-body').append(tr);
  }
  if(!rows.length){const tr=make('tr'),td=cell(tr,'No records match these filters.');td.colSpan=headers.length;$('table-body').append(tr);}
  $('previous').disabled=page===0;$('next').disabled=(page+1)*50>=rows.length;$('page-count').textContent=rows.length?`${page*50+1}–${Math.min((page+1)*50,rows.length)} of ${rows.length}`:'0 records';
@@ -68,6 +69,11 @@ function openEditor(record){
  $('record-title').textContent=(record?'Edit ':'Add ')+names[collection][0].toLowerCase();$('form-error').hidden=true;const fields=$('record-fields');fields.replaceChildren();
  field(fields,'Name','name',editing.name,{required:true,wide:true});
  if(collection==='clients'){
+  if(record){
+   const settings=frankieLink(record.id);settings.className='wide';
+   settings.onclick=event=>{if(dirty&&!confirm('Leave the client editor with unsaved changes?'))event.preventDefault();};
+   fields.append(settings);
+  }
   field(fields,'Franchise brand','brand',editing.brand,{wide:true});field(fields,'Franchise markets','marketIds',editing.marketIds||[],{choices:data.markets.map(m=>({id:m.id,name:m.name+(m.current?'':' (historical)')})),multiple:true,wide:true});fields.append(make('p','Markets represent the client’s franchises. Shared historical markets can remain in the planning catalog without assigning ownership.','hint wide'));
  }
  if(collection==='firms')field(fields,'Firm roles','roles',editing.roles||[],{choices:Object.entries(roles).map(([id,name])=>({id,name})),multiple:true,required:true,wide:true});

@@ -1,7 +1,10 @@
+import {offerWindow,orderTime,programWithoutSchedule} from '@/lib/orders/order-time';
+export {offerWindow,orderTime} from '@/lib/orders/order-time';
 import {createHash} from 'node:crypto';
 import {cellText,measurementValue} from '@/lib/broadcast/view';
 import type {CellValue} from '@/lib/broadcast/workbook';
 import {orderLineCharges} from '@/lib/orders/metrics';
+import {weeklyAssignmentCounts,type SpotAssignments} from '@/lib/orders/spot-assignments';
 import {placementLabel} from '@/lib/orders/placement-label';
 import type {broadcastOrderResearch} from '@/lib/orders/sources';
 import {validOrderDate,type OrderDocument,type OrderLine} from '@/lib/orders/store';
@@ -12,16 +15,6 @@ type Sheets=Record<Medium,Research|null>;
 type PriorRate={station:string;program:string;days:string;format:string;rate:number|null};
 const media=['TV','Radio'] as const;
 const week=7*86400000;
-const names=['m mo mon monday','t tu tue tues tuesday','w we wed wednesday','th thu thur thurs thursday','f fr fri friday','sa sat saturday','su sun sunday'];
-const dayPattern='monday|tuesday|wednesday|thursday|friday|saturday|sunday|tues|thurs|thur|mon|tue|wed|thu|fri|sat|sun|mo|tu|we|th|fr|sa|su|m|t|w|f';
-const dayName=new RegExp('^(?:'+dayPattern+')$', 'i');
-const dayPrefix=new RegExp('^((?:'+dayPattern+')(?:\\s*[-/,]\\s*(?:'+dayPattern+'))*)\\b','i');
-const dayIndex=(text:string)=>names.findIndex(days=>days.split(' ').includes(text.toLowerCase()));
-const timeRange=/\b(\d{1,2})(?::(\d{2}))?\s*([apnm])?\s*-\s*(\d{1,2})(?::(\d{2}))?\s*([apnm])(?=\s|$|[^a-z])/i;
-const clockTime=/\b(\d{1,2})(?::(\d{2}))?\s*([apnm])(?=\s|$|[^a-z])/i;
-const cleanTime=(slot:string)=>slot.toLowerCase().replace(/([ap])\.?m\.?\b/g,'$1').replace(/noon/g,'12n')
- .replace(/12mid(?:night)?/g,'12m').replace(/[–—]/g,'-');
-const clock=(h:string,m:string|undefined,period:string)=>(Number(h)%12+(period==='p'||period==='n'?12:0))*60+Number(m??0);
 function dateAt(start:string,day:number){
  return new Date(Date.parse(start)+day*86400000).toISOString().slice(0,10);
 }
@@ -33,51 +26,6 @@ function dateRange(doc:OrderDocument){
  const ends=[doc.end,...doc.lines.map(l=>l.end)].filter(validOrderDate).sort();
  if(!starts.length||!ends.length||starts[0]>ends.at(-1)!)throw Error('Market order flight dates are unavailable.');
  return {start:monday(starts[0]),end:ends.at(-1)!};
-}
-function parseDays(value:string){
- const text=value.toLowerCase().trim().replace(/[–—]/g,'-');
- if(/^(daily|every day)\b/.test(text))return [0,1,2,3,4,5,6];
- if(/^weekdays?\b/.test(text))return [0,1,2,3,4];
- if(/^weekends?\b/.test(text))return [5,6];
- const prefix=text.match(dayPrefix)?.[1];
- if(!prefix)return [];
- const parts=prefix.split(/[,/]/).flatMap(part=>{
-  const [start,end]=part.trim().split(/\s*-\s*/);
-  if(!dayName.test(start)||end&&!dayName.test(end))return [];
-  const first=dayIndex(start),last=end?dayIndex(end):first;
-  return Array.from({length:(last-first+7)%7+1},(_,index)=>(first+index)%7);
- });
- return [...new Set(parts)].sort((a,b)=>a-b);
-}
-export function offerWindow(days:string,...slots:string[]){
- const cleaned=slots.map(cleanTime);
- const recurring=parseDays(days);
- const match=cleaned.map(slot=>slot.match(timeRange)).find(Boolean);
- const selectedDays=recurring.length?recurring:cleaned.map(parseDays).find(days=>days.length)??[];
- if(!match||!selectedDays.length)return {days:[],start:0,end:0,rotation:false};
- const [,startHour,startMinute,meridiem,endHour,endMinute,endMeridiem]=match;
- if(+startHour<1||+startHour>12||+endHour<1||+endHour>12||Number(startMinute)>59||Number(endMinute)>59)
-  return {days:[],start:0,end:0,rotation:false};
- const stop=clock(endHour,endMinute,endMeridiem);
- let start=clock(startHour,startMinute,meridiem||endMeridiem);
- if(!meridiem&&start>stop)start=(start+720)%1440;
- const end=stop<=start?stop+1440:stop;
- if(end-start>=1440)return {days:[],start:0,end:0,rotation:false};
- return {days:selectedDays,start,end,rotation:end>1440||cleaned.some(slot=>/\bros\b/i.test(slot))};
-}
-export function orderTime(days:string,...slots:string[]){
- const window=offerWindow(days,...slots);
- if(window.days.length)return {days:window.days,start:window.start,end:window.end};
- const cleaned=slots.map(cleanTime);
- const selectedDays=parseDays(days);
- const runDays=selectedDays.length?selectedDays:cleaned.map(parseDays).find(value=>value.length)??[];
- for(const slot of cleaned){
-  if(slot.match(timeRange)||/\bros\b/.test(slot))continue;
-  const match=slot.match(clockTime);
-  if(match&&+match[1]>=1&&+match[1]<=12&&Number(match[2]??0)<60)
-   return {days:runDays,start:clock(match[1],match[2],match[3]),end:null};
- }
- return {days:runDays,start:null,end:null};
 }
 const number=(value:number|null|undefined)=>value!=null&&Number.isFinite(value)&&value>0?value:null;
 const money=(value:CellValue|undefined)=>typeof value==='object'&&value!==null&&/^USD(?:\s*(?:\/|per)\s*spot)?$/i.test(value.unit)
@@ -91,7 +39,7 @@ function printFields(line:OrderLine,year:number){
  return {id:line.id,marketId:line.marketId,media:line.media,station:line.station,program:placementLabel(line,year),
   days:line.days,start:line.start,end:line.end,format:line.format,rate:line.rate,quantity:line.quantity,
   amount:line.amount,impressions:line.impressions,noCharge:line.noCharge,notes:'',
-  audience:line.audience,weeks:line.weeks,spotsPerWeek:line.spotsPerWeek,
+  audience:line.audience,weeks:line.weeks,spotsPerWeek:line.spotsPerWeek,spotsPerDay:line.spotsPerDay,
   feeBasisPoints:line.feeBasisPoints,inclusiveCapCents:line.inclusiveCapCents,
   ...(line.workbook&&{workbook:{weekly:line.workbook.weekly,approved:line.workbook.approved}}),
   plan:{genre,affiliation:network}};
@@ -99,10 +47,10 @@ function printFields(line:OrderLine,year:number){
 function card(input:{id:string;medium:Medium;station:string;program:string;slot:string;window:ReturnType<typeof offerWindow>;
  rate:number|null;audience:number|null;quoted:number|null;status:string;genre:string;source:string;record:string;book:string;
  flight:string;quoteStart?:string;quoteEnd?:string;tieredQuote?:boolean;reason:string;fixed?:boolean;priorRate?:number|null;
- locator?:string;sourceName?:string;scheduleWindow?:ReturnType<typeof orderTime>}){
+ locator?:string;sourceName?:string;approvedRate?:number;scheduleWindow?:ReturnType<typeof orderTime>}){
  const {window,quoted,reason,...fields}=input;
- return {...fields,...window,quote:quoted,negotiated:quoted!=null&&input.rate!=null&&input.rate<quoted?input.rate:null,
-  negotiationTarget:input.priorRate!=null&&input.rate!=null&&input.rate>input.priorRate?input.priorRate:null,
+ return {...fields,...window,quote:quoted,negotiated:input.approvedRate??(quoted!=null&&input.rate!=null&&input.rate<quoted?input.rate:null),
+  negotiationTarget:input.approvedRate==null&&input.priorRate!=null&&input.rate!=null&&input.rate>input.priorRate?input.priorRate:null,
   cpm:input.audience&&input.rate!=null?input.rate*1000/input.audience:null,submitted:input.audience,
   basis:input.book||'Saved order or submitted quote',demo:'See source',coverage:null,mapping:'',ratingRefs:[],
   why:reason?[reason]:[],components:{audience:0,efficiency:0,price:0},shortlist:false};
@@ -111,7 +59,7 @@ const normalizedName=(value:string)=>value.toLowerCase().replace(/[^a-z0-9]+/g,'
 const callSign=(value:string)=>value.trim().toUpperCase().match(/^([WK][A-Z]{2,4})(?:[- ](AM|FM))?\b/)?.slice(1).filter(Boolean).join('-');
 const spotLength=(value:string)=>value.trim().match(/^:?(\d+)(?:\s*(?:s|sec(?:onds?)?|["”]))?$/i)?.[1];
 function comparableRates(medium:Medium,lines:PriorRate[]){
- const title=(program:string)=>normalizedName(cleanTime(program).replace(dayPrefix,'').replace(timeRange,'').replace(clockTime,''));
+ const title=(program:string)=>normalizedName(programWithoutSchedule(program));
  const rateKey=(station:string,format:string)=>{
   const call=callSign(station),length=spotLength(format);
   return call&&length?call+'|'+length:null;
@@ -196,7 +144,7 @@ export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
   }
  }
  const picks:Record<string,{row:number;station:string;program:string;rate:number|null;weekly:number[];spots:number;start:string;end:string;
-  cost:number;impressions:number|null;pending:boolean;timing:string;original:ReturnType<typeof printFields>}>={};
+  cost:number;impressions:number|null;pending:boolean;timing:string;assignments?:SpotAssignments;original:ReturnType<typeof printFields>}>={};
  const digital=[];
  for(const [index,line] of doc.lines.entries()){
   const detail=printFields(line,year);
@@ -214,21 +162,23 @@ export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
   const start=validOrderDate(line.start)?monday(line.start):flight.start;
   const end=line.end||flight.end;
   const spots=line.quantity??0;
-  const explicit=line.workbook?.weekly.trim();
-  const weekly=explicit&&/^\d+( +\d+)*$/.test(explicit)?explicit.split(/ +/).map(Number):
-   line.weeks&&line.weeks<=53&&line.spotsPerWeek?Array<number>(line.weeks).fill(line.spotsPerWeek):[];
   const range=1+Math.floor((Date.parse(end)-Date.parse(start))/week);
+  const assignments=line.spotAssignments&&weeklyAssignmentCounts(line.spotAssignments);
+  const explicit=line.workbook?.weekly.trim();
+  const weekly=assignments?Array.from({length:Math.min(53,Math.max(0,range))},(_,index)=>assignments[dateAt(start,index*7)]??0):
+   explicit&&/^\d+( +\d+)*$/.test(explicit)?explicit.split(/ +/).map(Number):
+   line.weeks&&line.weeks<=53&&line.spotsPerWeek?Array<number>(line.weeks).fill(line.spotsPerWeek):[];
   const dated=weekly.length===range&&weekly.reduce((sum,n)=>sum+n,0)===spots;
-  const pending=spots>0&&!dated;
+  const pending=line.spotAssignments?!!line.spotAssignments.pending:spots>0&&!dated;
   picks[id]={row:index,station:line.station,program:detail.program,rate:line.rate,spots,start,end,weekly,
-   cost:charges.due??0,impressions:line.impressions,pending,timing:pending?'Weeks need assignment':'',original:detail};
+   cost:charges.due??0,impressions:line.impressions,pending,timing:pending?'Weeks need assignment':'',assignments:line.spotAssignments,original:detail};
   columns[medium]=columns[medium].length?columns[medium]:['Station','Program','Schedule','Spot rate','Audience count'];
   const researchKey='saved:'+medium+':'+line.id;
   const c=columns[medium].map(label=>label==='Station'?line.station:label==='Program'?detail.program:
    label==='Schedule'||label==='Daypart'?slot:label==='Spot rate'&&line.rate!=null?{value:line.rate/100,unit:'USD',locator:'',raw:String(line.rate/100)}:
    label==='Audience count'||label==='AQH (people)'?audience:null);
   records.push({id:researchKey,source:'saved',loc:'Revision '+revision,market,med:medium,kind:'Saved order',c,card:id});
-  cards.unshift(card({id,medium,station:line.station,program:detail.program,slot,window,rate:line.rate,quoted:line.rate,audience,
+  cards.unshift(card({id,medium,station:line.station,program:detail.program,slot,window,rate:line.rate,quoted:line.rateApproval?.originalRate??line.rate,approvedRate:line.rateApproval?.rate,audience,
    source:'saved',record:researchKey,scheduleWindow,book:sourceFact(line,'Book'),flight:[line.start,line.end].filter(Boolean).join(' – '),
    priorRate:priorRate[medium](line.station,detail.program,line.days,slot,line.format),
    genre:detail.plan.genre,status:'Scheduled',reason:line.quantity?'Saved placement':'Schedule pending',

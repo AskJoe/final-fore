@@ -52,8 +52,12 @@ export function buildOrderChanges(order:OrderDetail,raw:unknown,rows:ResearchRow
     check(quote&&quote.marketId===marketId&&quote.media===media,'Choose a research row in this market and media section.');
     if(changes.sheet==='digital'){
       check(quote.source?.kind==='digital'||quote.source?.kind==='historical','Choose a sourced Digital placement.');
-      const line:OrderLine={...structuredClone(quote),id:makeId(),start:'',end:'',rate:null,quantity:null,
-        amount:null,feeBasisPoints:null,impressions:null,noCharge:false,calculatedCpm:null};
+      const verified=quote.source.id.startsWith('verified-digital:')&&quote.source.facts?.some(fact=>fact.label==='Verified input');
+      if(verified)check((!document.start||quote.start>=document.start)&&(!document.end||quote.end<=document.end),
+        'This verified package must fit entirely within the order flight.');
+      const line:OrderLine=verified?{...structuredClone(quote),id:makeId(),calculatedCpm:quote.calculatedCpm??null}:
+        {...structuredClone(quote),id:makeId(),start:'',end:'',rate:null,quantity:null,
+          amount:null,feeBasisPoints:null,impressions:null,noCharge:false,calculatedCpm:null};
       check(!document.lines.some(existing=>identity(existing)===identity(line)),'This Digital placement is already on the order.');
       document.lines.push(line);
       continue;

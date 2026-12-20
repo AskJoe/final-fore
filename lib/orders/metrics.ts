@@ -47,7 +47,7 @@ export function replaceResearchLine(target:OrderLine,quote:OrderLine):OrderLine 
   const quantity = digital ? quote.quantity ?? target.quantity : target.quantity ?? quote.quantity;
   const scheduleChanged = !digital && quantity !== quote.quantity;
   const next = { ...quote, id: target.id, marketId: target.marketId, quantity,
-    start: target.start || quote.start, end: target.end || quote.end,
+    start: digital ? quote.start : target.start || quote.start, end: digital ? quote.end : target.end || quote.end,
     ...(scheduleChanged && { amount: null, impressions: quote.audience != null && quantity != null ? quote.audience * quantity : null }),
     ...(scheduleChanged && quote.media === 'Radio' && quote.spotsPerWeek != null &&
       { weeks: target.weeks ?? quote.weeks, spotsPerWeek: target.spotsPerWeek ?? null }) };
@@ -66,5 +66,9 @@ export function spreadsheetScheduleChanges(line: OrderLine, changes: Partial<Ord
     const impressions = next.audience != null && spots != null ? next.audience * spots : null;
     if (impressions != null || 'quantity' in changes) changes = { ...changes, impressions };
   }
+  if (line.spotAssignments && ['quantity','weeks','spotsPerWeek','start','end','days','media'].some(key=>key in changes))
+    changes={...changes,spotAssignments:undefined};
+  if (line.rateApproval && changes.rate!==undefined && changes.rate!==line.rate)
+    changes={...changes,rateApproval:undefined};
   return changes;
 }

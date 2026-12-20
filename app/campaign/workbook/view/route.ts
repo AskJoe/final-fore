@@ -2,7 +2,8 @@ import {AccessError,readForMember} from '@/lib/access';
 import {loadWorkbookPage,marketQuoteLoader} from '@/lib/broadcast/store';
 import {marketOrderKey} from '@/lib/orders/market-order';
 import {ordersAdmin} from '@/lib/orders/runtime';
-import {broadcastOrderResearch,loadOrderArchive,marketBroadcastHistory} from '@/lib/orders/sources';
+import {broadcastOrderResearch} from '@/lib/orders/sources';
+import {verifiedInputs} from '@/lib/orders/verified-inputs';
 import {Service} from '@/lib/service';
 import {SupabaseStore} from '@/lib/store';
 import {createClient} from '@/utils/supabase/server';
@@ -47,12 +48,13 @@ export async function GET(request:Request){
   const load=part==='offers'||record?marketQuoteLoader(supabase,request.signal,record?.[2]):
    (name:Parameters<typeof loadWorkbookPage>[0],query:Parameters<typeof loadWorkbookPage>[1])=>loadWorkbookPage(name,query,supabase);
   const context=part==='order'?null:Promise.all([
-   new Service(new SupabaseStore(supabase)).directory(),loadOrderArchive().catch(()=>null),
-  ]).then(async([{data:directory},archive])=>{
+   new Service(new SupabaseStore(supabase)).directory(),part==='offers'?
+    verifiedInputs(db,{clientId:plan.clientId,marketId,year:plan.year-1},'past-broadcast'):null,
+  ]).then(async([{data:directory},history])=>{
    const research=await Promise.allSettled(mediums.map(([medium,sheet])=>record&&record[1]!==medium?null:broadcastOrderResearch(directory,{
     workflow:'broadcast',sheet,marketId,clientId:plan.clientId,year:plan.year,page:1,q:'',
-   },load,sheet==='radio'?archive?.radioQuoteDetails:undefined,true,false)));
-   return {directory,archive,research};
+   },load,undefined,true,false)));
+   return {history,research};
   });
   // The order is checked before returning any research. It can read in
   // parallel with the member-scoped catalogue.
@@ -65,17 +67,15 @@ export async function GET(request:Request){
   const base={market:market.title,marketId,orderId:order.id,campaign,year:plan.year,
    revision:order.revision,budget:market.available};
   if(!context)return Response.json(heatMapDataset(order.document,base),{headers});
-  const {directory,archive,research}=await context;
+  const {history,research}=await context;
   const [tv,radio]=research;
   const unavailable=mediums.filter((_,index)=>research[index].status==='rejected').map(([medium])=>medium);
   if(unavailable.length)console.error('Market workbook research unavailable',{marketId,part,unavailable});
   if(part==='offers'&&unavailable.length===mediums.length)
    return new Response('Unable to load the heat map.',{status:503,headers});
-  const previousYear=plan.year-1;
-  const priorRates=part==='offers'&&archive?.year===previousYear?Object.fromEntries(mediums.map(([media])=>[
-   media,marketBroadcastHistory(archive,directory,{clientId:plan.clientId,marketId,media,year:previousYear})
-    .vendors.flatMap(vendor=>vendor.lines.filter(line=>!line.trade)),
-  ])):{};
+  const priorRates=Object.fromEntries(mediums.map(([media])=>[
+   media,(history?.records??[]).map(record=>record.payload).filter(row=>row.media===media),
+  ]));
   const dataset=heatMapDataset(order.document,{...base,priorRates,includeResearch:part==='research',
    sheets:{TV:tv.status==='fulfilled'?tv.value:null,Radio:radio.status==='fulfilled'?radio.value:null},
    unavailable});

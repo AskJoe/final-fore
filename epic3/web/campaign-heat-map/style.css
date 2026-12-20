@@ -360,7 +360,8 @@ select,.rFilters input,.applyLine input{border:1px solid #d7d3db;border-radius:6
   .stars {margin-left:2px}
 }
 
-.orderZoom {display:flex;align-items:center;gap:2px;padding:8px 13px;border-bottom:1px solid var(--line)}
+.orderHeader {display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:8px 10px;border-bottom:1px solid var(--line)}
+.orderZoom {display:flex;align-items:center;gap:2px;flex:none}
 .orderZoom button {min-width:30px;min-height:29px;border-radius:5px;font-size:12px;padding:2px 7px}
 #zoomOut,#zoomIn {border:1px solid var(--line);font-size:17px;line-height:1}
 #zoomReset {min-width:46px;font-variant-numeric:tabular-nums}
@@ -380,7 +381,8 @@ select,.rFilters input,.applyLine input{border:1px solid #d7d3db;border-radius:6
 
 /* The workbook controls the page scroll; the map and order size to their content. */
 .heat-map {width:100%;max-width:none;margin:0;padding:0 1px 6px}
-.heat-map-header {position:sticky;top:var(--wb-market-toolbar-height,44px);z-index:8;display:flex;align-items:end;flex-wrap:wrap;gap:4px 10px;padding:3px 0 0;border-bottom:1px solid var(--line);background:white}
+.heat-map-header {position:sticky;top:0;z-index:8;display:flex;align-items:end;flex-wrap:wrap;gap:4px 10px;padding:3px 0 0;border-bottom:1px solid var(--line);background:white}
+.heat-map-identity {display:flex;min-width:0;align-items:center;gap:6px}
 .heat-map-header h1 {margin:0;font-size:clamp(18px,1.55vw,24px)}
 .view-links {display:flex;flex-wrap:wrap;align-items:center;gap:3px}
 #views {margin-inline-start:auto;justify-content:end}

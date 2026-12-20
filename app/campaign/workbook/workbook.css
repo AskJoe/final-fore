@@ -101,13 +101,13 @@ body>main.wb{color:var(--ff-black);font:14px/1.42 'Helvetica Neue',Arial,sans-se
 
 .wb .primary:hover{background:var(--ff-black);border-color:var(--ff-black)}
 
-.wb-market-toolbar{position:sticky;top:0;z-index:12;display:flex;align-items:center;gap:clamp(8px,2vw,24px);padding:5px 0 6px;background:white;border-bottom:1px solid var(--ff-line)}
-.wb button.wb-menu-toggle{display:flex;align-items:center;gap:6px;min-height:32px;padding:3px 8px;border-color:transparent;font-size:13px;flex:none}
+.wb-market-heading{display:flex;align-items:center;gap:6px}
+.wb button.wb-menu-toggle{display:grid;place-items:center;width:32px;height:32px;padding:0;border-color:transparent;flex:none}
 .wb button.wb-menu-toggle span{font-size:15px;color:inherit}
-.wb-market-costs{display:flex;flex-wrap:wrap;align-items:center;gap:4px clamp(9px,2vw,25px);margin:0}
-.wb-market-costs>div{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:5px;white-space:nowrap}
+.wb-market-costs{display:flex;flex-wrap:wrap;align-items:center;gap:4px 9px;margin:0}
+.wb-market-costs>div{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:4px;white-space:nowrap}
 .wb-market-costs dt{color:var(--ff-muted);font-size:12px}
-.wb-market-costs dd{margin:0;font-size:13px;font-weight:700}
+.wb-market-costs dd{margin:0;font-size:12px;font-weight:700}
 
 .wb-menu{position:fixed;inset:0 auto 0 0;margin:0;width:min(365px,100vw);max-width:none;height:100dvh;max-height:none;overflow:auto;overscroll-behavior:contain;padding:0;border:0;border-right:1px solid var(--ff-line);background:white;color:var(--ff-ink);box-shadow:8px 0 22px #0002}
 .wb-menu::backdrop{background:#0004}
@@ -155,10 +155,9 @@ body>main.wb{color:var(--ff-black);font:14px/1.42 'Helvetica Neue',Arial,sans-se
 .wb-no-markets .wb-filter-reset{margin:0}
 .wb-split{margin:8px 0;padding:6px 10px}
 @media(max-width:525px){
- .wb-market-toolbar{align-items:flex-start}
- .wb-market-costs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:1}
+ .wb-market-costs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex-basis:100%}
  .wb-market-costs>div{white-space:normal}
 }
-@media print{.wb-market-toolbar,.wb-menu{display:none}}
+@media print{.wb-menu-toggle,.wb-market-costs,.wb-menu{display:none!important}}
 
 .wb-inline-heat-map{display:block;width:100%;min-width:0}

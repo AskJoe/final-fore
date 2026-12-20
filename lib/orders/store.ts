@@ -1,4 +1,5 @@
 import { validOrderDate } from './dates';
+import { assignmentCount, spotAssignmentsSchema, type SpotAssignments } from './spot-assignments';
 export { validOrderDate } from './dates';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { AccessError } from '../access-error';
@@ -41,6 +42,8 @@ export type OrderLine = {
   weeks?: number | null;
   spotsPerDay?: number | null;
   spotsPerWeek?: number | null;
+  spotAssignments?: SpotAssignments;
+  rateApproval?: {recordId:string;originalRate:number;rate:number};
   audience?: number | null;
   cpm?: number | null;
   reportedCpm?: number | null;
@@ -249,8 +252,8 @@ export function cleanOrderDocument(raw: unknown, scope: { marketIds: string[]; w
       check(object(w),'Invalid worksheet details.');
       const weekly=cleanText(w.weekly,'weekly schedule',500);
       const counts=weekly.split(' ').map(Number);
-      const matches=weekly&&/^\d{1,3}( \d{1,3})*$/.test(weekly)&&counts.reduce((a,b)=>a+b,0)===quantity&&
-        (line.weeks==null||counts.length===line.weeks)&&(line.spotsPerWeek==null||counts.every(n=>n===line.spotsPerWeek));
+      const matches=weekly&&/^\d{1,6}( \d{1,6})*$/.test(weekly)&&counts.reduce((a,b)=>a+b,0)+(line.spotAssignments?.pending??0)===quantity&&
+        (line.weeks==null||(line.spotAssignments?counts.filter(Boolean).length:counts.length)===line.weeks)&&(line.spotsPerWeek==null||counts.every(n=>n===line.spotsPerWeek));
       check(w.fixedCPM===null||typeof w.fixedCPM==='number'&&Number.isFinite(w.fixedCPM)&&w.fixedCPM>0,'Invalid worksheet CPM.');
       const references:Record<string,string>={};
       for(const key of ['comparison','target','referenceCPM','sourceLink']){
@@ -272,6 +275,19 @@ export function cleanOrderDocument(raw: unknown, scope: { marketIds: string[]; w
       workbook={...references,...(approved&&{approved}),vendor:cleanText(w.vendor,'vendor',200),weekly:matches?weekly:'',terms:cleanText(w.terms,'pricing terms',2000),
         fixedCPM:w.fixedCPM,internalNotes:exactSourceText(w.internalNotes,'internal notes',5000)};
     }
+    const assignments=line.spotAssignments===undefined?undefined:spotAssignmentsSchema.safeParse(line.spotAssignments);
+    check(!assignments||assignments.success&&media!=='Digital'&&assignmentCount(assignments.data)===quantity,
+      'Broadcast spot assignments must equal the order quantity.');
+    let rateApproval:OrderLine['rateApproval'];
+    if(line.rateApproval!==undefined){
+      const approval=line.rateApproval;
+      check(object(approval)&&typeof approval.recordId==='string'&&/^[a-f0-9-]{36}$/i.test(approval.recordId),
+        'Invalid rate approval reference.');
+      const originalRate=integer(approval.originalRate,'original per-spot rate',100_000_000_000);
+      const approvedRate=integer(approval.rate,'approved per-spot rate',100_000_000_000);
+      check(originalRate!==null&&approvedRate!==null&&approvedRate===rate&&media!=='Digital','Invalid rate approval.');
+      rateApproval={recordId:approval.recordId,originalRate,rate:approvedRate};
+    }
     const source = cleanSource(line.source);
     const placement = {
       ...fields,...(workbook&&{workbook}), media, rate, quantity, amount, impressions, noCharge: line.noCharge === true,
@@ -281,6 +297,8 @@ export function cleanOrderDocument(raw: unknown, scope: { marketIds: string[]; w
       ...(line.weeks !== undefined && {weeks: weekCount(line.weeks)}),
       ...(line.spotsPerDay !== undefined && {spotsPerDay: integer(line.spotsPerDay, 'spots per day', 10000)}),
       ...(line.spotsPerWeek !== undefined && {spotsPerWeek: integer(line.spotsPerWeek, 'spots per week', 100000)}),
+      ...(assignments?.success && {spotAssignments:assignments.data}),
+      ...(rateApproval && {rateApproval}),
       ...(line.audience !== undefined && {audience: integer(line.audience, 'audience', 1_000_000_000)}),
       ...(line.cpm !== undefined && {cpm: integer(line.cpm, 'CPM in cents', 100_000_000_000)}),
       ...(line.reportedCpm !== undefined && {reportedCpm: integer(line.reportedCpm, 'reported CPM in cents', 100_000_000_000)}),
