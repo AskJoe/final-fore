@@ -26,7 +26,7 @@ const changes=z.strictObject({sheet:z.enum(['tv','radio','digital']),add:z.array
   weeks:z.number().int().nonnegative().nullable().optional(),
 })).max(100),remove:z.array(z.string().min(1).max(100)).max(100)});
 const uri='ui://final-fore/market-order-v1.html';
-const campaignUri='ui://final-fore/campaign-planner-v2.html';
+const campaignUri='ui://final-fore/campaign-planner-v3.html';
 const label=z.string().trim().min(1).max(160);
 const marketInput={campaignId:label,marketId:label,revision:z.number().int().nonnegative(),media:z.enum(['Both','TV','Radio']).default('Both')};
 const read={readOnlyHint:true,destructiveHint:false,openWorldHint:false};
