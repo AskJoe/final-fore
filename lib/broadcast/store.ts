@@ -2,7 +2,6 @@ import { parseFromWebStream } from '@discoveryjs/json-ext';
 import { supabaseConfig } from '@/utils/supabase/config';
 import { requireMember } from '@/lib/access';
 import { StorageError } from '@/lib/store';
-import { readAll } from '@/lib/research/read-all';
 import { batchKey, type ResearchSheet, type SavedMarket, type SheetName } from './workbook';
 import { workbookFields, workbookView, type Entry, type WorkbookView, type ViewQuery } from './view';
 
@@ -85,48 +84,4 @@ export async function loadWorkbookPage(name: SheetName, query: ViewQuery, member
   const sheet = await readSheet(client, name, serverKey);
   const reviews: SavedMarket[] = [];
   return { view: sheet ? workbookView(name, sheet, reviews, query) : null, reviews };
-}
-
-// Use the existing market indexes for offers and exact source rows. The general
-// workbook pager remains the source for browsing unpriced research observations.
-export async function loadMarketQuoteRows(name:'radio'|'tv',query:ViewQuery,client:SheetClient,signal:AbortSignal,rowId?:string) {
-  const metadata=await readPagedSheet(client,name,query);
-  const {view,reviews}=metadata;
-  if(!view)return metadata;
-  const rate=view.sheet.columns.findIndex(column=>column.label==='Spot rate');
-  if(rate<0&&!rowId)return {...metadata,view:{...view,pages:1,sections:[]}};
-  const {market,client:buyer}=query.filters;
-  const reviewsForMarket=reviews.filter(review=>review.market_name===market).map(review=>review.review_key);
-  const sourceFields='files,rep,firm';
-  const filter=rowId?null:`body->cells->${rate}->>value.not.is.null,body->pricePeriods.not.is.null`;
-  let radioVersion:string|undefined;
-  if(name==='radio'){
-    const result=await client.from('ff_broadcast_research_sheets').select('radio_version')
-      .eq('batch_key',batchKey).eq('sheet','radio').abortSignal(signal).maybeSingle();
-    if(result.error)throw new StorageError('Unable to load Radio research.');
-    radioVersion=result.data?.radio_version;
-    if(!radioVersion)return {...metadata,view:{...view,pages:1,sections:[]}};
-  }
-  const rows=name==='tv'?
-    client.from('ff_tv_rows').select(`body,market,issue_key,evidence:ff_tv_sources!inner(${sourceFields})`)
-      .eq('batch_key',batchKey):
-    client.from('ff_radio_rows').select(`body,market,evidence:ff_radio_attributions!inner(${sourceFields})`)
-      .eq('version',radioVersion!);
-  rows.eq('client',buyer);
-  if(reviewsForMarket.length){
-    // Reviewed placements may be indexed under their original market label.
-    // Retain the exact attribution checks in broadcastOrderResearch afterward.
-    const quoted=(s:string)=>JSON.stringify(s);
-    rows.or(`market.eq.${quoted(market)},issue_key.in.(${reviewsForMarket.map(quoted).join(',')})`);
-  }else rows.eq('market',market);
-  if(rowId)rows.eq('body->>id',rowId);
-  else if(filter)rows.or(filter);
-  const {data}=await readAll(rows.order('ordinal').abortSignal(signal));
-  type IndexedRow={body:Entry['row'];market:string;issue_key?:string;evidence:Pick<Entry,'files'|'rep'|'firm'>};
-  const labels=new Map(reviews.map(review=>[review.review_key,review.market_name]));
-  const lines=(data as unknown as IndexedRow[]).flatMap(row=>{
-    const attributedMarket=labels.get(row.issue_key??'')??row.market;
-    return attributedMarket===market?[[{row:row.body,market:attributedMarket,...row.evidence}]]:[];
-  });
-  return {...metadata,view:{...view,pages:1,sections:[{lines}]}};
 }

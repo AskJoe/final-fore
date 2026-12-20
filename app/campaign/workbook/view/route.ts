@@ -1,5 +1,5 @@
 import {AccessError,requireMember} from '@/lib/access';
-import {loadMarketQuoteRows,loadWorkbookPage} from '@/lib/broadcast/store';
+import {loadWorkbookPage} from '@/lib/broadcast/store';
 import {marketOrderKey} from '@/lib/orders/market-order';
 import {ordersAdmin} from '@/lib/orders/runtime';
 import {broadcastOrderResearch,loadOrderArchive,marketBroadcastHistory} from '@/lib/orders/sources';
@@ -55,8 +55,7 @@ export async function GET(request:Request){
   const mediums=[['TV','tv'],['Radio','radio']] as const;
   const research=await Promise.allSettled(mediums.map(([medium,sheet])=>record&&record[1]!==medium?null:broadcastOrderResearch(directory,{
    workflow:'broadcast',sheet,marketId,clientId:plan.clientId,year:plan.year,page:1,q:'',
-  },(name,query)=>part==='offers'||record?loadMarketQuoteRows(sheet,query,supabase,request.signal,record?.[2]):
-   loadWorkbookPage(name,query,supabase),sheet==='radio'?archive?.radioQuoteDetails:undefined,true,false)));
+  },(name,query)=>loadWorkbookPage(name,query,supabase),sheet==='radio'?archive?.radioQuoteDetails:undefined,true,false)));
   const [tv,radio]=research;
   const unavailable=mediums.filter((_,index)=>research[index].status==='rejected').map(([medium])=>medium);
   if(unavailable.length)console.error('Market workbook research unavailable',{marketId,part,unavailable});
