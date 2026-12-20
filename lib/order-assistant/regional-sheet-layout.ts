@@ -182,6 +182,7 @@ export function rationaleSheetBatch(raw:unknown,marketId:string,title:string,rat
     const height=Math.min(260,Math.max(rowHeight,...row.map(value=>typeof value==='string'?8+16*Math.ceil(value.length/62):rowHeight)));
     if(height>rowHeight)requests.push(dimension(sheetId,'ROWS',start+1+index,start+2+index,{pixelSize:height}));
   }
+  const publishedCharts:{chartId:number;spec:Record<string,unknown>&{altText:string}}[]=[];
   function chart(offset:number,count:number,kind:'performance'|'spots',anchor:number) {
     const description='Final Fore '+marketId+' '+kind+' chart';
     const chartId=createHash('sha256').update(description).digest().readUInt32BE(0)%2_000_000_000+1;
@@ -200,6 +201,7 @@ export function rationaleSheetBatch(raw:unknown,marketId:string,title:string,rat
           series:sourceRange(index+1),targetAxis:'BOTTOM_AXIS',colorStyle:{rgbColor:color},
         }))},
     };
+    publishedCharts.push({chartId,spec});
     const position={overlayPosition:{anchorCell:{sheetId,rowIndex:start+anchor,columnIndex:reportColumns},
       widthPixels:690,heightPixels:290}};
     if(existing)requests.push({updateChartSpec:{chartId,spec}},
@@ -208,5 +210,5 @@ export function rationaleSheetBatch(raw:unknown,marketId:string,title:string,rat
   }
   chart(0,indexed.length,'performance',1);
   chart(indexed.length,placements.length,'spots',16);
-  return {requests,sheetId,rowNumber:start+1};
+  return {requests,sheetId,rowNumber:start+1,publishedCharts};
 }

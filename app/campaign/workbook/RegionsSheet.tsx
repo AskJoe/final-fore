@@ -4,72 +4,36 @@ import {useEffect,useRef,useState,type RefObject} from 'react';
 import {createPortal} from 'react-dom';
 import {ComparisonReport} from './OrderRationale';
 import RationaleSheetAction from './RationaleSheetAction';
-import {orderTime} from '@/lib/orders/order-time';
+import {columns,modeLabel,orderColumns,placementPricing,rankedColumns,rankedSource,widths,type RegionsMode} from './regions-grid';
 import {readRegions} from './regions-actions';
+import {readOrderGridLinks,refreshRegionalOrderGrids} from './regional-order-actions';
 import type {RankedSlot,RegionsLine,RegionsMarket,RegionsOffers} from './regions-data';
 import {money} from './model';
 import './regions-sheet.css';
 
-export type RegionsMode='current'|'proposed';
-const orderColumns=['Market','Station','Program / daypart','Original','Negotiated','Order','Spots','Order total',
-  'Quoted hours','Agreed / used hours','Rate source','File ID / row','Prior year paid','Negotiate to'];
-const rankedColumns=['Rank','Station','Program / daypart','Imps / spot','Prior year paid','This year’s price',
-  'Negotiate to','Original quote','Quoted hours','Source / row'];
-const columns=[...orderColumns,...rankedColumns,'Frankie’s rationale'];
-const orderWidths=[145,111,208,94,106,98,65,108,163,167,180,119,112,112];
-const widths=[...orderWidths,74,111,208,85,112,112,112,112,163,200,600];
-const modeLabel={current:'Current order',proposed:'Frankie’s Proposed Order'};
+export type {RegionsMode} from './regions-grid';
 const price=(value:number|null|undefined)=>value==null?'':money(value);
 const number=new Intl.NumberFormat('en-US',{maximumFractionDigits:0});
-const time=(minute:number)=> {
-  const hour=Math.floor(minute/60)%24;
-  return (hour%12||12)+':'+String(minute%60).padStart(2,'0')+(hour<12?'a':'p');
-};
-
-function sourceQuote(line:RegionsLine,options:RegionsOffers|undefined,slotId?:string) {
-  if(!line.start||!line.end) return undefined;
-  const hits=options?.quoted.filter(slot=>slot.medium===line.media&&slot.quoteStart&&slot.quoteEnd&&
-    slot.quoteStart<=line.start&&slot.quoteEnd>=line.end&&(options.slotCatalogRevision?!!slotId&&slot.slotId===slotId:
-    !!line.researchRowId&&slot.researchRowId===line.researchRowId&&slot.station===line.station));
-  return hits?.length===1?hits[0]:undefined;
-}
-
-function fileRow(file?:string,locator?:string) {
-  const row=locator?.match(/\brow\s+(\d+)\b/i)?.[1];
-  return [file,row??locator].filter(Boolean).join(' / ');
-}
 
 function OrderCells({market,line,options,saved,mode}:{market:string;line:RegionsLine;options?:RegionsOffers;saved?:RegionsLine;mode:RegionsMode}) {
-  const sameSchedule=saved&&saved.station===line.station&&saved.program===line.program&&
-    saved.format===line.format&&saved.days===line.days;
-  const historical=options?.slotCatalogRevision
-    ? (mode==='current'?options.orderPricing:options.proposalPricing)?.[line.id]
-    : sameSchedule?options?.orderPricing[line.id]:undefined;
-  const quote=sourceQuote(line,options,historical?.slotId);
-  const prior=historical?.priorRate;
-  const ask=quote?.rate??line.rate;
-  const target=!line.rateApproval&&prior!=null&&ask!=null&&ask>prior?prior:null;
-  const negotiated=line.rateApproval?.rate??quote?.negotiated;
-  const schedule=orderTime(line.days,line.program,line.days);
-  const agreedHours=schedule.start===null?'':time(schedule.start)+(schedule.end===null?'':'-'+time(schedule.end));
-  const source=quote?.sourceName??line.source;
-  const locator=quote?.locator??line.locator;
+  const details=placementPricing(line,options,saved,mode);
+  const {original,negotiated,prior,target}=details;
   return <>
     <th className="regions-market-col" scope="row">{market}</th>
     <td><strong>{line.station}</strong></td><td>{line.program}</td>
-    <td className="regions-numeric">{price(line.rateApproval?.originalRate??quote?.quote)}</td>
+    <td className="regions-numeric">{price(original)}</td>
     <td className={negotiated==null?'regions-numeric':'regions-numeric regions-negotiated'}>{price(negotiated)}</td>
     <td className="regions-numeric regions-order-rate">{price(line.rate)}</td>
     <td className="regions-numeric">{line.quantity==null?'':number.format(line.quantity)}</td>
     <td className="regions-numeric">{price(line.total)}</td>
-    <td>{quote?.slot||line.quotedHours}</td><td>{[line.days,agreedHours].filter(Boolean).join(' ')}</td>
-    <td title={source}>{!quote&&line.sourceYear?line.sourceYear+' '+(locator?.split(' · ')[0]||'order source'):source}</td>
-    <td title={locator}>{fileRow(quote?.source??line.sourceId,locator)}</td>
-    <td className="regions-numeric" title={historical?.priorRateSource??'Comparable paid rate unavailable'}>
-      {price(prior)||(!historical?.slotId&&options?.slotCatalogRevision?'Review slot link':'')}
+    <td>{details.quotedHours}</td><td>{details.agreedHours}</td>
+    <td title={details.source}>{details.sourceLabel}</td>
+    <td title={details.locator}>{details.file}</td>
+    <td className="regions-numeric" title={details.priorSource??'Comparable paid rate unavailable'}>
+      {price(prior)||details.priorLabel}
     </td>
     <td className={target===null?'regions-numeric':'regions-numeric regions-target'}>
-      {target!==null?price(target):line.rateApproval?'Approved':prior!=null&&ask!=null?'No increase':''}
+      {target!==null?price(target):details.targetLabel}
     </td>
   </>;
 }
@@ -88,7 +52,7 @@ function RankedCells({slot,useSlotIds}:{slot:RankedSlot;useSlotIds:boolean}) {
       {target!=null?price(target):slot.priorRate!=null&&slot.rate!=null&&slot.rate<=slot.priorRate?'No increase':''}
     </td>
     <td className="regions-numeric">{price(slot.quote)}</td><td>{slot.slot||'—'}</td>
-    <td title={slot.locator}>{[slot.sourceName,fileRow(slot.source,slot.locator)].filter(Boolean).join(' · ')}</td>
+    <td title={slot.locator}>{rankedSource(slot)}</td>
   </>;
 }
 
@@ -179,6 +143,31 @@ export default function RegionsSheet({campaign,name,year,market,mode,onClose}:{
   const [selected,setSelected]=useState(market);
   const [data,setData]=useState<Awaited<ReturnType<typeof readRegions>>>();
   const markets=data?.markets;
+  const [sheetLinks,setSheetLinks]=useState<Awaited<ReturnType<typeof readOrderGridLinks>>['links']>();
+  const [sheetFeedback,setSheetFeedback]=useState('');
+  const [refreshing,setRefreshing]=useState(false);
+  const modeSheet=sheetLinks?.[mode];
+  const sheetUrl=modeSheet?.markets[selected.replaceAll('-','_')]??modeSheet?.url;
+  useEffect(()=>{
+    if(data?.region!=='Mid')return;
+    let active=true;
+    readOrderGridLinks(campaign,market).then(result=>{
+      if(active){setSheetLinks(result.links);if(result.error)setSheetFeedback(result.error);}
+    }).catch(()=>{if(active)setSheetFeedback('Unable to verify the Mid Google Sheet tabs.');});
+    return ()=>{active=false;};
+  },[campaign,data?.region,market]);
+
+  async function refreshSheets(){
+    setRefreshing(true);
+    setSheetFeedback('');
+    try{
+      const result=await refreshRegionalOrderGrids(campaign,selected);
+      if(result.error)setSheetFeedback(result.error);
+      else {setSheetLinks(result.value);setSheetFeedback('Both Mid order tabs updated.');}
+    }catch{
+      setSheetFeedback('Unable to confirm the Mid Google Sheet refresh.');
+    }finally{setRefreshing(false);}
+  }
   useEffect(()=>{
     dialog.current?.showModal();
     let active=true;
@@ -214,6 +203,11 @@ export default function RegionsSheet({campaign,name,year,market,mode,onClose}:{
       <button type="button" onClick={()=>showColumns(0)}>← Order columns</button>
       <button type="button" onClick={()=>showColumns(orderColumns.length)}>Ranked slots →</button>
       <button type="button" onClick={()=>showColumns(columns.length-1)}>Rationale →</button>
+      {sheetUrl&&<a className="regions-google-sheet" href={sheetUrl} target="_blank" rel="noreferrer">Open Google Sheet</a>}
+      {region==='Mid'&&<button type="button" onClick={refreshSheets} disabled={refreshing}>
+        {refreshing?'Refreshing order tabs…':'Refresh Google Sheet orders'}
+      </button>}
+      {sheetFeedback&&<span role="status">{sheetFeedback}</span>}
     </header>
     {!data&&<p role="status">Opening the regional spreadsheet…</p>}
     {data?.error&&<p role="alert">{data.error}</p>}

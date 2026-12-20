@@ -17,27 +17,38 @@ export function regionalSheet(campaign:string,region:string) {
   }
 }
 
-export async function writeRegionalRationale(id:string,marketId:string,marketTitle:string,rationale:SavedRationale,
-  stale:boolean,assertCurrent:()=>Promise<void>) {
+export async function regionalSheetAccess(id:string) {
   let client;
   try { client=await auth.getClient(); }
   catch { throw new StorageError('Google Sheets credentials are unavailable on the app server.'); }
   const url='https://sheets.googleapis.com/v4/spreadsheets/'+spreadsheetId.parse(id);
-  let spreadsheet;
-  try {
-    const response=await client.request({url,params:{
-      fields:'namedRanges(name,range),sheets(properties(sheetId,gridProperties(rowCount,columnCount)),charts(chartId,spec(altText)))',
-    },timeout:15000,retry:false});
-    spreadsheet=response.data;
-  } catch {
-    throw new StorageError('Unable to read the regional spreadsheet. Check the app’s Google Sheets access.');
-  }
-  const {requests,sheetId,rowNumber}=rationaleSheetBatch(spreadsheet,marketId,marketTitle,rationale,stale);
+  return {
+    async read(includeChartSpecs=false) {
+      try {
+        const response=await client.request({url,params:{fields:
+          'namedRanges(namedRangeId,name,range),sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)),charts(chartId,spec'+
+            (includeChartSpecs?'':'(altText)')+'))',
+        },timeout:15000,retry:false});
+        return response.data;
+      } catch {
+        throw new StorageError('Unable to read the regional spreadsheet. Check the app’s Google Sheets access.');
+      }
+    },
+    async write(requests:Record<string,unknown>[]) {
+      try { await client.request({url:url+':batchUpdate',method:'POST',data:{requests},timeout:20000,retry:false}); }
+      catch { throw new StorageError('The Google Sheet update could not be confirmed. Open the sheet to check before trying again.'); }
+    },
+  };
+}
+
+export async function writeRegionalRationale(id:string,marketId:string,marketTitle:string,rationale:SavedRationale,
+  stale:boolean,assertCurrent:()=>Promise<void>,
+  mirror?:(metadata:unknown,charts:ReturnType<typeof rationaleSheetBatch>['publishedCharts'])=>Record<string,unknown>[]) {
+  const sheet=await regionalSheetAccess(id);
+  const spreadsheet=await sheet.read();
+  const {requests,sheetId,rowNumber,publishedCharts}=rationaleSheetBatch(spreadsheet,marketId,marketTitle,rationale,stale);
+  const mirrored=mirror?.(spreadsheet,publishedCharts)??[];
   await assertCurrent();
-  try {
-    await client.request({url:url+':batchUpdate',method:'POST',data:{requests},timeout:15000,retry:false});
-  } catch {
-    throw new StorageError('The Google Sheet update could not be confirmed. Open the sheet to check before trying again.');
-  }
+  await sheet.write([...requests,...mirrored]);
   return 'https://docs.google.com/spreadsheets/d/'+id+'/edit#gid='+sheetId+'&range=A'+rowNumber;
 }

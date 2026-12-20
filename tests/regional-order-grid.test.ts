@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {mirrorPublishedRationaleCharts,regionalOrderGridBatch,regionalOrderGridLinks} from '../app/campaign/workbook/regional-order-grid';
+import {regionsLine,type RankedSlot,type RegionsMarket} from '../app/campaign/workbook/regions-data';
+import type {OrderLine} from '../lib/orders/store';
+
+const marketId='epic3-boise';
+const line:OrderLine={id:'current-slot',marketId,media:'TV',station:'KTVB',program:'Wake Up Idaho · M-F 6-7A',days:'M-F',
+  start:'2027-03-08',end:'2027-05-30',format:':30',rate:15000,quantity:7,amount:null,impressions:61698,noCharge:false,notes:''};
+const order=regionsLine(line,2027);
+const draft={...order,id:'draft-slot'};
+const market:RegionsMarket={id:marketId,region:'Mid',title:'Boise',orderId:'order',currentRevision:5,proposalRevision:2,
+  current:[order],proposed:[draft],digital:false};
+const placed={id:'saved',medium:'TV',station:'KTVB',program:line.program,format:':30',priorRate:12500,priorRateId:'verified-paid',
+  priorRateSource:'Signed purchase order · row 59',slotId:'stable-slot',rank:0} as RankedSlot;
+const quote={...placed,id:'rep',rank:1,rate:15000,quote:15000,negotiationTarget:12500,quoteStart:'2027-02-01',quoteEnd:'2027-05-30'};
+const originalChart={chartId:1,spec:{altText:'Final Fore epic3-boise performance chart',title:'Boise comparison'}};
+const originalMeta={sheets:[{properties:{sheetId:0,title:'Market rationales',gridProperties:{rowCount:563,columnCount:66}},
+  charts:[originalChart]}],namedRanges:[{namedRangeId:'prior',name:'ff_market_epic3_boise',range:{sheetId:0,
+  startRowIndex:2,endRowIndex:35,startColumnIndex:0,endColumnIndex:15}}]};
+type TabUpdate={range:{sheetId:number};rows:{values:{userEnteredValue?:Record<string,unknown>;note?:string}[]}[]};
+test('Mid order tabs export different order revisions and preserve published rationale separately',()=>{
+  const requests=regionalOrderGridBatch(originalMeta,'Weed Man 2027','Mid',2027,[{market,offers:{
+    ranked:[quote],quoted:[quote],orderPricing:{[order.id]:placed},proposalPricing:{[draft.id]:{...placed,priorRate:null,slotId:undefined}},
+    slotCatalogRevision:1,unavailable:[],
+  }}]);
+  const updates=requests.flatMap(request=>'updateCells' in request?[request.updateCells as TabUpdate]:[]);
+  assert.equal(updates.length,2);
+  assert.ok(updates.every(update=>update.range.sheetId!==0));
+  assert.equal(updates[0].rows[3].values[12].userEnteredValue?.stringValue,'Prior year paid');
+  assert.equal(updates[0].rows[4].values[12].userEnteredValue?.numberValue,125);
+  assert.equal(updates[0].rows[4].values[12].note,'Signed purchase order · row 59');
+  assert.equal(updates[1].rows[4].values[12].userEnteredValue?.stringValue,'Review slot link');
+  assert.equal(updates[1].rows[4].values[18].userEnteredValue?.numberValue,125);
+  assert.match(String(updates[1].rows[4].values[24].userEnteredValue?.formulaValue),/Market rationales'!A4:E4/);
+  assert.equal(requests.filter(request=>'addChart' in request).length,2);
+});
+test('order tab links jump to the selected market and rationale chart updates remain scoped',()=>{
+  const existing={sheets:[...originalMeta.sheets,{properties:{sheetId:202702701,title:'Current Order',
+    gridProperties:{rowCount:600,columnCount:26}},charts:[]}],namedRanges:[...originalMeta.namedRanges,
+    {namedRangeId:'grid',name:'ff_grid_current_epic3_boise',range:{sheetId:202702701,startRowIndex:4,endRowIndex:37,
+      startColumnIndex:0,endColumnIndex:26}}]};
+  assert.match(regionalOrderGridLinks(existing,'sheet').current?.markets.epic3_boise??'',/#gid=202702701&range=A5$/);
+  assert.equal(mirrorPublishedRationaleCharts(existing,marketId,[originalChart]).length,1);
+  assert.deepEqual(mirrorPublishedRationaleCharts(existing,'epic3-cleveland',[originalChart]),[]);
+});

@@ -66,3 +66,4 @@
   .regions-toolbar label {margin-left:0}
   .regions-rationale-scroll {max-width:calc(100vw - 158px)}
 }
+.regions-google-sheet {color:var(--regions-green);font-weight:600;text-underline-offset:2px}

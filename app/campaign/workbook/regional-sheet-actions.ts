@@ -7,6 +7,7 @@ import {orderRuntime} from '@/lib/orders/runtime';
 import {workingOrder, type WorkingOrderReference} from '@/lib/order-assistant/working-order-store';
 import {regionalSheet,writeRegionalRationale} from '@/lib/order-assistant/regional-sheets';
 import {marketTitle} from './hosted';
+import {mirrorPublishedRationaleCharts} from './regional-order-grid';
 
 export async function updateRationaleSheet(reference:WorkingOrderReference,savedAt:string) {
   try {
@@ -28,7 +29,7 @@ export async function updateRationaleSheet(reference:WorkingOrderReference,saved
         latest.current.revision!==context.current.revision||
         !plan?.payload.markets?.some((market:{marketId:string;region:string})=>market.marketId===reference.market&&market.region===assignment.region))
         throw new Conflict('The campaign order or rationale changed. Reopen it before updating Google Sheets.');
-    });
+    },(metadata,charts)=>mirrorPublishedRationaleCharts(metadata,reference.market,charts));
     return {value:{region:String(assignment.region),url}};
   } catch(error) {
     if(error instanceof AccessError||error instanceof InputError||error instanceof Conflict||error instanceof StorageError)
