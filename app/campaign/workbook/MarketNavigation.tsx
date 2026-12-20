@@ -15,12 +15,16 @@ function MarketFilter({label,options,selected,onChange,searchable=false}:{
  const visible=options.filter(option=>!search||[option.label,option.detail].some(text=>text?.toLowerCase().includes(search)));
 
  useEffect(()=>{
-  function closeOutside(event:PointerEvent){
+  function closeOutside(event:MouseEvent){
    const element=dropdown.current;
-   if(element?.open&&event.target instanceof Node&&!element.contains(event.target))element.open=false;
+   if(!element?.open||event.composedPath().includes(element))return;
+   event.preventDefault();
+   event.stopPropagation();
+   element.open=false;
+   element.querySelector('summary')?.focus({preventScroll:true});
   }
-  document.addEventListener('pointerdown',closeOutside);
-  return ()=>document.removeEventListener('pointerdown',closeOutside);
+  document.addEventListener('click',closeOutside,true);
+  return ()=>document.removeEventListener('click',closeOutside,true);
  },[]);
 
  return <details className="wb-filter" name="workbook-market-filters" ref={dropdown}

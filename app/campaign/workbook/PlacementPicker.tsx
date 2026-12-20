@@ -31,9 +31,16 @@ export default function PlacementPicker({options,digital,choose,prior,history,ye
  const box=useRef<HTMLDivElement>(null);
  useEffect(()=>{
   if(!open)return;
-  function dismiss(e:PointerEvent){if(!box.current?.contains(e.target as Node))toggle(false)}
-  document.addEventListener('pointerdown',dismiss);
-  return ()=>document.removeEventListener('pointerdown',dismiss);
+  function dismiss(event:MouseEvent){
+   const container=box.current;
+   if(!container||event.composedPath().includes(container))return;
+   event.preventDefault();
+   event.stopPropagation();
+   toggle(false);
+   container.querySelector('button')?.focus({preventScroll:true});
+  }
+  document.addEventListener('click',dismiss,true);
+  return ()=>document.removeEventListener('click',dismiss,true);
  },[open]);
  const hits=items.filter(r=>matches(r.item,filters,query)).sort((a,b)=>compare(a.item,b.item,sort,desc));
  const counts=new Map<string,number>();

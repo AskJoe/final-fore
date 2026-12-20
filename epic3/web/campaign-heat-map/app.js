@@ -925,9 +925,12 @@ columnFilter.onsubmit=event=>{
  updateColumnFilter({min:columnMin.value,max:columnMax.value,query:columnQuery.value.trim()});
 };
 $('#clearColumnFilter').onclick=()=>updateColumnFilter({});
-document.addEventListener('pointerdown',event=>{
- if(filterTrigger&&!event.composedPath().some(el=>el===columnFilter||el===filterTrigger))closeColumnFilter();
-},{signal});
+document.addEventListener('click',event=>{
+ if(!filterTrigger||event.composedPath().some(el=>el===columnFilter||el===filterTrigger))return;
+ event.preventDefault();
+ event.stopPropagation();
+ closeColumnFilter(true);
+},{capture:true,signal});
 $('#all').onclick=()=>saveChange(()=>toggle(listed,true),'Visible options added');
 $('#top').onclick=()=>saveChange(()=>{
  toggle(listed,false);toggle(listed.filter(r=>r.shortlist),true);
