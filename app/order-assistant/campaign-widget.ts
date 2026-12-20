@@ -399,7 +399,12 @@ async function askAboutMarket(data:Offers) {
   });
 }
 
-function renderSpots(campaign:Campaign) {
+function changeCampaign() {
+  if (picker) picker={...picker,campaign:null};
+  render();
+}
+
+function marketSwitcher(campaign:Campaign) {
   const nav=element('nav',undefined,'market-nav');
   nav.setAttribute('aria-label','Selected markets');
   for (const market of campaign.markets.filter(item=>state.marketIds.includes(item.id))) {
@@ -411,17 +416,20 @@ function renderSpots(campaign:Campaign) {
     button.setAttribute('aria-pressed',String(market.id===state.active));
     nav.append(button);
   }
-  root.append(nav);
+  return nav;
+}
+
+function renderSpots() {
   const data=marketData.get(state.active);
   if (!data) {
     if (!busy && state.active) root.append(action('Load market',()=>{void run(()=>loadOffers(state.active));}));
     return;
   }
   const chosen=selection(data.market.id);
-  const info=element('p',dateRange(data.market.flight)+(data.market.orderRevision===null?' · No saved market order':' · Saved order revision '+data.market.orderRevision),'muted');
-  root.append(info,action('Refresh offers',()=>{void run(()=>loadOffers(data.market.id));}));
-  if (picker?.scope) root.append(action('Ask Frankie about '+data.market.name,()=>{void askAboutMarket(data);}));
-  const controls=element('div',undefined,'controls');
+  const toolbar=element('div',undefined,'offer-toolbar');
+  const controls=element('div',undefined,'offer-toolbar-group');
+  controls.setAttribute('role','group');
+  controls.setAttribute('aria-label','Offer views');
   const filter=element('select');
   filter.setAttribute('aria-label','Media');
   for (const item of ['Both','TV','Radio'] as const) {
@@ -445,7 +453,18 @@ function renderSpots(campaign:Campaign) {
   controls.append(filter,offers);
   if (data.enabled && chosen.media!=='Radio') controls.append(tv);
   if (reviews.has(data.market.id)) controls.append(draft);
-  root.append(controls);
+  const actions=element('div',undefined,'offer-toolbar-group offer-toolbar-actions');
+  actions.setAttribute('role','group');
+  actions.setAttribute('aria-label','Market actions');
+  const scope=picker?.scope;
+  if (!scope) actions.append(action('Change campaign',changeCampaign));
+  if (!scope?.marketId) actions.append(action(scope?.region?'Change markets':'Change regions or markets',()=>{
+    state.step=scope?.region?'markets':'regions';remember();render();
+  }));
+  actions.append(action('Refresh offers',()=>{void run(()=>loadOffers(data.market.id));}));
+  if (scope) actions.append(action('Ask Frankie about '+data.market.name,()=>{void askAboutMarket(data);}));
+  toolbar.append(controls,actions);
+  root.append(toolbar);
   if (!data.enabled) root.append(element('p','This client has no published broadcast spot-planning rules. Offers are available for review.','notice'));
   if (!data.priorOrdersAvailable) root.append(element('p','Verified '+(data.campaign.year-1)+' order history is unavailable for this market.','muted'));
   if (data.unavailable.length) root.append(element('p',data.unavailable.join(' and ')+' quote records are unavailable.','notice'));
@@ -513,19 +532,36 @@ function renderBudget(campaign:Campaign) {
   const caption=element('caption',market?market.name+' budget':'Market budget');
   if (budget?.sharedWith) caption.append(element('small','Shared with '+budget.sharedWith));
   table.append(caption);
+  const head=element('thead');
+  const headings=element('tr');
+  for (const label of ['', 'Budgeted', 'On saved order']) {
+    const column=element('th',label);
+    column.scope='col';
+    headings.append(column);
+  }
+  head.append(headings);
+  table.append(head);
+  const savedTotal=placed ? {
+    amount:placed.broadcast.amount+placed.digital.amount,
+    priced:placed.broadcast.priced+placed.digital.priced,
+    unpriced:placed.broadcast.unpriced+placed.digital.unpriced,
+  } : undefined;
   const rows=element('tbody');
-  for (const [label,value] of [
-    ['Budget',amount(budget?.allocation)],
-    ['Weather reserve',amount(budget?.weatherReserve)],
-    ['Broadcast placed',spend(placed?.broadcast)],
-    ['Digital placed',spend(placed?.digital)],
+  for (const [label,budgeted,saved] of [
+    ['Total',amount(budget?.allocation),spend(savedTotal)],
+    ['Broadcast',amount(budget?.broadcast),spend(placed?.broadcast)],
+    ['Digital',amount(budget?.digital),spend(placed?.digital)],
+    ['Weather reserve',amount(budget?.weatherReserve),'—'],
   ]) {
     const row=element('tr');
     const title=element('th',label);
     title.scope='row';
-    const cell=element('td',value);
-    if (value.includes('?')) cell.setAttribute('title',value==='?'?'Amount unavailable':'Includes unpriced placements');
-    row.append(title,cell);
+    row.append(title);
+    for (const value of [budgeted,saved]) {
+      const cell=element('td',value);
+      if (value.includes('?')) cell.setAttribute('title',value==='?'?'Amount unavailable':'Includes unpriced placements');
+      row.append(cell);
+    }
     rows.append(row);
   }
   table.append(rows);
@@ -537,19 +573,22 @@ function render(status='Loading from Final Fore…') {
   const header=element('header',undefined,'planner-header');
   const identity=element('div',undefined,'planner-identity');
   identity.append(element('h1',picker?.campaign?.name??'Campaign planner'));
-  if (picker?.campaign) {
-    const scope=picker.scope;
-    if (!scope) identity.append(action('Change campaign',()=>{if(picker) picker={...picker,campaign:null};render();}));
-    if (state.step==='spots' && !scope?.marketId) identity.append(action(scope?.region?'Change markets':'Change regions or markets',()=>{
-      state.step=scope?.region?'markets':'regions';remember();render();
-    }));
-  }
-  if (picker?.scope?.region) {
-    const market=picker.campaign?.markets.find(row=>row.id===picker?.scope?.marketId);
-    identity.append(element('p','Working in '+(market?market.name+' · ':'')+picker.scope.region,'muted'));
+  const campaign=picker?.campaign;
+  const onSpots=campaign && state.step==='spots';
+  const scope=picker?.scope;
+  const market=campaign?.markets.find(row=>row.id===state.active);
+  if (onSpots && market) {
+    identity.append(element('p','Working in '+market.name+' · '+market.region,'muted'));
+    const data=marketData.get(market.id);
+    const revision=data ? (data.market.orderRevision===null?' · No saved market order':' · Saved order revision '+data.market.orderRevision) : '';
+    identity.append(element('p',dateRange(data?.market.flight??market.flight)+revision,'muted'));
+    if (state.marketIds.length>1) identity.append(marketSwitcher(campaign));
+  } else {
+    if (scope?.region) identity.append(element('p','Working in '+scope.region,'muted'));
+    if (campaign && !scope) identity.append(action('Change campaign',changeCampaign));
   }
   header.append(identity);
-  if (picker?.campaign && state.step==='spots') header.append(renderBudget(picker.campaign));
+  if (onSpots) header.append(renderBudget(campaign));
   root.append(header);
   if (busy) {
     const feedback=element('p',status,'notice');
@@ -568,7 +607,7 @@ function render(status='Loading from Final Fore…') {
     const list=element('div',undefined,'checks');
     for (const campaign of picker.campaigns) list.append(action(campaign.name,()=>{void openCampaign(campaign.id);}));
     root.append(list);
-  } else if (state.step==='spots') renderSpots(picker.campaign);
+  } else if (state.step==='spots') renderSpots();
   else renderPicker(picker.campaign);
 }
 

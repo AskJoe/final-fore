@@ -27,7 +27,7 @@ const changes=z.strictObject({sheet:z.enum(['tv','radio','digital']),add:z.array
 })).max(100),remove:z.array(z.string().min(1).max(100)).max(100)});
 const uri='ui://final-fore/market-order-v1.html';
 const campaignUri='ui://final-fore/campaign-planner-v3.html';
-const scopedCampaignUri='ui://final-fore/campaign-planner-v5.html';
+const scopedCampaignUri='ui://final-fore/campaign-planner-v6.html';
 const label=z.string().trim().min(1).max(160);
 const marketInput={campaignId:label,marketId:label,revision:z.number().int().nonnegative(),media:z.enum(['Both','TV','Radio']).default('Both')};
 const read={readOnlyHint:true,destructiveHint:false,openWorldHint:false};
@@ -49,7 +49,13 @@ export function createMarketMcpServer(assistant:MarketOrderAssistant|null){
       'openai/widgetDescription':'Frankie’s current market and source-backed order change review.'},
   }]}));
   const planner=()=>new CampaignPlanner(market().runtime);
-  for (const [name,resource] of [['campaign-planner',campaignUri],['scoped-campaign-planner-v4','ui://final-fore/campaign-planner-v4.html'],['scoped-campaign-planner',scopedCampaignUri]] as const) {
+  const campaignResources = [
+    ['campaign-planner',campaignUri],
+    ['scoped-campaign-planner-v4','ui://final-fore/campaign-planner-v4.html'],
+    ['scoped-campaign-planner-v5','ui://final-fore/campaign-planner-v5.html'],
+    ['scoped-campaign-planner',scopedCampaignUri],
+  ] as const;
+  for (const [name,resource] of campaignResources) {
     server.registerResource(name,resource,{mimeType:'text/html;profile=mcp-app'},async()=>({contents:[{
       uri:resource,mimeType:'text/html;profile=mcp-app',text:campaignWidgetHtml,_meta:{ui:{csp:{connectDomains:[],resourceDomains:[]}},
         'openai/widgetDescription':'Choose regions and markets, compare broadcast offers, and review a proposed spot mix.'},

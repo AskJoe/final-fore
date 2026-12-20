@@ -1,5 +1,5 @@
 import { marketQuoteLoader } from '../broadcast/store';
-import { MARKETS } from '../domain/catalogs';
+import { CHANNELS, MARKETS } from '../domain/catalogs';
 import { check, Conflict } from '../domain/types';
 import { publishedLibrary } from '../instruction-library/store';
 import { heatMapDataset } from '../orders/heat-map-dataset';
@@ -26,7 +26,7 @@ type Region = { id: string; name: string };
 type Market = {
   id: string; name: string; region: string; flight: Flight | null;
   radioBudget: number | null; sharedBudget: boolean;
-  budget: { allocation: number | null; weatherReserve: number | null; sharedWith: string | null };
+  budget: { allocation: number | null; weatherReserve: number | null; broadcast: number | null; digital: number | null; sharedWith: string | null };
 };
 type Campaign = { id: string; name: string; clientId: string; year: number; revision: number; regions: Region[]; markets: Market[] };
 type Picker = {
@@ -39,6 +39,14 @@ const unassigned = 'Unassigned';
 const media = { TV:'tv', Radio:'radio' } as const;
 const normalize = (name: string) => name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '');
 const money = (value: unknown) => Number.isSafeInteger(value) && Number(value) >= 0 ? Number(value) : null;
+function budgetedMedia(channels: Record<string,unknown> | undefined, media: 'broadcast' | 'digital') {
+  let total: number | null = null;
+  for (const [id,value] of Object.entries(channels ?? {})) {
+    const amount=money(value);
+    if (Object.hasOwn(CHANNELS,id) && CHANNELS[id].kind===media && amount!==null) total=(total??0)+amount;
+  }
+  return total;
+}
 const empty: OrderDocument = { number:'', date:'', clientName:'', vendor:'', rep:'', buyer:'', buyerEmail:'', billing:'', terms:'', start:'', end:'', notes:'', lines:[] };
 const ratingDemo = (value:string) => value.toLowerCase().replace(/[^a-z0-9]/g,'').replace(/^(?:cs)?(?:adults|a)?(?=\d)/,'');
 const wholeHour = (minute:number) => ((minute/60)%12||12)+(minute<720?'a':'p');
@@ -88,6 +96,8 @@ export class CampaignPlanner {
           budget: {
             allocation:money(owner?.override),
             weatherReserve:money(owner?.channels?.r3),
+            broadcast:budgetedMedia(owner?.channels,'broadcast'),
+            digital:budgetedMedia(owner?.channels,'digital'),
             sharedWith:owner && owner!==row ? String(owner.name || MARKETS[owner.marketId]?.name || owner.marketId) : null,
           },
         };
