@@ -36,3 +36,6 @@
 .ff-negotiation-grid td:last-child { min-width:145px; overflow-wrap:anywhere; }
 .ff-negotiation-grid small { display:block; }
 .ff-rate-increase { color:#a02a16; font-weight:700; }
+.ff-negotiation-verification { margin-block:8px; }
+.ff-negotiation-verification summary { font-weight:600; cursor:pointer; }
+.ff-negotiation-verification li { margin-block:4px; }

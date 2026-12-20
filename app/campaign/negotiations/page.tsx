@@ -5,7 +5,7 @@ import { loginPath } from '@/lib/login-errors';
 import { CampaignPlanner } from '@/lib/order-assistant/campaign-service';
 import { frankieHref, negotiationHref } from '@/lib/order-assistant/campaign-scope';
 import { marketOrderKey } from '@/lib/orders/market-order';
-import { orderNegotiations } from '@/lib/orders/negotiations';
+import { reviewOrderNegotiations } from '@/lib/orders/negotiations';
 import { orderRuntime } from '@/lib/orders/runtime';
 import type { OrderDocument } from '@/lib/orders/store';
 import { verifiedBroadcastHistory, type VerifiedInput } from '@/lib/orders/verified-inputs';
@@ -58,9 +58,11 @@ export default async function NegotiationsPage({searchParams}: {searchParams: Ca
     if (!key || order.market_ids.length !== 1 || order.market_ids[0] !== key.id ||
         document.lines.some(line => line.marketId !== key.id)) throw Error('The saved order does not match its campaign market.');
     const rates = history.get(key.id) ?? [];
-    return [[key.id,{order,lines:orderNegotiations(document,rates.map(row => ({...row.payload,source:row.source_ref})))}] as const];
+    const {negotiations,needsVerification}=reviewOrderNegotiations(document,rates.map(row => ({...row.payload,source:row.source_ref})));
+    return [[key.id,{order,lines:negotiations,needsVerification}] as const];
   }));
   const open = selected.reduce((total,row) => total + (byMarket.get(row.id)?.lines.length ?? 0),0);
+  const toVerify = selected.reduce((total,row) => total + (byMarket.get(row.id)?.needsVerification.length ?? 0),0);
 
   return <><AppSidebar current="campaign"/><div className="research-app">
     <main className="research-main campaign-calendar-main">
@@ -74,7 +76,7 @@ export default async function NegotiationsPage({searchParams}: {searchParams: Ca
           href={negotiationHref({campaignId,region:item.id})}>{item.name}</a>)}
       </nav>
       {!region && <p>Choose a region to view its saved order rates.</p>}
-      {region && <p>{open} {open===1?'rate needs':'rates need'} negotiation across {selected.length} {selected.length===1?'market':'markets'} · Compared with verified {campaign.year-1} paid rates</p>}
+      {region && <p>{open} {open===1?'rate needs':'rates need'} negotiation · {toVerify} {toVerify===1?'line needs':'lines need'} verification across {selected.length} {selected.length===1?'market':'markets'} · Compared with verified {campaign.year-1} paid rates</p>}
       {selected.map(item => {
         const entry = byMarket.get(item.id);
         const orderUrl = '/campaign/orders?'+new URLSearchParams({...Object.fromEntries(query),marketId:item.id,
@@ -85,7 +87,7 @@ export default async function NegotiationsPage({searchParams}: {searchParams: Ca
             {entry && <small>Saved revision {entry.order.revision}</small>}
           </h3>
           {!entry ? <p>No saved market order.</p> : !history.has(item.id) ? <p>No verified prior-year paid rates for this market.</p> :
-            !entry.lines.length ? <p>No saved broadcast lines with a higher comparable rate awaiting negotiation.</p> :
+            !entry.lines.length ? <p>No higher rates identified from comparable saved broadcast lines.</p> :
               <div className="ff-negotiation-grid" tabIndex={0} role="region" aria-label={item.name+' rates to negotiate'}>
                 <table><thead><tr>{['Station and program','Run days and flight','Spots','Impressions','Current rate','Prior paid / target','Increase per spot','Current CPM','Prior CPM','Source']
                   .map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
@@ -99,6 +101,10 @@ export default async function NegotiationsPage({searchParams}: {searchParams: Ca
                   </tr>)}</tbody>
                 </table>
               </div>}
+          {!!entry?.needsVerification.length && <details className="ff-negotiation-verification">
+            <summary>{entry.needsVerification.length} {entry.needsVerification.length===1?'line needs':'lines need'} verification</summary>
+            <ul>{entry.needsVerification.map(line => <li key={line.id}>{line.station} · {line.program} · {line.reason}</li>)}</ul>
+          </details>}
         </section>;
       })}
     </main>

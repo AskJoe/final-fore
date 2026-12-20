@@ -4,7 +4,7 @@ import { check, Conflict } from '../domain/types';
 import { publishedLibrary } from '../instruction-library/store';
 import { heatMapDataset } from '../orders/heat-map-dataset';
 import { marketOrderKey } from '../orders/market-order';
-import { orderNegotiations } from '../orders/negotiations';
+import { reviewOrderNegotiations } from '../orders/negotiations';
 import { orderLineCharges } from '../orders/metrics';
 import { loadBuyingPolicy } from '../orders/order-policy';
 import type { OrderRuntime } from '../orders/runtime';
@@ -217,10 +217,11 @@ export class CampaignPlanner {
       id:line.id,station:line.station,program:line.program,medium:line.media,days:line.days,start:line.start,end:line.end,
       quantity:line.quantity,rate:line.rate,impressions:line.impressions,cost:orderLineCharges(line).due,
     }));
+    const {negotiations,needsVerification}=reviewOrderNegotiations(doc,history.records.map(row=>({...row.payload,source:row.source_ref})));
     return {
       market:{...market,flight,orderRevision:saved?.revision??null}, campaign:{id:campaign.id,revision:campaign.revision,name:campaign.name,year:scope.year},
       media:input.media, offers, tvNegotiation, savedLines,
-      negotiations:orderNegotiations(doc,history.records.map(row=>({...row.payload,source:row.source_ref}))), rules:enabled?campaignBuyingRules:[],
+      negotiations,negotiationNeedsVerification:needsVerification, rules:enabled?campaignBuyingRules:[],
       offerRevision:canonicalDigest({offers,tvNegotiation,policy:policy.effective}),
       libraryRevision:library.client?.revision??null, enabled, policy:policy.effective,
       historyAvailable:history.records.length>0,
