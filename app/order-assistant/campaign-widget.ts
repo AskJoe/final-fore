@@ -1,6 +1,7 @@
 import { App } from '@modelcontextprotocol/ext-apps';
 import type { CampaignPlanner } from '../../lib/order-assistant/campaign-service';
 import type { MediaFilter, RadioPattern, RadioStrategy, Spot } from '../../lib/order-assistant/campaign-planning';
+import { defaultCampaignSort, nextCampaignSort, percentageChange, sortCampaignSpots, type CampaignSort, type SortKey } from './campaign-sort';
 
 type Picker = Awaited<ReturnType<CampaignPlanner['picker']>>;
 type Offers = Awaited<ReturnType<CampaignPlanner['spots']>>;
@@ -13,6 +14,7 @@ const root = document.getElementById('root')!;
 const host = (window as Window & {openai?:{widgetState?:State;setWidgetState?:(state:State)=>void}}).openai;
 const marketData = new Map<string,Offers>();
 const reviews = new Map<string,Mix>();
+const tableSorts = new Map<string,CampaignSort>();
 let picker: Picker | null = null;
 let state: State = { campaignId:'',regions:[],marketIds:[],active:'',step:'regions',selections:{} };
 let page: 'offers'|'tv'|'mix' = 'offers';
@@ -96,6 +98,7 @@ function reset(campaign:Campaign, open:Picker) {
   page='offers';
   marketData.clear();
   reviews.clear();
+  tableSorts.clear();
 }
 
 async function openCampaign(id:string) {
@@ -176,6 +179,8 @@ function rateComparison(current:number|null,previous:number|null,year:number,sho
   const cell=element('td',currency(current));
   if (previous!==null) cell.append(element('small',year+' '+currency(Math.round(previous)),'prior-price'));
   else if (showMissing) cell.append(element('small',year+' rate unavailable'));
+  const change=percentageChange(current,previous);
+  if (change!==null) cell.append(element('small',(change>0?'+':'')+change.toFixed(1)+'% vs '+year,'prior-price'));
   return cell;
 }
 
@@ -186,14 +191,64 @@ function offerTable(data:Offers,list:Spot[],tv:boolean) {
   const table=element('table');
   table.setAttribute('aria-label',tv?'TV negotiation shortlist':'Top broadcast offers');
   const header=element('tr');
-  for (const heading of ['Pick','Station & time','Impressions / spot','Rate','CPM','Quality','Negotiation']) {
-    const column=element('th',heading);
+  const sortId=JSON.stringify([data.market.id,chosen.media,tv]);
+  let sort=tableSorts.get(sortId)??defaultCampaignSort;
+  const body=element('tbody');
+  const rows=new Map<string,HTMLTableRowElement>();
+  const buttons=new Map<SortKey,{button:HTMLButtonElement;arrow:HTMLSpanElement;column:HTMLTableCellElement}>();
+  function applySort() {
+    for (const spot of sortCampaignSpots(list,sort,chosen)) {
+      const row=rows.get(spot.id);
+      if (row) body.append(row); // Reuse each row, preserving its input and disclosure DOM state.
+    }
+    for (const [key,{button,arrow,column}] of buttons) {
+      const active=key===sort.key;
+      button.setAttribute('aria-pressed',String(active));
+      arrow.textContent=active?(sort.direction==='asc'?'↑':'↓'):'↕';
+      column.removeAttribute('aria-sort');
+    }
+    buttons.get(sort.key)?.column.setAttribute('aria-sort',sort.direction==='asc'?'ascending':'descending');
+  }
+  function sortButton(column:HTMLTableCellElement,key:SortKey,label:string,description:string,secondary=false) {
+    const button=action(label,()=>{
+      sort=nextCampaignSort(sort,key);
+      tableSorts.set(sortId,sort);
+      applySort();
+    },secondary?'column-sort secondary-sort':'column-sort');
+    button.setAttribute('aria-label','Sort by '+description);
+    button.title='Sort by '+description+'; click again to reverse';
+    const arrow=element('span','↕','sort-arrow');
+    arrow.setAttribute('aria-hidden','true');
+    button.append(arrow);
+    buttons.set(key,{button,arrow,column});
+    return button;
+  }
+  const columns:{key:SortKey;label:string;description:string;secondary?:{key:SortKey;label:string;description:string}[]}[]=[
+    {key:'pick',label:'Pick',description:'selected spots'},
+    {key:'station',label:'Station & time',description:'station and time',secondary:[{key:'priorOrder',label:priorYear+' order',description:priorYear+' order status'}]},
+    {key:'audience',label:'Impressions / spot',description:'impressions per spot'},
+    {key:'rate',label:'Rate',description:data.campaign.year+' quoted rate',secondary:[
+      {key:'priorRate',label:String(priorYear),description:priorYear+' paid rate'},
+      {key:'rateChange',label:'Δ%',description:'rate percentage change'}]},
+    {key:'cpm',label:'CPM',description:data.campaign.year+' quoted CPM',secondary:[
+      {key:'priorCpm',label:String(priorYear),description:priorYear+' paid CPM'},
+      {key:'cpmChange',label:'Δ%',description:'CPM percentage change'}]},
+    {key:'quality',label:'Quality',description:'quality'},
+    {key:'negotiation',label:'Negotiation',description:'proposed negotiation rate'},
+  ];
+  for (const item of columns) {
+    const column=element('th');
     column.scope='col';
+    column.append(sortButton(column,item.key,item.label,item.description));
+    if (item.secondary) {
+      const secondary=element('div',undefined,'secondary-sorts');
+      for (const sub of item.secondary) secondary.append(sortButton(column,sub.key,sub.label,sub.description,true));
+      column.append(secondary);
+    }
     header.append(column);
   }
   const head=element('thead');
   head.append(header);
-  const body=element('tbody');
   for (const spot of list) {
     const row=element('tr');
     const pick=element('input');
@@ -253,9 +308,10 @@ function offerTable(data:Offers,list:Spot[],tv:boolean) {
     if (spot.quotedSpotsPerWeek!==null) identity.append(element('small','Quote lists '+spot.quotedSpotsPerWeek+' per week'));
     row.append(checkCell,identity,element('td',count(spot.audience)),rateComparison(spot.rate,spot.priorRate,priorYear,!!spot.onPriorOrder),
       rateComparison(spot.cpm,spot.priorCpm,priorYear,false),quality,negotiate);
-    body.append(row);
+    rows.set(spot.id,row);
   }
   table.append(head,body);
+  applySort();
   frame.append(table);
   return frame;
 }
