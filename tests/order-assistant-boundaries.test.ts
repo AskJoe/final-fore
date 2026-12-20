@@ -68,7 +68,7 @@ test('saving a Frankie rationale uses only the proposed-order workspace and reje
   const base={campaignId,marketId,scope:'TV'};
   const read=await client.callTool({name:'compare_frankie_proposed_order',arguments:base});
   assert.equal(read.isError,undefined);
-  const comparison=read.structuredContent?.comparison as {metrics:{key:string,current:number,proposed:number,index:number}[]};
+  const {comparison}=read.structuredContent as {comparison:{metrics:{key:string,current:number,proposed:number,index:number}[]}};
   assert.deepEqual(comparison.metrics.find(item=>item.key==='impressions'),{key:'impressions',current:50000,proposed:60000,index:120});
   assert.deepEqual(writes,[]);
   const args={...base,currentRevision:5,draftRevision:2,rationale:{
@@ -76,12 +76,12 @@ test('saving a Frankie rationale uses only the proposed-order workspace and reje
   }};
   const result=await client.callTool({name:'save_frankie_order_rationale',arguments:args});
   assert.equal(result.isError,undefined);
-  assert.equal(result.structuredContent?.draftRevision,3);
+  assert.equal((result.structuredContent as {draftRevision:number}).draftRevision,3);
   assert.deepEqual(writes,['ff_frankie_working_orders']);
   assert.equal(current.revision,5);
   assert.equal(current.document.lines[0].quantity,10);
   const reread=await client.callTool({name:'compare_frankie_proposed_order',arguments:base});
-  assert.equal((reread.structuredContent?.rationale as {summary:string}).summary,'Gain impressions');
+  assert.equal((reread.structuredContent as {rationale:{summary:string}}).rationale.summary,'Gain impressions');
   assert.equal((await client.callTool({name:'save_frankie_order_rationale',arguments:args})).isError,true);
   assert.equal((await client.callTool({name:'save_frankie_order_rationale',arguments:{...args,marketId:'unrelated'}})).isError,true);
   assert.deepEqual(writes,['ff_frankie_working_orders']);
