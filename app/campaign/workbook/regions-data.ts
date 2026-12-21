@@ -30,6 +30,15 @@ export type RegionsMarket = {
   proposed:RegionsLine[];
   digital:boolean;
 };
+export type RegionalMarketOffers={market:RegionsMarket;offers?:RegionsOffers};
+
+export function negotiationPicks(offers?:RegionsOffers) {
+  return offers?.ranked.filter(slot=>slot.needsNegotiation)??[];
+}
+
+export function rateIncrease(slot:Pick<RankedSlot,'rate'|'priorRate'>) {
+  return slot.rate!=null&&slot.priorRate!=null&&slot.rate>slot.priorRate?slot.rate-slot.priorRate:null;
+}
 
 export function regionsLine(line:OrderLine,year:number) {
   const {id,station,media,days,start,end,format,rate,quantity,rateApproval,source}=line;

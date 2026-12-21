@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {broadcastShortlist,isNewsOrSports} from '../lib/orders/broadcast-shortlist';
-import {regionalOrderGridBatch} from '../app/campaign/workbook/regional-order-grid';
-import type {RankedSlot,RegionsMarket} from '../app/campaign/workbook/regions-data';
+import {negotiationGridBatch,regionalOrderGridBatch,regionalOrderGridLinks} from '../app/campaign/workbook/regional-order-grid';
+import {negotiationPicks,rateIncrease,type RankedSlot,type RegionsMarket} from '../app/campaign/workbook/regions-data';
 
 const flight={start:'2027-03-08',end:'2027-05-30'};
 function candidate(id:string,medium:'TV'|'Radio',program:string,audience:number,genre?:string) {
@@ -69,4 +69,26 @@ test('both Mid tabs align TV and radio in one row, leave side targets blank, and
   });
   assert.deepEqual(highlights.map(({range})=>[range.startRowIndex,range.endRowIndex,range.startColumnIndex,range.endColumnIndex]),
     [[4,5,14,24],[4,5,24,34],[4,5,14,24],[4,5,24,34]]);
+});
+
+test('the Negotiations tab includes each flagged pick and calculates positive per-spot differences only',()=>{
+  const market:RegionsMarket={id:'epic3-boise',region:'Mid',title:'Boise',current:[],proposed:[],digital:false};
+  function slot(id:string,priorRate:number|null,rate:number,needsNegotiation=true):RankedSlot {
+    return {id,rank:1,medium:'TV',program:id,station:'KAAA',slot:'M–F',audience:4200,rate,quote:rate,
+      source:'rep',priorRate,negotiated:null,negotiationTarget:null,needsNegotiation};
+  }
+  const ranked=[slot('increase',10000,12525),slot('decrease',10000,9900),slot('new',null,7000),
+    slot('equal',10000,10000),slot('unflagged',10000,15000,false)];
+  const offers={ranked,quoted:[],orderPricing:{},unavailable:[]};
+  const picks=negotiationPicks(offers);
+  assert.deepEqual(picks.map(pick=>pick.id),['increase','decrease','new','equal']);
+  assert.deepEqual(picks.map(rateIncrease),[2525,null,null,null]);
+  const existing={sheets:[{properties:{sheetId:202702703,title:'Negotiations',gridProperties:{rowCount:25,columnCount:11}}}]};
+  const requests=negotiationGridBatch(existing,'Mid',2027,[{market,offers}]);
+  type Row={values:{userEnteredValue?:{stringValue?:string;numberValue?:number}}[]};
+  const patch=requests.find(request=>'updateCells' in request)?.updateCells as {rows:Row[]};
+  assert.deepEqual(patch.rows.slice(2).map(row=>row.values[4].userEnteredValue?.stringValue),['increase','decrease','new','equal']);
+  assert.deepEqual(patch.rows[2].values.slice(7,10).map(c=>c.userEnteredValue?.numberValue),[100,125.25,25.25]);
+  assert.deepEqual(patch.rows.slice(3).map(row=>row.values[9].userEnteredValue),[undefined,undefined,undefined]);
+  assert.match(regionalOrderGridLinks(existing,'sheet').negotiations?.url??'',/#gid=202702703&range=A1$/);
 });

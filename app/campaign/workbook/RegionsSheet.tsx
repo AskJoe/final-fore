@@ -4,14 +4,15 @@ import {useEffect,useRef,useState,type RefObject} from 'react';
 import {createPortal} from 'react-dom';
 import {ComparisonReport} from './OrderRationale';
 import RationaleSheetAction from './RationaleSheetAction';
-import {columns,modeLabel,negotiationOrange,orderColumns,placementPricing,rankDescription,rankLabel,rankedColumns,rankedPanels,rankedSource,widths,type RegionsMode} from './regions-grid';
+import {columns,modeLabel,negotiationColumns,negotiationOrange,negotiationWidths,orderColumns,placementPricing,rankDescription,
+  rankLabel,rankedColumns,rankedPanels,rankedSource,widths,type RegionsMode,type RegionsTab} from './regions-grid';
 import {readRegions} from './regions-actions';
-import {readOrderGridLinks,refreshRegionalOrderGrids} from './regional-order-actions';
-import type {RankedSlot,RegionsLine,RegionsMarket,RegionsOffers} from './regions-data';
+import {readOrderGridLinks,readRegionalNegotiations,refreshRegionalOrderGrids} from './regional-order-actions';
+import {rateIncrease,type RankedSlot,type RegionsLine,type RegionsMarket,type RegionsOffers} from './regions-data';
 import {money} from './model';
 import './regions-sheet.css';
 
-export type {RegionsMode} from './regions-grid';
+export type {RegionsTab} from './regions-grid';
 const price=(value:number|null|undefined)=>value==null?'':money(value);
 const number=new Intl.NumberFormat('en-US',{maximumFractionDigits:0});
 
@@ -136,18 +137,52 @@ function MarketSection({market,mode,campaign,selected,scroller}:{market:RegionsM
   </tbody>;
 }
 
-export default function RegionsSheet({campaign,name,year,market,mode,onClose}:{
-  campaign:string;name:string;year:number;market:string;mode:RegionsMode;onClose:()=>void;
+type NegotiationSnapshot=Awaited<ReturnType<typeof readRegionalNegotiations>>;
+function NegotiationTable({region,year,data}:{region:string;year:number;data:NegotiationSnapshot}) {
+  const headings=negotiationColumns(year);
+  if(data.error)return <p role="alert">{data.error}</p>;
+  return <table className="regions-grid" style={{width:negotiationWidths.reduce((sum,width)=>sum+width,0)}}>
+    <colgroup>{negotiationWidths.map((width,index)=><col key={index} style={{width}}/>)}</colgroup>
+    <thead>
+      <tr className="regions-title"><td colSpan={headings.length}><h2>{region} broadcast negotiations</h2></td></tr>
+      <tr className="regions-columns">{headings.map((heading,index)=><th key={heading} scope="col"
+        className={index===0?'regions-market-col':undefined}>{heading}</th>)}</tr>
+    </thead>
+    {data.markets?.map(market=><tbody key={market.id} id={'regions-market-'+market.id}>
+      {market.picks.map(slot=><tr key={slot.id} className="regions-negotiation-pick" style={{backgroundColor:negotiationOrange}}>
+        <th className="regions-market-col" scope="row">{market.title}</th><td>{slot.medium}</td><td>{slot.rank}</td>
+        <td>{slot.station}</td><td>{slot.program||slot.slot}</td><td>{slot.slot||'—'}</td>
+        <td className="regions-numeric">{slot.audience==null?'—':number.format(slot.audience)}</td>
+        <td className="regions-numeric" title={slot.priorRateSource}>{price(slot.priorRate)||'—'}</td>
+        <td className="regions-numeric">{price(slot.rate)||'—'}</td>
+        <td className="regions-numeric">{price(rateIncrease(slot))}</td><td title={slot.locator}>{rankedSource(slot)}</td>
+      </tr>)}
+      {(!market.picks.length||!!market.unavailable.length||market.error)&&<tr>
+        <th className="regions-market-col" scope="row">{market.title}</th>
+        <td colSpan={headings.length-1}>{market.error?'Unable to load this market.':market.unavailable.length?
+          market.unavailable.join(' and ')+' research unavailable.':'No flagged picks.'}</td>
+      </tr>}
+    </tbody>)}
+  </table>;
+}
+
+export default function RegionsSheet({campaign,name,year,market,initialTab,onClose}:{
+  campaign:string;name:string;year:number;market:string;initialTab:RegionsTab;onClose:()=>void;
 }) {
   const dialog=useRef<HTMLDialogElement>(null);
   const scroller=useRef<HTMLDivElement>(null);
   const [selected,setSelected]=useState(market);
+  const [tab,setTab]=useState(initialTab);
+  const negotiating=tab==='negotiations';
+  const mode=negotiating?'current':tab;
   const [data,setData]=useState<Awaited<ReturnType<typeof readRegions>>>();
+  const [negotiationData,setNegotiationData]=useState<NegotiationSnapshot>();
+  const [refreshVersion,setRefreshVersion]=useState(0);
   const markets=data?.markets;
   const [sheetLinks,setSheetLinks]=useState<Awaited<ReturnType<typeof readOrderGridLinks>>['links']>();
   const [sheetFeedback,setSheetFeedback]=useState('');
   const [refreshing,setRefreshing]=useState(false);
-  const modeSheet=sheetLinks?.[mode];
+  const modeSheet=sheetLinks?.[tab];
   const sheetUrl=modeSheet?.markets[selected.replaceAll('-','_')]??modeSheet?.url;
   useEffect(()=>{
     if(data?.region!=='Mid')return;
@@ -164,7 +199,7 @@ export default function RegionsSheet({campaign,name,year,market,mode,onClose}:{
     try{
       const result=await refreshRegionalOrderGrids(campaign,selected);
       if(result.error)setSheetFeedback(result.error);
-      else {setSheetLinks(result.value);setSheetFeedback('Both Mid order tabs updated.');}
+      else {setSheetLinks(result.value);setSheetFeedback('Mid order and negotiation tabs updated.');}
     }catch{
       setSheetFeedback('Unable to confirm the Mid Google Sheet refresh.');
     }finally{setRefreshing(false);}
@@ -179,11 +214,23 @@ export default function RegionsSheet({campaign,name,year,market,mode,onClose}:{
   },[campaign,market]);
 
   useEffect(()=>{
+    if(!negotiating)return;
+    let active=true;
+    setNegotiationData(undefined);
+    readRegionalNegotiations(campaign,market).then(result=>{if(active)setNegotiationData(result);}).catch(()=>{
+      if(active)setNegotiationData({error:'Unable to load negotiation picks.'});
+    });
+    return ()=>{active=false;};
+  },[campaign,market,negotiating,refreshVersion]);
+
+  useEffect(()=>{if(scroller.current)scroller.current.scrollLeft=0;},[tab]);
+
+  useEffect(()=>{
     const root=scroller.current;
     const row=document.getElementById('regions-market-'+selected);
     const header=root?.querySelector('thead');
     if(root&&row&&header) root.scrollTop+=row.getBoundingClientRect().top-root.getBoundingClientRect().top-header.offsetHeight;
-  },[markets,selected]);
+  },[markets,negotiationData,selected,tab]);
 
   function showColumns(index:number) {
     const root=scroller.current;
@@ -201,20 +248,23 @@ export default function RegionsSheet({campaign,name,year,market,mode,onClose}:{
       {markets&&<label>Jump to market <select value={selected} onChange={event=>setSelected(event.target.value)}>
         {markets.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}
       </select></label>}
-      <button type="button" onClick={()=>showColumns(0)}>← Order columns</button>
+      {!negotiating&&<><button type="button" onClick={()=>showColumns(0)}>← Order columns</button>
       <button type="button" onClick={()=>showColumns(orderColumns.length)}>TV slots →</button>
       <button type="button" onClick={()=>showColumns(orderColumns.length+rankedColumns.length)}>Radio slots →</button>
-      <button type="button" onClick={()=>showColumns(columns.length-1)}>Rationale →</button>
+      <button type="button" onClick={()=>showColumns(columns.length-1)}>Rationale →</button></>}
+      {negotiating&&<button type="button" onClick={()=>setRefreshVersion(value=>value+1)} disabled={!negotiationData}>Refresh picks</button>}
       {sheetUrl&&<a className="regions-google-sheet" href={sheetUrl} target="_blank" rel="noreferrer">Open Google Sheet</a>}
       {region==='Mid'&&<button type="button" onClick={refreshSheets} disabled={refreshing}>
-        {refreshing?'Refreshing order tabs…':'Refresh Google Sheet orders'}
+        {refreshing?'Refreshing Google Sheet…':'Refresh Google Sheet'}
       </button>}
       {sheetFeedback&&<span role="status">{sheetFeedback}</span>}
     </header>
     {!data&&<p role="status">Opening the regional spreadsheet…</p>}
     {data?.error&&<p role="alert">{data.error}</p>}
-    <div className="regions-scroll" ref={scroller} role="region" aria-label={region?region+' market orders':'Regional market orders'} tabIndex={0}>
-      {markets&&<table className="regions-grid" style={{width:widths.reduce((sum,width)=>sum+width,0)}}>
+    <div id="regions-tab-panel" className="regions-scroll" ref={scroller} role="tabpanel" aria-labelledby={'regions-tab-'+tab} tabIndex={0}>
+      {negotiating&&(negotiationData&&region?<NegotiationTable region={region} year={year} data={negotiationData}/>:
+        <p role="status">Loading negotiation picks…</p>)}
+      {!negotiating&&markets&&<table className="regions-grid" style={{width:widths.reduce((sum,width)=>sum+width,0)}}>
         <colgroup>{widths.map((width,index)=><col key={index} style={{width}}/>)}</colgroup>
         <thead>
           <tr className="regions-title"><td colSpan={columns.length}><h2>{name} / {region} broadcast rates · {modeLabel[mode]}</h2></td></tr>
@@ -228,6 +278,19 @@ export default function RegionsSheet({campaign,name,year,market,mode,onClose}:{
         <tfoot><tr className="regions-subtotal"><TotalCells label="All active buys" rows={totals}/><td colSpan={rankedColumns.length*2+1}/></tr></tfoot>
       </table>}
     </div>
-    {region&&<footer className="regions-tab">{region} rates</footer>}
+    <footer className="regions-tabs" role="tablist" aria-label="Spreadsheet tabs" onKeyDown={event=>{
+      const buttons=[...event.currentTarget.querySelectorAll<HTMLButtonElement>('button')];
+      const index=buttons.findIndex(button=>button===event.target);
+      const next=event.key==='ArrowRight'?(index+1)%buttons.length:event.key==='ArrowLeft'?(index+buttons.length-1)%buttons.length:
+        event.key==='Home'?0:event.key==='End'?buttons.length-1:-1;
+      if(next<0)return;
+      event.preventDefault();
+      buttons[next].focus();
+      buttons[next].click();
+    }}>
+      {([['current','Current Order'],['proposed','Frankie Draft'],['negotiations','Negotiations']] as const).map(([id,label])=>
+        <button type="button" key={id} id={'regions-tab-'+id} role="tab" aria-selected={tab===id}
+          aria-controls="regions-tab-panel" tabIndex={tab===id?0:-1} onClick={()=>setTab(id)}>{label}</button>)}
+    </footer>
   </dialog>,document.body);
 }

@@ -7,10 +7,6 @@ export function scopeQuery({ campaignId, region, marketId }: CampaignScope) {
   return query.toString();
 }
 
-export function negotiationHref(scope: CampaignScope) {
-  return '/campaign/negotiations?' + scopeQuery(scope);
-}
-
 export function frankieHref(scope: CampaignScope) {
   return '/campaign/ask-frankie?' + scopeQuery(scope);
 }

@@ -4,7 +4,8 @@ import {check,Conflict,InputError} from '@/lib/domain/types';
 import {StorageError} from '@/lib/store';
 import {regionalSheet,regionalSheetAccess} from '@/lib/order-assistant/regional-sheets';
 import {readRegions} from './regions-actions';
-import {regionalOrderGridBatch,regionalOrderGridLinks} from './regional-order-grid';
+import {negotiationGridBatch,regionalOrderGridBatch,regionalOrderGridLinks} from './regional-order-grid';
+import {negotiationPicks} from './regions-data';
 import {readMarketRankedSlots} from './view/read';
 
 export async function readOrderGridLinks(campaign:string,market:string) {
@@ -18,6 +19,23 @@ export async function readOrderGridLinks(campaign:string,market:string) {
   } catch {
     return {error:'Unable to verify the Mid Google Sheet tabs.'};
   }
+}
+
+export async function readRegionalNegotiations(campaign:string,market:string) {
+  const snapshot=await readRegions(campaign,market);
+  if(!snapshot.markets||!snapshot.region)return {error:snapshot.error??'Unable to load negotiation picks.'};
+  const markets=[];
+  for(let offset=0;offset<snapshot.markets.length;offset+=4) {
+    markets.push(...await Promise.all(snapshot.markets.slice(offset,offset+4).map(async market=>{
+      try {
+        const offers=await readMarketRankedSlots(campaign,market);
+        return {id:market.id,title:market.title,picks:negotiationPicks(offers),unavailable:offers?.unavailable??[],error:false};
+      } catch {
+        return {id:market.id,title:market.title,picks:[],unavailable:[],error:true};
+      }
+    })));
+  }
+  return {markets};
 }
 
 export async function refreshRegionalOrderGrids(campaign:string,market:string) {
@@ -39,7 +57,10 @@ export async function refreshRegionalOrderGrids(campaign:string,market:string) {
     if(latest.region!==snapshot.region||JSON.stringify(versions(latest.markets))!==JSON.stringify(versions(snapshot.markets)))
       throw new Conflict('A Mid order changed while preparing the export. Reopen the spreadsheet before refreshing.');
     const metadata=await sheet.read(true);
-    await sheet.write(regionalOrderGridBatch(metadata,'Weed Man 2027',snapshot.region,2027,marketRows));
+    await sheet.write([
+      ...regionalOrderGridBatch(metadata,'Weed Man 2027',snapshot.region,2027,marketRows),
+      ...negotiationGridBatch(metadata,snapshot.region,2027,marketRows),
+    ]);
     const links=regionalOrderGridLinks(await sheet.read(),id);
     return {value:links};
   } catch (error) {

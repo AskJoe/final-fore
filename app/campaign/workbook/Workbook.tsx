@@ -1,5 +1,5 @@
 'use client';
-import {frankieHref,negotiationHref} from '@/lib/order-assistant/campaign-scope';
+import {frankieHref} from '@/lib/order-assistant/campaign-scope';
 import CampaignHeader from '@/app/campaign/CampaignHeader';
 import {useCallback,useEffect,useState,useMemo,useRef,Fragment,type ReactNode} from 'react';
 import {type Market,type Edit,type Edits,duplicate,linesFor,validate,media,money} from './model';
@@ -8,7 +8,7 @@ import MarketNavigation from './MarketNavigation';
 import HeatMap from './HeatMap';
 import WorkingOrder from './WorkingOrder';
 import OrderPaneHeader from './OrderPaneHeader';
-import RegionsSheet,{type RegionsMode} from './RegionsSheet';
+import RegionsSheet,{type RegionsTab} from './RegionsSheet';
 import type {HeatMapDataset} from './view/dataset';
 import {spring,type Rating} from './spring';
 import {radioMarket,followUp,type Offer} from '@/lib/orders/radio-market';
@@ -33,7 +33,7 @@ function Totals({market,group,items}:{market:Market;group:string;items:ReturnTyp
  <td/><td>{changed?sum('spots')||'':source?.spots}</td><td/><td>{impressions}</td><td colSpan={4}/><td>{cpm}</td><td>{changed?'':source?.vs}</td><td colSpan={2}/></tr>
 }
 
-export default function Workbook({live,heatMap,initialMarket,initial,initialOrder,campaign,name,year,client,appReserve,children}:{live?:boolean;heatMap?:boolean;initialMarket?:string;initial:Market[];initialOrder?:HeatMapDataset;campaign:string;name:string;year:number;client:string;appReserve:number;children:ReactNode}){
+export default function Workbook({live,heatMap,initialMarket,initialTab,initial,initialOrder,campaign,name,year,client,appReserve,children}:{live?:boolean;heatMap?:boolean;initialMarket?:string;initialTab?:RegionsTab;initial:Market[];initialOrder?:HeatMapDataset;campaign:string;name:string;year:number;client:string;appReserve:number;children:ReactNode}){
  const [markets,setMarkets]=useState(initial);
  const [id,setId]=useState(initialMarket??initial[0].id);
  const [draft,setDraft]=useState<Edits|null>(null);
@@ -46,7 +46,7 @@ export default function Workbook({live,heatMap,initialMarket,initial,initialOrde
  const [proposed,setProposed]=useState(false);
  const [compare,setCompare]=useState(false);
  const [proposalDirty,setProposalDirty]=useState(false);
- const [regionsMode,setRegionsMode]=useState<RegionsMode>();
+ const [regionsMode,setRegionsMode]=useState<RegionsTab|undefined>(initialTab);
  const [checkedCost,setCheckedCost]=useState<{marketKey:string;amount:number;unpriced:boolean}>();
  const m=markets.find(x=>x.id===id)!;
  const marketKey=m.id+':'+m.revision;
@@ -194,8 +194,6 @@ export default function Workbook({live,heatMap,initialMarket,initial,initialOrde
  }
  const actions=<div slot="workbook-market-actions" className="wb-market-actions" aria-label={m.title+' order actions'}>
   {!hasHeatMap&&live&&m.unified&&<button type="button" onClick={()=>toggleProposal(true)}>Frankie’s Proposed Order</button>}
-  <a href={negotiationHref({campaignId:campaign,marketId:m.id})}
-   onClick={event=>{if(draft||inlineEditing){event.preventDefault();setStatus('Save or cancel this edit before opening negotiations.')}}}>Negotiations</a>
   <a href={frankieHref({campaignId:campaign,marketId:m.id})} target="_blank" rel="noreferrer">Ask Frankie</a>
  </div>;
  const paneBudget={available,otherOrders:available-placed-left,shared:!!sharedMarkets};
@@ -337,7 +335,7 @@ export default function Workbook({live,heatMap,initialMarket,initial,initialOrde
   </section>}
   </div>
   </section>
- {regionsMode&&<RegionsSheet key={m.id} campaign={campaign} name={name} year={year} market={m.id} mode={regionsMode}
+ {regionsMode&&<RegionsSheet key={m.id} campaign={campaign} name={name} year={year} market={m.id} initialTab={regionsMode}
   onClose={()=>setRegionsMode(undefined)}/>}
  </main>
 }

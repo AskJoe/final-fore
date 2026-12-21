@@ -1,11 +1,12 @@
 import {createHash} from 'node:crypto';
 import {z} from 'zod/v4';
 import {InputError} from '@/lib/domain/types';
-import {columns,modeLabel,negotiationOrange,orderColumns,placementPricing,rankDescription,rankLabel,
-  rankedColumns,rankedPanels,rankedSource,widths,type RegionsMode} from './regions-grid';
-import type {RegionsLine,RegionsMarket,RegionsOffers} from './regions-data';
+import {columns,modeLabel,negotiationColumns,negotiationOrange,negotiationWidths,orderColumns,placementPricing,rankDescription,rankLabel,
+  rankedColumns,rankedPanels,rankedSource,widths,type RegionsMode,type RegionsTab} from './regions-grid';
+import {negotiationPicks,rateIncrease,type RegionalMarketOffers,type RegionsLine,type RegionsMarket,type RegionsOffers} from './regions-data';
 
 const orderTabs={current:{id:202702701,title:'Current Order'},proposed:{id:202702702,title:'Frankie Draft'}} as const;
+const negotiationTab={id:202702703,title:'Negotiations'};
 const modes=['current','proposed'] as const;
 const textColor={red:.114,green:.188,blue:.282};
 const navy={red:.125,green:.2,blue:.298};
@@ -30,7 +31,6 @@ const range=(sheetId:number,startRowIndex:number,endRowIndex:number,startColumnI
 type GridRange=ReturnType<typeof range>;
 type Request=Record<string,unknown>;
 type Cell={userEnteredValue?:Record<string,string|number>;note?:string};
-type GridMarket={market:RegionsMarket;offers?:RegionsOffers};
 const key=(market:string)=>market.replaceAll('-','_');
 const marketName=(mode:RegionsMode,market:string)=>'ff_grid_'+mode+'_'+key(market);
 const rationaleName=(market:string)=>'ff_market_'+key(market);
@@ -53,14 +53,17 @@ type Metadata=z.infer<typeof metadataSchema>;
 const sheetLink=(id:string,tab:number,row:number)=>'https://docs.google.com/spreadsheets/d/'+id+'/edit#gid='+tab+'&range=A'+row;
 export function regionalOrderGridLinks(raw:unknown,id:string) {
   const metadata=metadataSchema.parse(raw);
-  return Object.fromEntries(modes.flatMap(mode=>{
+  const links=Object.fromEntries(modes.flatMap(mode=>{
     const tab=orderTabs[mode];
     if(!metadata.sheets.some(sheet=>sheet.properties.sheetId===tab.id&&sheet.properties.title===tab.title))return [];
     return [[mode,{url:sheetLink(id,tab.id,1),markets:Object.fromEntries(metadata.namedRanges.filter(item=>
       item.range.sheetId===tab.id&&item.name.startsWith('ff_grid_'+mode+'_')).map(item=>[
         item.name.slice(('ff_grid_'+mode+'_').length),sheetLink(id,tab.id,item.range.startRowIndex+1),
       ]))}]];
-  })) as Partial<Record<RegionsMode,{url:string;markets:Record<string,string>}>>;
+  })) as Partial<Record<RegionsTab,{url:string;markets:Record<string,string>}>>;
+  if(metadata.sheets.some(sheet=>sheet.properties.sheetId===negotiationTab.id&&sheet.properties.title===negotiationTab.title))
+    links.negotiations={url:sheetLink(id,negotiationTab.id,1),markets:{}};
+  return links;
 }
 
 function format(area:GridRange,userEnteredFormat:Record<string,unknown>):Request {
@@ -69,9 +72,9 @@ function format(area:GridRange,userEnteredFormat:Record<string,unknown>):Request
 function size(id:number,dimension:'ROWS'|'COLUMNS',startIndex:number,endIndex:number,pixelSize:number):Request {
   return {updateDimensionProperties:{range:{sheetId:id,dimension,startIndex,endIndex},properties:{pixelSize},fields:'pixelSize'}};
 }
-function values(id:number,start:number,rows:Cell[][]):Request {
-  return {updateCells:{range:range(id,start,start+rows.length,0,totalColumns),fields:'userEnteredValue,note',
-    rows:rows.map(row=>({values:Array.from({length:totalColumns},(_,index)=>{
+function values(id:number,start:number,rows:Cell[][],columnCount=totalColumns):Request {
+  return {updateCells:{range:range(id,start,start+rows.length,0,columnCount),fields:'userEnteredValue,note',
+    rows:rows.map(row=>({values:Array.from({length:columnCount},(_,index)=>{
       const entry=row[index]??{};
       return {...(entry.userEnteredValue&&{userEnteredValue:entry.userEnteredValue}),...(entry.note&&{note:entry.note})};
     })}))}};
@@ -133,7 +136,7 @@ export function mirrorPublishedRationaleCharts(raw:unknown,market:string,charts:
   });
 }
 
-export function regionalOrderGridBatch(raw:unknown,name:string,region:string,year:number,markets:GridMarket[]) {
+export function regionalOrderGridBatch(raw:unknown,name:string,region:string,year:number,markets:RegionalMarketOffers[]) {
   const metadata=metadataSchema.parse(raw);
   return modes.flatMap(mode=>{
     const {id,title}=orderTabs[mode];
@@ -222,4 +225,37 @@ export function regionalOrderGridBatch(raw:unknown,name:string,region:string,yea
     requests.push(format(range(id,rows.length-1,rows.length,0,totalColumns),{backgroundColor:pale}));
     return requests;
   });
+}
+
+export function negotiationGridBatch(raw:unknown,region:string,year:number,markets:RegionalMarketOffers[]) {
+  const {id,title}=negotiationTab;
+  const metadata=metadataSchema.parse(raw);
+  const tab=metadata.sheets.find(sheet=>sheet.properties.sheetId===id);
+  if(metadata.sheets.some(sheet=>sheet.properties.title===title&&sheet.properties.sheetId!==id)||
+     tab&&tab.properties.title!==title)throw new InputError('A Google Sheet tab already uses the reserved Negotiations name or ID.');
+  const headers=negotiationColumns(year);
+  const count=headers.length;
+  const entries=markets.flatMap(({market,offers})=>negotiationPicks(offers).map(slot=>[
+    cell(market.title),cell(slot.medium),cell(slot.rank),cell(slot.station),cell(slot.program||slot.slot),cell(slot.slot),
+    cell(slot.audience),price(slot.priorRate,'',slot.priorRateSource),price(slot.rate),price(rateIncrease(slot)),
+    cell(rankedSource(slot),slot.locator),
+  ]));
+  const rows=[[cell(region+' broadcast negotiations')],headers.map(label=>cell(label)),...entries];
+  const rowCount=Math.max(rows.length,tab?.properties.gridProperties.rowCount??0);
+  const gridProperties={rowCount,columnCount:Math.max(count,tab?.properties.gridProperties.columnCount??0),frozenRowCount:2,
+    frozenColumnCount:1,hideGridlines:true};
+  return [
+    tab?{updateSheetProperties:{properties:{sheetId:id,gridProperties},
+      fields:'gridProperties(rowCount,columnCount,frozenRowCount,frozenColumnCount,hideGridlines)'}}:
+      {addSheet:{properties:{sheetId:id,title,gridProperties}}},
+    values(id,0,rows,count),
+    ...(rowCount>rows.length?[{updateCells:{range:range(id,rows.length,rowCount,0,count),rows:[],fields:'userEnteredValue,note'}}]:[]),
+    ...negotiationWidths.map((width,index)=>size(id,'COLUMNS',index,index+1,width)),
+    format(range(id,0,2,0,count),{backgroundColor:navy,wrapStrategy:'WRAP',
+      textFormat:{fontFamily:'Arial',fontSize:10,bold:true,foregroundColor:white}}),
+    ...(rowCount>2?[format(range(id,2,rowCount,0,count),{backgroundColor:white,wrapStrategy:'WRAP',
+      textFormat:{fontFamily:'Arial',fontSize:10,foregroundColor:textColor}})]:[]),
+    ...(entries.length?[format(range(id,2,rows.length,0,count),{backgroundColor:orange}),
+      format(range(id,2,rows.length,7,10),{numberFormat:currency})]:[]),
+  ];
 }

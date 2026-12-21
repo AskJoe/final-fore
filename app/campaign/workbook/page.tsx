@@ -15,8 +15,8 @@ import {heatMapDataset} from './view/dataset';
 import './workbook.css';
 export const dynamic='force-dynamic';
 export const metadata={title:'Campaign orders | Final Fore'};
-export default async function Page({searchParams}:{searchParams:Promise<{market?:string|string[]}>}){
- const {market}=await searchParams;
+export default async function Page({searchParams}:{searchParams:Promise<{market?:string|string[];spreadsheet?:string}>}){
+ const {market,spreadsheet}=await searchParams;
  if(usesMarketOrderWorkbook((await headers()).get('host'))){
   const {supabase}=await requireMember().catch(error=>{if(error instanceof AccessError)redirect(loginPath(error));throw error});
   const db=ordersAdmin();
@@ -47,6 +47,7 @@ export default async function Page({searchParams}:{searchParams:Promise<{market?
    revision:draft.revision,year:plan.year,budget:initial.available,
   }):undefined;
   return <Workbook initialMarket={initialMarket} initial={markets} initialOrder={initialOrder}
+   initialTab={spreadsheet==='negotiations'?'negotiations':undefined}
    live heatMap={heatMap} campaign={pilotCampaign} name={plan.name} year={plan.year} client={plan.clientId} appReserve={plan.weatherReserve}>
    <AppSidebar current="campaign" embedded/>
   </Workbook>;

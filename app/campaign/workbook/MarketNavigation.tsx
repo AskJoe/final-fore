@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type KeyboardEvent} from 'react';
-import {frankieHref,negotiationHref} from '@/lib/order-assistant/campaign-scope';
+import {frankieHref} from '@/lib/order-assistant/campaign-scope';
 import type {Market} from './model';
 
 type MarketTab=Pick<Market,'id'|'title'|'region'>;
@@ -85,7 +85,6 @@ export default function MarketNavigation({campaign,markets,active,onChoose}:{
     selected={marketIds} onChange={setMarketIds} searchable/>
   </div>
   {regions.map(region=><div className="wb-market-actions" key={region}>
-   <a href={negotiationHref({campaignId:campaign,region})}>{region} negotiations</a>
    <a href={frankieHref({campaignId:campaign,region})} target="_blank" rel="noreferrer">Ask Frankie about {region}</a>
   </div>)}
   {visible.length>0?<div className="wb-market-tabs" role="tablist" aria-label="Campaign markets" aria-orientation="vertical" ref={tabs}

@@ -61,7 +61,10 @@
 .regions-rationale-scroll {position:relative;max-height:530px;overflow:auto;padding:8px;background:#fff}
 .regions-rationale-scroll .wb-rationale-content h3 {margin:8px 0 4px}
 .wb-rationale-sheet-action p {margin:5px 0}
-.regions-tab {align-self:flex-start;padding:5px 12px;background:var(--regions-blue);border-top:2px solid var(--regions-navy);font-weight:bold}
+.regions-tabs {display:flex;align-items:center;gap:4px;border-top:1px solid #d6e2f1}
+.regions-sheet .regions-tabs button {border:0;border-top:2px solid transparent;border-radius:0;padding:6px 14px}
+.regions-sheet .regions-tabs button[aria-selected="true"] {background:var(--regions-blue);border-top-color:var(--regions-navy)}
+.regions-grid .regions-negotiation-pick > .regions-market-col {background:inherit}
 @media (max-width:680px) {
   .regions-sheet {width:calc(100vw - 10px);height:calc(100dvh - 10px);padding:6px}
   .regions-toolbar label {margin-left:0}
