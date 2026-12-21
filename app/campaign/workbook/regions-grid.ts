@@ -33,7 +33,15 @@ function sourceQuote(line:RegionsLine,options:RegionsOffers|undefined,slotId?:st
   const hits=options?.quoted.filter(slot=>slot.medium===line.media&&slot.quoteStart&&slot.quoteEnd&&
     slot.quoteStart<=line.start&&slot.quoteEnd>=line.end&&(options.slotCatalogRevision?!!slotId&&slot.slotId===slotId:
     !!line.researchRowId&&slot.researchRowId===line.researchRowId&&slot.station===line.station));
-  return hits?.length===1?hits[0]:undefined;
+  if(!hits?.length)return undefined;
+  if(hits.length===1)return hits[0];
+  const direct=hits.filter(slot=>
+    slot.researchRowId===line.researchRowId&&!!line.researchRowId&&(!line.sourceId||slot.source===line.sourceId));
+  if(direct.length===1)return direct[0];
+  const [first]=hits;
+  if(options?.slotCatalogRevision&&hits.every(slot=>slot.rate===first.rate&&slot.quote===first.quote&&
+     slot.negotiated===first.negotiated&&slot.slot===first.slot&&slot.quoteStart===first.quoteStart&&slot.quoteEnd===first.quoteEnd))
+    return first;
 }
 
 function fileRow(file?:string,locator?:string) {

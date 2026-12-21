@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {mirrorPublishedRationaleCharts,regionalOrderGridBatch,regionalOrderGridLinks,verifyOrderGridCharts} from '../app/campaign/workbook/regional-order-grid';
 import {regionsLine,type RankedSlot,type RegionsMarket} from '../app/campaign/workbook/regions-data';
+import {placementPricing} from '../app/campaign/workbook/regions-grid';
 import type {OrderLine} from '../lib/orders/store';
 
 const marketId='epic3-boise';
@@ -75,4 +76,18 @@ test('refresh confirms the actual mirrored chart names and chart column',()=>{
   assert.doesNotThrow(()=>verifyOrderGridCharts(updated));
   mirrored[0].position.overlayPosition.anchorCell.columnIndex=18;
   assert.throws(()=>verifyOrderGridCharts(updated),/Google did not verify the chart placement/);
+});
+
+test('equivalent rep quote copies on one reviewed slot retain the saved order comparison',()=>{
+  const original={...quote,slot:'M-F 6–7 a.m.',researchRowId:'original-quote',source:'original-file'};
+  const copy={...original,id:'copy',researchRowId:'rep-copy',source:'rep-copy-file'};
+  const options={ranked:[],quoted:[original,copy],orderPricing:{[order.id]:placed},slotCatalogRevision:2,unavailable:[]};
+  const comparison=placementPricing(order,options,order,'current');
+  assert.equal(comparison.original,15000);
+  assert.equal(comparison.prior,12500);
+  assert.equal(comparison.quotedHours,'M-F 6–7 a.m.');
+  assert.equal(comparison.target,12500);
+  assert.equal(placementPricing({...order,rate:12500},options,order,'current').target,null);
+  const direct=placementPricing({...order,researchRowId:'rep-copy',sourceId:'rep-copy-file'},options,order,'current');
+  assert.equal(direct.file,'rep-copy-file');
 });

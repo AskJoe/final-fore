@@ -17,6 +17,7 @@ type BroadcastCandidate = {
   audience:number|null;
   quoteStart?:string|null;
   quoteEnd?:string|null;
+  invalidQuoteDates?:boolean;
 };
 type Flight = {start:string;end:string};
 
@@ -47,7 +48,7 @@ function coversFlight(spot:BroadcastCandidate,flight:Flight|null) {
 }
 
 export function broadcastShortlist<T extends BroadcastCandidate>(candidates:readonly T[],flight:Flight|null) {
-  const sorted=candidates.filter(spot=>spot.program && (spot.audience??0)>0 && currentForFlight(spot,flight))
+  const sorted=candidates.filter(spot=>spot.program && (spot.audience??0)>0 && !spot.invalidQuoteDates && currentForFlight(spot,flight))
     .sort((a,b)=>(b.audience??0)-(a.audience??0) || Number(coversFlight(b,flight))-Number(coversFlight(a,flight)) ||
       Number(Boolean(b.slotId))-Number(Boolean(a.slotId)) || a.id.localeCompare(b.id));
   function unique(rows:T[]) {

@@ -16,12 +16,13 @@ test('both media put news and sports first, then fill to 15 TV and 10 radio',()=
   const radioNews=candidate('radio-news','Radio','Midday',2000,'News/Talk');
   const replay=candidate('replay','TV','College Basketball Replay',9000);
   const expired={...candidate('expired','TV','9 p.m. News',99999),quoteStart:'2027-02-01',quoteEnd:'2027-02-28'};
+  const invalid={...candidate('invalid','TV','5 p.m. News',95000),quoteStart:undefined,quoteEnd:undefined,invalidQuoteDates:true};
   const other=Array.from({length:18},(_,index)=>[
     candidate('other-tv-'+index,'TV','Drama '+index,8000-index),
     candidate('other-radio-'+index,'Radio','Drive '+index,7000-index,'Classic Hits'),
   ]).flat();
   const result=broadcastShortlist([
-    ...other,replay,expired,game,{...game,id:'alternate quote',researchRowId:'game-row'},
+    ...other,replay,expired,invalid,game,{...game,id:'alternate quote',researchRowId:'game-row'},
     news,radioSports,radioNews,
   ].map(spot=>spot.id==='game'?{...spot,researchRowId:'game-row'}:spot),flight);
   assert.equal(result.tv.length,15);
@@ -31,6 +32,7 @@ test('both media put news and sports first, then fill to 15 TV and 10 radio',()=
   assert.deepEqual([...result.tv,...result.radio].filter(isNewsOrSports).map(spot=>spot.id),
     ['alternate quote','news','radio-news','sports']);
   assert.ok(!result.tv.some(spot=>spot.id==='expired'));
+  assert.ok(!result.tv.some(spot=>spot.id==='invalid'));
 });
 
 test('both Mid tabs align TV and radio in one row, leave side targets blank and highlight the full shortlist entries',()=>{

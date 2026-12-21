@@ -193,7 +193,7 @@ export class CampaignPlanner {
     const radioRatings = !identities && priorMarch && scope.clientId==='epic3' && scope.year===2027
       ? await stationBooks(admin,scope.marketId,radioStations) : [];
     const candidates: Spot[] = cards.flatMap(card => {
-      if (card.id.startsWith('saved:') || !card.audience || (allowed && !allowed.includes(card.medium))) return [];
+      if (card.id.startsWith('saved:') || !card.audience || card.invalidQuoteDates || (allowed && !allowed.includes(card.medium))) return [];
       const quoteStart=card.quoteStart??null, quoteEnd=card.quoteEnd??null;
       if (quoteStart && quoteEnd && !intersectFlight(flight, quoteStart, quoteEnd)) return [];
       const linked = savedBroadcast.filter(line => identities&&saved
