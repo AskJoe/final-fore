@@ -335,6 +335,7 @@ export function negotiationGridBatch(raw:unknown,region:string,year:number,marke
   const entries=markets.flatMap(({market,offers})=>negotiationPicks(offers).map(slot=>[
     cell(market.title),cell(slot.medium),cell(slot.rank),cell(slot.station),cell(slot.program||slot.slot),cell(slot.slot),
     cell(slot.audience),price(slot.priorRate,'',slot.priorRateSource),price(slot.rate),price(rateIncrease(slot)),
+    cell(slot.repContact?.firm),cell(slot.repContact?.name),cell(slot.repContact?.email),
   ]));
   const rows=[[cell(region+' broadcast negotiations')],headers.map(label=>cell(label)),...entries];
   const rowCount=Math.max(rows.length,tab?.properties.gridProperties.rowCount??0);
@@ -345,8 +346,6 @@ export function negotiationGridBatch(raw:unknown,region:string,year:number,marke
       fields:'gridProperties(rowCount,columnCount,frozenRowCount,frozenColumnCount,hideGridlines)'}}:
       {addSheet:{properties:{sheetId:id,title,gridProperties}}},
     values(id,0,rows,count),
-    ...(tab&&tab.properties.gridProperties.columnCount>=11?[{updateCells:{range:range(id,1,rowCount,10,11),
-      rows:[],fields:'userEnteredValue,note,userEnteredFormat'}}]:[]),
     ...(rowCount>rows.length?[{updateCells:{range:range(id,rows.length,rowCount,0,count),rows:[],fields:'userEnteredValue,note'}}]:[]),
     ...negotiationWidths.map((width,index)=>size(id,'COLUMNS',index,index+1,width)),
     format(range(id,0,2,0,count),{backgroundColor:navy,wrapStrategy:'WRAP',
@@ -354,6 +353,7 @@ export function negotiationGridBatch(raw:unknown,region:string,year:number,marke
     ...(rowCount>2?[format(range(id,2,rowCount,0,count),{backgroundColor:white,wrapStrategy:'WRAP',
       textFormat:{fontFamily:'Arial',fontSize:10,foregroundColor:textColor}})]:[]),
     ...(entries.length?[format(range(id,2,rows.length,0,count),{backgroundColor:orange}),
-      format(range(id,2,rows.length,7,10),{numberFormat:currency})]:[]),
+      format(range(id,2,rows.length,7,10),{numberFormat:currency}),
+      format(range(id,2,rows.length,10,count),{numberFormat:{type:'TEXT'}})]:[]),
   ];
 }

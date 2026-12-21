@@ -189,6 +189,8 @@ function NegotiationTable({region,year,data}:{region:string;year:number;data:Neg
         <td className="regions-numeric" title={slot.priorRateSource}>{price(slot.priorRate)||'—'}</td>
         <td className="regions-numeric">{price(slot.rate)||'—'}</td>
         <td className="regions-numeric">{price(rateIncrease(slot))}</td>
+        <td>{slot.repContact?.firm}</td><td>{slot.repContact?.name}</td>
+        <td>{slot.repContact?.email&&<a href={'mailto:'+slot.repContact.email}>{slot.repContact.email}</a>}</td>
       </tr>)}
       {(!market.picks.length||!!market.unavailable.length||market.error)&&<tr>
         <th className="regions-market-col" scope="row">{market.title}</th>
@@ -232,11 +234,11 @@ export default function RegionsSheet({campaign,name,year,market,initialTab,onClo
     setRefreshing(true);
     setSheetFeedback('');
     try{
-      const includeNegotiations=negotiating||reviewingRadio;
-      const result=await refreshRegionalOrderGrids(campaign,selected,includeNegotiations);
+      const scope=negotiating?'negotiations':reviewingRadio?'all':'orders';
+      const result=await refreshRegionalOrderGrids(campaign,selected,scope);
       if(result.error)setSheetFeedback(result.error);
-      else {setSheetLinks(result.value);setSheetFeedback(includeNegotiations?
-        'Mid order and negotiation tabs updated.':'Mid order tabs updated.');}
+      else {setSheetLinks(result.value);setSheetFeedback(negotiating?
+        'Mid Negotiations tab updated.':reviewingRadio?'Mid order and negotiation tabs updated.':'Mid order tabs updated.');}
     }catch{
       setSheetFeedback('Unable to confirm the Mid Google Sheet refresh.');
     }finally{setRefreshing(false);}

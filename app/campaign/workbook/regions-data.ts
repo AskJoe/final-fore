@@ -10,7 +10,7 @@ import type {HeatMapDataset} from './view/dataset';
 type Card = HeatMapDataset['cards'][number];
 export type RankedSlot = Pick<Card,'id'|'medium'|'station'|'program'|'slot'|'format'|'audience'|'rate'|'quote'|'negotiated'|
   'priorRate'|'priorRateSource'|'priorRateId'|'slotId'|'negotiationTarget'|'source'|'sourceName'|'locator'|'researchRowId'|'quoteStart'|'quoteEnd'> &
-  {rank:number;needsNegotiation?:boolean;radioGenre?:string};
+  {rank:number;needsNegotiation?:boolean;radioGenre?:string;repContact?:{firm:string;name:string;email:string}};
 export type RegionsOffers = {
   ranked:RankedSlot[];
   quoted:RankedSlot[];

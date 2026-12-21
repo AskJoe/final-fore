@@ -16,15 +16,18 @@ import {createClient} from '@/utils/supabase/server';
 import {campaignTabs,hostedMarket,pilotCampaign} from '../hosted';
 import {regionsOffers,type RegionsMarket,type RegionsOffers} from '../regions-data';
 import {heatMapDataset} from './dataset';
+import {readQuoteRepContacts} from './rep-contacts';
 
 const headers={
  'Cache-Control':'private, no-store',
  'X-Content-Type-Options':'nosniff',
 };
-export async function readMarketRankedSlots(campaign:string,market:RegionsMarket,includeProposal=false) {
+export async function readMarketRankedSlots(campaign:string,market:RegionsMarket,
+ {includeProposal=false,includeRepContacts=false}: {includeProposal?:boolean;includeRepContacts?:boolean}={}) {
  if(!market.orderId||!market.currentRevision)return undefined;
  const query=new URLSearchParams({campaign,market:market.id,order:market.orderId,revision:String(market.currentRevision),part:'regions'});
  if(includeProposal&&market.proposalRevision)query.set('proposalRevision',String(market.proposalRevision));
+ if(includeRepContacts)query.set('repContacts','1');
  const response=await readWorkbookView(query,AbortSignal.timeout(20000));
  if(response.status===409)throw new Conflict(market.title+' changed. Reopen the spreadsheet and try again.');
  if(!response.ok)throw new StorageError('Unable to load prices and ranked slots for '+market.title+'.');
@@ -69,7 +72,7 @@ export async function readWorkbookView(params:URLSearchParams,signal:AbortSignal
    const research=await Promise.allSettled(mediums.map(([medium,sheet])=>record&&record[1]!==medium?null:broadcastOrderResearch(directory,{
     workflow:'broadcast',sheet,marketId,clientId:plan.clientId,year:plan.year,page:1,q:'',
    },load,undefined,true,false)));
-   return {history,research,priorPlacements};
+   return {history,research,priorPlacements,directory};
   });
   // The order is checked before returning any research. It can read in
   // parallel with the member-scoped catalogue.
@@ -82,7 +85,7 @@ export async function readWorkbookView(params:URLSearchParams,signal:AbortSignal
   const base={market:market.title,marketId,orderId:order.id,campaign,year:plan.year,
    revision:order.revision,budget:market.available};
   if(!context)return Response.json(heatMapDataset(order.document,base),{headers});
-  const {history,research,priorPlacements}=await context;
+  const {history,research,priorPlacements,directory}=await context;
   const identities=offers?await readBroadcastSlotIdentities(db,historyScope,history?.records,priorPlacements?.records):null;
   const [tv,radio]=research;
   const unavailable=mediums.filter((_,index)=>research[index].status==='rejected').map(([medium])=>medium);
@@ -121,7 +124,12 @@ export async function readWorkbookView(params:URLSearchParams,signal:AbortSignal
     if(!match?.imps)return card;
     return {...card,audience:match.imps,cpm:card.rate===null?null:card.rate*1000/match.imps,basis:match.basis,book:match.basis};
    }):dataset.cards;
-   return Response.json(regionsOffers({...dataset,cards},proposed),{headers});
+   const ranked=regionsOffers({...dataset,cards},proposed);
+   const repContacts=target.region==='Mid'&&params.get('repContacts')==='1';
+   const results=repContacts?await readQuoteRepContacts(db,plan.clientId,ranked,{
+    TV:tv.status==='fulfilled'?tv.value?.rows:undefined,Radio:radio.status==='fulfilled'?radio.value?.rows:undefined,
+   },directory,signal):ranked;
+   return Response.json(results,{headers});
   }
   return Response.json(dataset,{headers});
  }catch(error){

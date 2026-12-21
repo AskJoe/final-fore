@@ -28,7 +28,7 @@ export async function readRegionalNegotiations(campaign:string,market:string) {
   for(let offset=0;offset<snapshot.markets.length;offset+=4) {
     markets.push(...await Promise.all(snapshot.markets.slice(offset,offset+4).map(async market=>{
       try {
-        const offers=await readMarketRankedSlots(campaign,market);
+        const offers=await readMarketRankedSlots(campaign,market,{includeRepContacts:true});
         return {id:market.id,title:market.title,picks:negotiationPicks(offers),unavailable:offers?.unavailable??[],error:false};
       } catch {
         return {id:market.id,title:market.title,picks:[],unavailable:[],error:true};
@@ -38,31 +38,32 @@ export async function readRegionalNegotiations(campaign:string,market:string) {
   return {markets};
 }
 
-export async function refreshRegionalOrderGrids(campaign:string,market:string,includeNegotiations=true) {
+export async function refreshRegionalOrderGrids(campaign:string,market:string,scope:'orders'|'negotiations'|'all'='all') {
   try {
     const snapshot=await readRegions(campaign,market);
     check(snapshot.region==='Mid'&&snapshot.markets,'Choose a market in the Mid region.');
     const id=regionalSheet(campaign,snapshot.region);
     check(id,'No Google Sheet is configured for Mid.');
     const sheet=await regionalSheetAccess(id);
+    const includeOrders=scope!=='negotiations',includeNegotiations=scope!=='orders';
     const marketRows=[];
     for(let offset=0;offset<snapshot.markets.length;offset+=4){
       marketRows.push(...await Promise.all(snapshot.markets.slice(offset,offset+4).map(async market=>({
-        market,offers:await readMarketRankedSlots(campaign,market,true),
+        market,offers:await readMarketRankedSlots(campaign,market,{includeProposal:includeOrders,includeRepContacts:includeNegotiations}),
       }))));
     }
     const latest=await readRegions(campaign,market);
     const versions=(markets:typeof snapshot.markets)=>markets?.map(record=>
-      [record.id,record.orderId,record.currentRevision,record.proposalRevision]);
+      [record.id,record.orderId,record.currentRevision,includeOrders?record.proposalRevision:null]);
     if(latest.region!==snapshot.region||JSON.stringify(versions(latest.markets))!==JSON.stringify(versions(snapshot.markets)))
       throw new Conflict('A Mid order changed while preparing the export. Reopen the spreadsheet before refreshing.');
     const metadata=await sheet.read(true);
     await sheet.write([
-      ...regionalOrderGridBatch(metadata,'Weed Man 2027',snapshot.region,2027,marketRows),
+      ...(includeOrders?regionalOrderGridBatch(metadata,'Weed Man 2027',snapshot.region,2027,marketRows):[]),
       ...(includeNegotiations?negotiationGridBatch(metadata,snapshot.region,2027,marketRows):[]),
     ]);
     const updated=await sheet.read();
-    verifyOrderGridCharts(updated);
+    if(includeOrders)verifyOrderGridCharts(updated);
     const links=regionalOrderGridLinks(updated,id);
     return {value:links};
   } catch (error) {
