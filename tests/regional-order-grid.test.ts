@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {mirrorPublishedRationaleCharts,regionalOrderGridBatch,regionalOrderGridLinks} from '../app/campaign/workbook/regional-order-grid';
+import {mirrorPublishedRationaleCharts,regionalOrderGridBatch,regionalOrderGridLinks,verifyOrderGridCharts} from '../app/campaign/workbook/regional-order-grid';
 import {regionsLine,type RankedSlot,type RegionsMarket} from '../app/campaign/workbook/regions-data';
 import type {OrderLine} from '../lib/orders/store';
 
@@ -56,4 +56,23 @@ test('order tab links jump to the selected market and rationale chart updates re
   assert.match(regionalOrderGridLinks(existing,'sheet').current?.markets.epic3_boise??'',/#gid=202702701&range=A5$/);
   assert.equal(mirrorPublishedRationaleCharts(existing,marketId,[originalChart]).length,1);
   assert.deepEqual(mirrorPublishedRationaleCharts(existing,'epic3-cleveland',[originalChart]),[]);
+});
+
+test('refresh confirms the actual mirrored chart names and chart column',()=>{
+  const requests=regionalOrderGridBatch(originalMeta,'Weed Man 2027','Mid',2027,[{market}]);
+  const mirrored=requests.flatMap(request=>'addChart' in request?[(request.addChart as {chart:{
+    chartId:number;spec:{altText:string};position:{overlayPosition:{anchorCell:{sheetId:number;columnIndex:number}}};
+  }}).chart]:[]);
+  const namedRanges=requests.flatMap(request=>'addNamedRange' in request?[{
+    ...(request.addNamedRange as {namedRange:{name:string;range:object}}).namedRange,namedRangeId:'grid-'+requests.indexOf(request),
+  }]:[]);
+  const updated={
+    sheets:[...originalMeta.sheets,...[[202702701,'Current Order'],[202702702,'Frankie Draft']].map(([sheetId,title])=>({
+      properties:{sheetId,title,gridProperties:{rowCount:100,columnCount:38}},
+      charts:mirrored.filter(chart=>chart.position.overlayPosition.anchorCell.sheetId===sheetId),
+    }))],namedRanges:[...originalMeta.namedRanges,...namedRanges],
+  };
+  assert.doesNotThrow(()=>verifyOrderGridCharts(updated));
+  mirrored[0].position.overlayPosition.anchorCell.columnIndex=18;
+  assert.throws(()=>verifyOrderGridCharts(updated),/Google did not verify the chart placement/);
 });

@@ -39,6 +39,7 @@ type Cell={userEnteredValue?:Record<string,string|number>;note?:string};
 const key=(market:string)=>market.replaceAll('-','_');
 const marketName=(mode:RegionsMode,market:string)=>'ff_grid_'+mode+'_'+key(market);
 const rationaleName=(market:string)=>'ff_market_'+key(market);
+const chartDescription=(tab:number,market:string,kind:'performance'|'spots')=>'Final Fore order grid '+tab+' '+market+' '+kind;
 const stripe={red:.953,green:.965,blue:.98};
 const cell=(value?:string|number|null,note?:string):Cell=>({
   ...(value!=null&&value!==''&&{userEnteredValue:typeof value==='number'?{numberValue:value}:{stringValue:value}}),
@@ -141,7 +142,7 @@ function mirroredCharts(metadata:Metadata,tab:number,area:GridRange,market:strin
     const type=chart.spec.altText==='Final Fore '+market+' performance chart'?'performance':
       chart.spec.altText==='Final Fore '+market+' spots chart'?'spots':null;
     if(!type)return [];
-    const description='Final Fore order grid '+tab+' '+market+' '+type;
+    const description=chartDescription(tab,market,type);
     const chartId=createHash('sha256').update(description).digest().readUInt32BE(0)%2_000_000_000+1;
     const owning=metadata.sheets.find(sheet=>sheet.charts.some(entry=>entry.chartId===chartId));
     if(owning&&(owning.properties.sheetId!==tab||owning.charts.find(entry=>entry.chartId===chartId)?.spec.altText!==description))
@@ -181,7 +182,8 @@ export function verifyOrderGridCharts(raw:unknown) {
             key(label.slice('Final Fore '.length,-suffix.length))===market;
         });
         if(!published)continue;
-        const description='Final Fore order grid '+tab.id+' '+published.spec.altText!.slice('Final Fore '.length);
+        const marketId=published.spec.altText!.slice('Final Fore '.length,-suffix.length);
+        const description=chartDescription(tab.id,marketId,type);
         const position=sheet?.charts.find(item=>item.spec.altText===description)?.position?.overlayPosition;
         if(!position||position.anchorCell.sheetId!==tab.id||position.anchorCell.columnIndex!==chartColumn||
             position.anchorCell.rowIndex!==report.range.startRowIndex+(type==='spots'?11:0)||
