@@ -1,6 +1,7 @@
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {radioMarket,type Offer} from './radio-market';
 import {batchKey} from '../broadcast/workbook';
+import {marketIdsFor} from './sources';
 import type {Rating} from '../../app/campaign/workbook/spring';
 
 // Caller verifies membership and the market scope before passing the database.
@@ -10,6 +11,14 @@ export async function stationBooks(db:SupabaseClient,id:string,stations:string[]
  if(!/^epic3-[a-z0-9-]+$/.test(id)||(stations&&(stations.length>100||stations.some(s=>!/^\w{2,8}$/.test(s)))))throw Error('Invalid market or stations');
  const out:Rating[]=[];
  const {data:pub}=await db.from('ff_radio_workbook_publications').select('publication_version').eq('batch_key',batchKey).maybeSingle().throwOnError();
+ let indexedMarkets:string[]|undefined;
+ if(!stations&&pub){
+  const {data:version}=await db.from('ff_radio_versions').select('options').eq('version',pub.publication_version).single().throwOnError();
+  const labels:unknown[]=Array.isArray(version.options?.market)?version.options.market:[];
+  const matched=labels.filter((label):label is string=>typeof label==='string'&&marketIdsFor(label).length===1&&marketIdsFor(label)[0]===id);
+  if(!matched.length)return [];
+  indexedMarkets=matched;
+ }
  for(const radio of stations?[true,false]:[true]){
   if(radio&&!pub)continue;
   for(let offset=0;;offset+=500){
@@ -17,6 +26,7 @@ export async function stationBooks(db:SupabaseClient,id:string,stations:string[]
    if(radio){
     q.eq('version',pub!.publication_version).in('body->cells->>10',offers?['TAPSCAN hourly ranker','TAPSCAN trend','Radio proposal','Katz market proposal','Cumulus schedule']:['TAPSCAN hourly ranker','TAPSCAN trend']);
     if(stations)q.in('body->cells->>0',stations.flatMap(s=>[s,s+'-FM',s+'-AM']));
+    if(indexedMarkets)q.in('market',indexedMarkets).in('period',['2026-03','Nielsen Radio Spring 2026','Nielsen Radio Spring 2026 (less than 1 year standard)']);
    }else if(stations)q.eq('batch_key',batchKey).in('body->cells->>13',stations);
    const {data}=await q.order('ordinal').range(offset,offset+499).throwOnError();
    for(const {body} of data){

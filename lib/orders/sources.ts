@@ -71,7 +71,7 @@ const marketAliases: Record<string, string> = {
   'fresno-visalia': 'epic3-hill-fresno-ca', 'lexington': 'epic3-hill-lexington-ky',
   'tampa-st. petersburg': 'epic3-hill-tampa', 'minneapolis-st.paul': 'steve-minneapolis',
 };
-function marketIdsFor(label: string) {
+export function marketIdsFor(label: string) {
   if (Object.hasOwn(MARKETS, label)) return [label];
   const normalized = normalize(label);
   const reviewed = reviewedNames.get(normalized);
