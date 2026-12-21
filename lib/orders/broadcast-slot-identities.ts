@@ -71,7 +71,8 @@ export function broadcastSlotIdentities(catalog:BroadcastSlotCatalog,history:Pai
       if(!matches||matches.length!==1)return null;
       const [{id,payload,source_ref:source}]=matches;
       const {rate,quantity,impressions}=payload;
-      return {id,rate,source,cpm:payload.cpmCents??(quantity&&impressions?rate*quantity*1000/impressions:null)};
+      const impressionsPerSpot=quantity&&impressions?impressions/quantity:null;
+      return {id,rate,source,impressionsPerSpot,cpm:payload.cpmCents??(impressionsPerSpot?rate*1000/impressionsPerSpot:null)};
     },
     onPriorOrder(slot:Slot|undefined) {
       return !!slot&&(historyBySlot.has(slot.id)||priorSlots.has(slot.id));

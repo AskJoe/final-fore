@@ -37,7 +37,7 @@ test('Mid order tabs export different order revisions and preserve published rat
   assert.equal(updates[0].rows[4].values[12].userEnteredValue?.numberValue,125);
   assert.equal(updates[1].rows[4].values[4].userEnteredValue,undefined);
   assert.match(updates[1].rows[4].values[4].note??'',/no verified paid-rate link/);
-  assert.equal(updates[1].rows[4].values[19].userEnteredValue?.numberValue,125);
+  assert.equal(updates[1].rows[4].values[20].userEnteredValue?.numberValue,125);
   const rationale=updates[1].rows[3].values.findIndex(cell=>cell.userEnteredValue?.stringValue==='Frankie’s rationale');
   assert.match(String(updates[1].rows[4].values[rationale].userEnteredValue?.formulaValue),/Market rationales'!B4/);
   assert.match(String(updates[1].rows[7].values[rationale+1].userEnteredValue?.formulaValue),/Market rationales'!B8/);
@@ -74,7 +74,7 @@ test('refresh confirms the actual mirrored chart names and chart column',()=>{
   }]:[]);
   const updated={
     sheets:[...originalMeta.sheets,...[[202702701,'Current Order'],[202702702,'Frankie Draft']].map(([sheetId,title])=>({
-      properties:{sheetId,title,gridProperties:{rowCount:100,columnCount:38}},
+      properties:{sheetId,title,gridProperties:{rowCount:100,columnCount:40}},
       charts:mirrored.filter(chart=>chart.position.overlayPosition.anchorCell.sheetId===sheetId),
     }))],namedRanges:[...originalMeta.namedRanges,...namedRanges],
   };

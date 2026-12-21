@@ -18,18 +18,20 @@ const orderWidths=[145,111,208,94,106,98,65,108,163,167,180,119,112,112];
 const rankedWidths=[64,88,177,77,86,86,84,83,115];
 export const widths=[...orderWidths,...rankedWidths,...rankedWidths,600];
 export const midOrderPriceNote=(year:number)=>
-  'Rates are per spot. The '+year+' negotiated rate is blank until there’s a documented agreement. Planned totals and rationale use the rates in each plan.';
+  'Rates are per spot. CPM uses each year’s own impressions. The '+year+' negotiated rate is blank until there’s a documented agreement. Planned totals and rationale use the rates in each plan.';
 export const midPriceHeadings=(year:number)=>[year+' rep quote',(year-1)+' paid',year+' negotiated rate'];
 export const midOrderHeadings=(year:number)=>[
   ...orderColumns.slice(0,3),...midPriceHeadings(year),'Spots','Planned total','Quoted hours / dates','Agreed / used hours / flight',
   ...orderColumns.slice(10,12),
 ];
-export const midRankedHeadings=(year:number,medium:'TV'|'Radio')=>[
-  medium+' rank',...rankedColumns.slice(1,4),...midPriceHeadings(year),medium==='Radio'?'Quoted hours / dates':'Quoted hours',
-];
+export const midRankedHeadings=(year:number,medium:'TV'|'Radio')=>{
+  const [quote,prior,negotiated]=midPriceHeadings(year);
+  const pricing=medium==='TV'?[quote,year+' submitted CPM',prior,(year-1)+' paid CPM',negotiated]:[quote,prior,negotiated];
+  return [medium+' rank',...rankedColumns.slice(1,4),...pricing,medium==='Radio'?'Quoted hours / dates':'Quoted hours'];
+};
 export const midOrderWidths=[145,111,208,94,106,125,65,108,163,167,210,250];
 export const midRankedWidths=[
-  [64,88,177,77,86,86,125,115],
+  [64,88,177,77,86,110,86,104,125,115],
   [64,88,205,77,86,86,125,188],
 ];
 export const missingPaidRate='The prior-year paid rate is blank because this placement has no verified paid-rate link.';
@@ -66,6 +68,22 @@ export function rankedQuote(slot:RankedSlot) {
   const note=slot.quoteStart&&slot.quoteEnd&&slot.rate!==slot.quote
     ?'Rep quote for '+slot.quoteStart+' through '+slot.quoteEnd+(slot.locator?' · '+slot.locator:''):undefined;
   return {rate:slot.rate??slot.quote,note};
+}
+
+const impressionsFormat=new Intl.NumberFormat('en-US',{maximumFractionDigits:3});
+const spotCpm=(rate:number|null|undefined,impressions:number|null|undefined)=>
+  rate!=null&&impressions!=null&&impressions>0?Math.round(rate*1000/impressions):null;
+export function rankedTvCpms(slot:RankedSlot) {
+  const quote=rankedQuote(slot);
+  const submitted=spotCpm(quote.rate,slot.audience);
+  const prior=slot.priorRateId?spotCpm(slot.priorRate,slot.priorImpressionsPerSpot):null;
+  return {
+    submitted,prior,
+    submittedNote:submitted===null?undefined:
+      ['Submitted impressions per spot: '+impressionsFormat.format(slot.audience!),quote.note].filter(Boolean).join(' · '),
+    priorNote:prior===null?undefined:
+      ['Paid-order impressions per spot: '+impressionsFormat.format(slot.priorImpressionsPerSpot!),slot.priorRateSource].filter(Boolean).join(' · '),
+  };
 }
 
 export const documentedNegotiatedRate=(line:RegionsLine)=>line.rateApproval?.rate;

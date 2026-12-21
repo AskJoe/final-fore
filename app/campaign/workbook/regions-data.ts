@@ -9,7 +9,7 @@ import type {HeatMapDataset} from './view/dataset';
 
 type Card = HeatMapDataset['cards'][number];
 export type RankedSlot = Pick<Card,'id'|'medium'|'station'|'program'|'slot'|'format'|'audience'|'rate'|'quote'|'negotiated'|
-  'priorRate'|'priorRateSource'|'priorRateId'|'slotId'|'negotiationTarget'|'source'|'sourceName'|'locator'|'researchRowId'|'quoteStart'|'quoteEnd'> &
+  'priorRate'|'priorRateSource'|'priorRateId'|'priorImpressionsPerSpot'|'slotId'|'negotiationTarget'|'source'|'sourceName'|'locator'|'researchRowId'|'quoteStart'|'quoteEnd'> &
   {rank:number;needsNegotiation?:boolean;radioGenre?:string;repContact?:{firm:string;name:string;email:string}};
 export type RegionsOffers = {
   ranked:RankedSlot[];
@@ -59,9 +59,9 @@ export function regionsLine(line:OrderLine,year:number) {
 }
 
 function projectSlot(card:Card,rank=0):RankedSlot {
-  const {id,medium,station,program,slot,format,audience,rate,quote,negotiated,priorRate,priorRateSource,priorRateId,slotId,negotiationTarget,
+  const {id,medium,station,program,slot,format,audience,rate,quote,negotiated,priorRate,priorRateSource,priorRateId,priorImpressionsPerSpot,slotId,negotiationTarget,
     source,sourceName,locator,researchRowId,quoteStart,quoteEnd}=card;
-  return {id,medium,station,program,slot,format,audience,rate,quote,negotiated,priorRate,priorRateSource,priorRateId,slotId,negotiationTarget,
+  return {id,medium,station,program,slot,format,audience,rate,quote,negotiated,priorRate,priorRateSource,priorRateId,priorImpressionsPerSpot,slotId,negotiationTarget,
     source,sourceName,locator,researchRowId,quoteStart,quoteEnd,rank,
     ...(medium==='Radio'&&{radioGenre:card.radioDisplayGenre||card.genre})};
 }

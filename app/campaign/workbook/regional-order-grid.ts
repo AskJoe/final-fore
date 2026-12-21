@@ -2,9 +2,9 @@ import {createHash} from 'node:crypto';
 import {z} from 'zod/v4';
 import {InputError} from '@/lib/domain/types';
 import {rationaleMetricOrder} from '@/lib/order-assistant/order-rationale';
-import {columns,documentedNegotiatedRate,midOrderHeadings,midOrderPriceNote,midRankedHeadings,modeLabel,negotiationColumns,
+import {columns,documentedNegotiatedRate,midOrderHeadings,midOrderPriceNote,midOrderWidths,midRankedHeadings,midRankedWidths,modeLabel,negotiationColumns,
   negotiationOrange,negotiationWidths,orderColumns,paidRateNote,placementPricing,rankDescription,rankLabel,rankedAgreements,
-  rankedColumns,rankedHours,rankedPanels,rankedProgram,rankedQuote,widths,type RegionsMode,type RegionsTab} from './regions-grid';
+  rankedHours,rankedPanels,rankedProgram,rankedQuote,rankedTvCpms,type RegionsMode,type RegionsTab} from './regions-grid';
 import {negotiationPicks,rateIncrease,type RegionalMarketOffers,type RegionsLine,type RegionsMarket,type RegionsOffers} from './regions-data';
 
 const orderTabs={current:{id:202702701,title:'Current Order'},proposed:{id:202702702,title:'Frankie Draft'}} as const;
@@ -19,16 +19,18 @@ const orangeChannels=negotiationOrange.slice(1).match(/../g)!.map(channel=>parse
 const orange={red:orangeChannels[0],green:orangeChannels[1],blue:orangeChannels[2]};
 const white={red:1,green:1,blue:1};
 const rationaleWidth=4;
-const totalColumns=columns.length+5;
 const tvStart=orderColumns.length;
-const radioStart=tvStart+rankedColumns.length;
-const rationaleStart=radioStart+rankedColumns.length;
+const tvColumnCount=midRankedWidths[0].length+1;
+const radioColumnCount=midRankedWidths[1].length+1;
+const radioStart=tvStart+tvColumnCount;
+const rationaleStart=radioStart+radioColumnCount;
 const chartColumn=rationaleStart+rationaleWidth;
+const totalColumns=chartColumn+2;
+const previousColumnCount=totalColumns-2;
 const chartWidth=650;
-const sheetWidths=[...widths.slice(0,-1),218,138,145,124,chartWidth+24,128];
-sheetWidths[10]=210;
-sheetWidths[11]=250;
-for(const column of [5,tvStart+6,radioStart+6])sheetWidths[column]=125;
+const sheetWidths=[...midOrderWidths,112,112,...midRankedWidths.flatMap(panel=>[
+  ...panel.slice(0,-1),83,panel.at(-1)!,
+]),218,138,145,124,chartWidth+24,128];
 const orderRowHeight=52;
 const separatorHeight=12;
 const currency={type:'CURRENCY',pattern:'$#,##0.00'};
@@ -115,9 +117,11 @@ function orderRow(market:RegionsMarket,line:RegionsLine,mode:RegionsMode,offers?
 type RankedSlot=RegionsOffers['ranked'][number];
 function rankedRow(slot:RankedSlot,useSlotIds:boolean,negotiatedRate?:number):Cell[] {
   const submitted=rankedQuote(slot);
+  const cpms=slot.medium==='TV'?rankedTvCpms(slot):undefined;
   return [cell(rankLabel(slot)+(slot.needsNegotiation?'\nNeeds negotiation':'')),cell(slot.station),cell(rankedProgram(slot)),cell(slot.audience??'—'),
-    price(submitted.rate,'',submitted.note),
-    paidRate(slot.priorRate,slot.priorRateSource,!slot.slotId&&useSlotIds),price(negotiatedRate),
+    price(submitted.rate,'',submitted.note),...(cpms?[price(cpms.submitted,'',cpms.submittedNote)]:[]),
+    paidRate(slot.priorRate,slot.priorRateSource,!slot.slotId&&useSlotIds),...(cpms?[price(cpms.prior,'',cpms.priorNote)]:[]),
+    price(negotiatedRate),
     price(slot.quote),cell(rankedHours(slot))];
 }
 
@@ -154,8 +158,10 @@ function publishedRationaleRows(metadata:Metadata,market:string):RationaleRow[] 
   ];
 }
 
+const hasDedicatedChartColumn=(area:GridRange)=>[previousColumnCount,totalColumns].includes(area.endColumnIndex);
+
 function chartPlacement(area:GridRange,type:'performance'|'spots') {
-  const offset=type==='spots'?(area.endColumnIndex===totalColumns?7:11):0;
+  const offset=type==='spots'?(hasDedicatedChartColumn(area)?7:11):0;
   const available=(area.endRowIndex-area.startRowIndex-offset)*orderRowHeight-8;
   if(available<(type==='spots'?270:320))return null;
   return {row:area.startRowIndex+offset,height:Math.min(available,type==='spots'?408:320)};
@@ -175,8 +181,8 @@ function mirroredCharts(metadata:Metadata,tab:number,area:GridRange,market:strin
     if(!placement)return owning?[{deleteEmbeddedObject:{objectId:chartId}}]:[];
     const spec={...chart.spec,altText:description};
     const position={overlayPosition:{anchorCell:{sheetId:tab,rowIndex:placement.row,
-      columnIndex:area.endColumnIndex===totalColumns?chartColumn:area.endColumnIndex-1},
-      offsetXPixels:8,offsetYPixels:8,widthPixels:area.endColumnIndex===totalColumns?chartWidth:590,
+      columnIndex:area.endColumnIndex-(hasDedicatedChartColumn(area)?2:1)},
+      offsetXPixels:8,offsetYPixels:8,widthPixels:hasDedicatedChartColumn(area)?chartWidth:590,
       heightPixels:placement.height}};
     return owning?[{updateChartSpec:{chartId,spec}},
       {updateEmbeddedObjectPosition:{objectId:chartId,newPosition:position,fields:'anchorCell,offsetXPixels,offsetYPixels,widthPixels,heightPixels'}}]:
@@ -253,7 +259,7 @@ export function regionalOrderGridBatch(raw:unknown,name:string,region:string,yea
           const slot=picks[index];
           const panel=slot?rankedRow(slot,!!offers?.slotCatalogRevision,agreement(slot)):
             index===0?[cell(!offers||offers.unavailable.includes(medium)?medium+' research unavailable.':'No ranked '+medium+' slots with estimated impressions.')]:[];
-          return Array.from({length:rankedColumns.length},(_,i)=>panel[i]??{});
+          return Array.from({length:medium==='TV'?tvColumnCount:radioColumnCount},(_,i)=>panel[i]??{});
         });
         const report=rationale[index]?.cells??(index===0&&!rationale.length?[cell('No rationale published.')]:[]);
         return [...Array.from({length:orderColumns.length},(_,i)=>left[i]??{}),...panels,
@@ -275,7 +281,10 @@ export function regionalOrderGridBatch(raw:unknown,name:string,region:string,yea
       tab?{updateSheetProperties:{properties:{sheetId:id,gridProperties},
         fields:'gridProperties(rowCount,columnCount,frozenRowCount,frozenColumnCount,hideGridlines)'}}:
         {addSheet:{properties:{sheetId:id,title,gridProperties}}},
-      ...(tab?[{unmergeCells:{range:range(id,4,dataRows,rationaleStart,chartColumn)}}]:[]),
+      ...(tab?[
+        {unmergeCells:{range:range(id,0,3,1,totalColumns)}},
+        {unmergeCells:{range:range(id,4,dataRows,rationaleStart-(totalColumns-previousColumnCount),chartColumn)}},
+      ]:[]),
       ...(tab?[{updateDimensionProperties:{range:{sheetId:id,dimension:'ROWS',startIndex:4,endIndex:rows.length},
         properties:{hiddenByUser:false},fields:'hiddenByUser'}}]:[]),
       values(id,0,rows),
@@ -284,12 +293,13 @@ export function regionalOrderGridBatch(raw:unknown,name:string,region:string,yea
       size(id,'ROWS',0,4,39),
       size(id,'ROWS',4,rows.length,orderRowHeight),
       ...sheetWidths.map((width,index)=>size(id,'COLUMNS',index,index+1,width)),
-      ...[[12,14],[tvStart+7,tvStart+8],[radioStart+7,radioStart+8]].map(([startIndex,endIndex])=>({updateDimensionProperties:{
-        range:{sheetId:id,dimension:'COLUMNS',startIndex,endIndex},properties:{hiddenByUser:true},fields:'hiddenByUser',
+      ...[[12,14,true],[tvStart+5,tvStart+9,false],[tvStart+9,tvStart+10,true],
+        [radioStart+5,radioStart+6,false],[radioStart+7,radioStart+8,true]].map(([startIndex,endIndex,hiddenByUser])=>({updateDimensionProperties:{
+        range:{sheetId:id,dimension:'COLUMNS',startIndex,endIndex},properties:{hiddenByUser},fields:'hiddenByUser',
       }})),
       format(range(id,4,rows.length,0,totalColumns),{backgroundColor:white,wrapStrategy:'WRAP',verticalAlignment:'MIDDLE',
         textFormat:{fontFamily:'Arial',fontSize:10,foregroundColor:textColor}}),
-      ...[3,4,5,7,12,13,...[tvStart,radioStart].flatMap(start=>[4,5,6,7].map(index=>start+index))]
+      ...[3,4,5,7,12,13,...[4,5,6,7,8,9].map(index=>tvStart+index),...[4,5,6,7].map(index=>radioStart+index)]
         .map(col=>format(range(id,4,rows.length,col,col+1),{numberFormat:currency})),
       format(range(id,0,1,0,totalColumns),{backgroundColor:navy,textFormat:{fontFamily:'Arial',fontSize:14,bold:true,foregroundColor:white}}),
       format(range(id,1,3,0,totalColumns),{backgroundColor:pale,textFormat:{fontFamily:'Arial',fontSize:10,foregroundColor:textColor}}),
@@ -298,7 +308,7 @@ export function regionalOrderGridBatch(raw:unknown,name:string,region:string,yea
       format(range(id,3,4,5,6),{backgroundColor:green}),
       format(range(id,4,rows.length,rationaleStart,totalColumns),{backgroundColor:stripe,verticalAlignment:'TOP',horizontalAlignment:'LEFT'}),
     ];
-    if(!tab)for(let row=0;row<3;row++)requests.push({mergeCells:{range:range(id,row,row+1,1,totalColumns),mergeType:'MERGE_ALL'}});
+    for(let row=0;row<3;row++)requests.push({mergeCells:{range:range(id,row,row+1,1,totalColumns),mergeType:'MERGE_ALL'}});
     let next=4;
     for(const [index,block] of blocks.entries()){
       if(index){
@@ -330,9 +340,9 @@ export function regionalOrderGridBatch(raw:unknown,name:string,region:string,yea
       for(const [offset,row] of block.rows.entries()) {
         if(row[5]?.userEnteredValue?.numberValue!=null)
           requests.push(format(range(id,next+offset,next+offset+1,5,6),{backgroundColor:greenFill}));
-        for(const [start,slot] of [[tvStart,block.tv[offset]],[radioStart,block.radio[offset]]] as const)
+        for(const [start,length,slot] of [[tvStart,tvColumnCount,block.tv[offset]],[radioStart,radioColumnCount,block.radio[offset]]] as const)
           if(slot?.needsNegotiation)
-            requests.push(format(range(id,next+offset,next+offset+1,start,start+rankedColumns.length),{backgroundColor:orange}));
+            requests.push(format(range(id,next+offset,next+offset+1,start,start+length),{backgroundColor:orange}));
       }
       requests.push(...mirroredCharts(metadata,id,area,block.market,originals));
       next+=block.rows.length;

@@ -40,7 +40,7 @@ test('both Mid tabs align TV and radio in one row, keep undocumented negotiated 
     return {id,rank:1,medium,program:'Program '+id,station:'Station '+id,slot:'M–F',audience:4200,rate,quote:rate,
       source:'rep',priorRate,negotiated:null,negotiationTarget:12500,needsNegotiation};
   }
-  const tv={...slot('tv','TV',20000,17500,true),quote:20000,negotiated:17500};
+  const tv={...slot('tv','TV',20000,17500,true),quote:20000,negotiated:17500,priorRateId:'paid-id',priorImpressionsPerSpot:5000};
   const radio=slot('radio','Radio',null,3000,true);
   const filler={...slot('other','TV',12000,17000,false),rank:2};
   const market:RegionsMarket={id:'epic3-boise',region:'Mid',title:'Boise',orderId:'order',currentRevision:5,proposalRevision:2,
@@ -55,20 +55,24 @@ test('both Mid tabs align TV and radio in one row, keep undocumented negotiated 
     const headings=tab.rows[3].values;
     const first=tab.rows[4].values;
     assert.equal(headings[14].userEnteredValue?.stringValue,'TV rank');
-    assert.equal(headings[23].userEnteredValue?.stringValue,'Radio rank');
-    assert.equal(headings[32].userEnteredValue?.stringValue,'Frankie’s rationale');
+    assert.equal(headings[25].userEnteredValue?.stringValue,'Radio rank');
+    assert.equal(headings[34].userEnteredValue?.stringValue,'Frankie’s rationale');
     assert.ok(!headings.some(cell=>cell.userEnteredValue?.stringValue==='Source / row'));
     assert.equal(first[15].userEnteredValue?.stringValue,'Station tv');
-    assert.equal(first[24].userEnteredValue?.stringValue,'Station radio');
-    assert.deepEqual(headings.slice(18,21).map(cell=>cell.userEnteredValue?.stringValue),
-      ['2027 rep quote','2026 paid','2027 negotiated rate']);
-    assert.deepEqual(headings.slice(27,30).map(cell=>cell.userEnteredValue?.stringValue),
+    assert.equal(first[26].userEnteredValue?.stringValue,'Station radio');
+    assert.deepEqual(headings.slice(18,23).map(cell=>cell.userEnteredValue?.stringValue),
+      ['2027 rep quote','2027 submitted CPM','2026 paid','2026 paid CPM','2027 negotiated rate']);
+    assert.deepEqual(headings.slice(29,32).map(cell=>cell.userEnteredValue?.stringValue),
       ['2027 rep quote','2026 paid','2027 negotiated rate']);
     assert.equal(first[18].userEnteredValue?.numberValue,175);
-    assert.equal(first[19].userEnteredValue?.numberValue,200);
-    assert.equal(first[27].userEnteredValue?.numberValue,30);
-    assert.equal(first[20].userEnteredValue,undefined);
-    assert.equal(first[29].userEnteredValue,undefined);
+    assert.equal(first[19].userEnteredValue?.numberValue,41.67);
+    assert.equal(first[20].userEnteredValue?.numberValue,200);
+    assert.equal(first[21].userEnteredValue?.numberValue,40);
+    assert.equal(first[22].userEnteredValue,undefined);
+    assert.equal(first[29].userEnteredValue?.numberValue,30);
+    assert.equal(first[31].userEnteredValue,undefined);
+    assert.equal(tab.rows[5].values[20].userEnteredValue?.numberValue,120);
+    assert.equal(tab.rows[5].values[21].userEnteredValue,undefined);
   }
   type Fill={range:{startRowIndex:number;endRowIndex:number;startColumnIndex:number;endColumnIndex:number};
     cell:{userEnteredFormat:{backgroundColor?:{red:number;green:number;blue:number}}}};
@@ -77,7 +81,7 @@ test('both Mid tabs align TV and radio in one row, keep undocumented negotiated 
     return color?.red===1&&color.green===216/255&&color.blue===170/255;
   });
   assert.deepEqual(highlights.map(({range})=>[range.startRowIndex,range.endRowIndex,range.startColumnIndex,range.endColumnIndex]),
-    [[4,5,14,23],[4,5,23,32],[4,5,14,23],[4,5,23,32]]);
+    [[4,5,14,25],[4,5,25,34],[4,5,14,25],[4,5,25,34]]);
 });
 
 test('the Negotiations tab includes each flagged pick and calculates positive per-spot differences only',()=>{

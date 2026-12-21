@@ -8,7 +8,7 @@ import RationaleSheetAction from './RationaleSheetAction';
 import {publishMidRationales} from './regional-sheet-actions';
 import {columns,documentedNegotiatedRate,midOrderHeadings,midOrderPriceNote,midOrderWidths,midRankedHeadings,midRankedWidths,modeLabel,
   negotiationColumns,negotiationOrange,negotiationWidths,orderColumns,paidRateNote,placementPricing,rankDescription,
-  rankedAgreements,rankedHours,rankLabel,rankedColumns,rankedPanels,rankedProgram,rankedQuote,widths,type RegionsMode,type RegionsTab} from './regions-grid';
+  rankedAgreements,rankedHours,rankLabel,rankedColumns,rankedPanels,rankedProgram,rankedQuote,rankedTvCpms,widths,type RegionsMode,type RegionsTab} from './regions-grid';
 import {readRegions} from './regions-actions';
 import {readMidSpreadsheet,readRegionalNegotiations,refreshRegionalOrderGrids} from './regional-order-actions';
 import {rateIncrease,type RankedSlot,type RegionsLine,type RegionsMarket,type RegionsOffers} from './regions-data';
@@ -55,15 +55,18 @@ function RankedCells({slot,useSlotIds,mid,agreed}:{slot:RankedSlot;useSlotIds:bo
   const style=slot.needsNegotiation?{backgroundColor:negotiationOrange}:undefined;
   const marker=slot.needsNegotiation?'Needs negotiation':undefined;
   const quote=rankedQuote(slot);
+  const cpms=mid&&slot.medium==='TV'?rankedTvCpms(slot):undefined;
   return <>
     <td className="regions-split" style={style}><strong>{rankLabel(slot)}</strong>{marker&&<small>{marker}</small>}</td>
     <td style={style}><strong>{slot.station}</strong></td><td style={style}>{rankedProgram(slot)}</td>
     <td style={style} className="regions-numeric">{slot.audience==null?'—':number.format(slot.audience)}</td>
     {mid?<>
       <td style={style} className="regions-numeric" title={quote.note}>{price(quote.rate)}</td>
+      {cpms&&<td style={style} className="regions-numeric" title={cpms.submittedNote}>{price(cpms.submitted)}</td>}
       <td style={style} className="regions-numeric" title={paidRateNote(slot.priorRate,slot.priorRateSource,useSlotIds&&!slot.slotId)}>
         {price(slot.priorRate)}
       </td>
+      {cpms&&<td style={style} className="regions-numeric" title={cpms.priorNote}>{price(cpms.prior)}</td>}
       <td style={style} className="regions-numeric">{price(agreed)}</td>
     </>:<>
     <td style={style} className="regions-numeric" title={slot.priorRateSource??'Comparable paid rate unavailable'}>
@@ -111,9 +114,9 @@ function useMarketOffers(market:RegionsMarket,mode:RegionsMode,campaign:string,v
   return {options,error,retry:()=>retry(n=>n+1)};
 }
 
-function MarketSection({market,mode,campaign,selected,scroller,mid,orderCount,rankCount,published,loadingPublished,publishedError,onPublished}:{
+function MarketSection({market,mode,campaign,selected,scroller,mid,orderCount,tvCount,radioCount,published,loadingPublished,publishedError,onPublished}:{
   market:RegionsMarket;mode:RegionsMode;campaign:string;selected:boolean;scroller:RefObject<HTMLDivElement|null>;
-  mid:boolean;orderCount:number;rankCount:number;published?:PublishedRationale;loadingPublished:boolean;
+  mid:boolean;orderCount:number;tvCount:number;radioCount:number;published?:PublishedRationale;loadingPublished:boolean;
   publishedError?:string;onPublished:()=>void;
 }) {
   const section=useRef<HTMLTableSectionElement>(null);
@@ -149,7 +152,7 @@ function MarketSection({market,mode,campaign,selected,scroller,mid,orderCount,ra
           </td></>}
         {([['TV',tv],['Radio',radio]] as const).map(([medium,picks])=>picks[index]?
           <RankedCells key={medium} slot={picks[index]} useSlotIds={!!options?.slotCatalogRevision} mid={mid} agreed={agreement(picks[index])}/>:
-          <td key={medium} className="regions-split" colSpan={rankCount}>
+          <td key={medium} className="regions-split" colSpan={medium==='TV'?tvCount:radioCount}>
             {index===0&&(error?<>{error} {medium==='TV'&&<button type="button" onClick={retry}>Retry</button>}</>:
               options?options.unavailable.includes(medium)?medium+' research unavailable.':
                 medium==='Radio'&&options.radioSubmissions?.length?'See Radio submissions for quoted rates and dates.':'No ranked '+medium+' slots with estimated impressions.':
@@ -248,7 +251,8 @@ export default function RegionsSheet({campaign,name,year,market,initialTab,onClo
   const markets=data?.markets;
   const mid=data?.region==='Mid';
   const orderCount=mid?midOrderWidths.length:orderColumns.length;
-  const rankCount=mid?midRankedWidths[0].length:rankedColumns.length;
+  const tvCount=mid?midRankedWidths[0].length:rankedColumns.length;
+  const radioCount=mid?midRankedWidths[1].length:rankedColumns.length;
   const headings=mid?[...midOrderHeadings(year),...midRankedHeadings(year,'TV'),...midRankedHeadings(year,'Radio'),columns.at(-1)!]:columns;
   const gridWidths=mid?[...midOrderWidths,...midRankedWidths.flat(),widths.at(-1)!]:widths;
   const [sheetLinks,setSheetLinks]=useState<Awaited<ReturnType<typeof readMidSpreadsheet>>['links']>();
@@ -352,7 +356,7 @@ export default function RegionsSheet({campaign,name,year,market,initialTab,onClo
       </select></label>}
       {!negotiating&&!reviewingRadio&&<><button type="button" onClick={()=>showColumns(0)}>← Order columns</button>
       <button type="button" onClick={()=>showColumns(orderCount)}>TV slots →</button>
-      <button type="button" onClick={()=>showColumns(orderCount+rankCount)}>Radio slots →</button>
+      <button type="button" onClick={()=>showColumns(orderCount+tvCount)}>Radio slots →</button>
       <button type="button" onClick={()=>showColumns(headings.length-1)}>Rationale →</button></>}
       {negotiating&&<button type="button" onClick={()=>setRefreshVersion(value=>value+1)} disabled={!negotiationData}>Refresh picks</button>}
       {sheetUrl&&<a className="regions-google-sheet" href={sheetUrl} target="_blank" rel="noreferrer">Open Google Sheet</a>}
@@ -380,12 +384,12 @@ export default function RegionsSheet({campaign,name,year,market,initialTab,onClo
             ` Use the comparable ${year-1} paid rate as the target when the ${year} price increased and approval is pending.`}</span></td></tr>
           <tr className="regions-columns">{headings.map((column,index)=><th key={index} scope="col"
             className={index===0?'regions-market-col':index===(mid?5:4)?'regions-negotiated':
-              index===orderCount||index===orderCount+rankCount?'regions-split':''}>{column}</th>)}</tr>
+              index===orderCount||index===orderCount+tvCount?'regions-split':''}>{column}</th>)}</tr>
         </thead>
         {markets.map(item=><MarketSection key={item.id} market={item} mode={mode} campaign={campaign} selected={item.id===selected} scroller={scroller}
-          mid={mid} orderCount={orderCount} rankCount={rankCount} published={published?.[item.id]} loadingPublished={mid&&!published}
+          mid={mid} orderCount={orderCount} tvCount={tvCount} radioCount={radioCount} published={published?.[item.id]} loadingPublished={mid&&!published}
           publishedError={publishedError} onPublished={readPublication}/>)}
-        <tfoot><tr className="regions-subtotal"><TotalCells label="All active buys" rows={totals} orderCount={orderCount}/><td colSpan={rankCount*2+1}/></tr></tfoot>
+        <tfoot><tr className="regions-subtotal"><TotalCells label="All active buys" rows={totals} orderCount={orderCount}/><td colSpan={tvCount+radioCount+1}/></tr></tfoot>
       </table>}
     </div>
     <footer className="regions-tabs" role="tablist" aria-label="Spreadsheet tabs" onKeyDown={event=>{

@@ -55,7 +55,7 @@ function card(input:{id:string;medium:Medium;station:string;program:string;slot:
  locator?:string;sourceName?:string;approvedRate?:number;scheduleWindow?:ReturnType<typeof orderTime>;
  format?:string;priorCpm?:number|null;researchRowId?:string;ratingDemo?:string;quotedSpotsPerWeek?:number;onPriorOrder?:boolean;priorRateSource?:string;
  sourceType?:string;quotedImpressionsPerSpot?:number;submittedBasis?:string;radioDisplayGenre?:string;
- slotId?:string;priorRateId?:string;invalidQuoteDates?:boolean}){
+ slotId?:string;priorRateId?:string;priorImpressionsPerSpot?:number|null;invalidQuoteDates?:boolean}){
  const {window,quoted,reason,...fields}=input;
  return {...fields,...window,quote:quoted,negotiated:input.approvedRate??(quoted!=null&&input.rate!=null&&input.rate<quoted?input.rate:null),
   negotiationTarget:input.approvedRate==null&&input.priorRate!=null&&input.rate!=null&&input.rate>input.priorRate?input.priorRate:null,
@@ -128,7 +128,7 @@ export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
       invalidQuoteDates:!!statedDates&&!(line?.start&&line.end),
       tieredQuote:choices.length>1,
       priorRate:prior?.rate??null,priorCpm:prior?.cpm??null,priorRateSource:prior?.source,
-      slotId:identity?.id,priorRateId:matched?.id,
+      slotId:identity?.id,priorRateId:matched?.id,priorImpressionsPerSpot:matched?.impressionsPerSpot,
       onPriorOrder:identities?identities.onPriorOrder(identity):!!prior||onPriorOrder(medium,station,program,line?.days??'',slot),
       format,researchRowId:row.id, ratingDemo:text(value('Audience definition'))||text(value('Audience')),quotedSpotsPerWeek:line?.spotsPerWeek??undefined,
       reason:eligible?'':'Confirm the quote, applicable dates, or ratings before buying.'}));
