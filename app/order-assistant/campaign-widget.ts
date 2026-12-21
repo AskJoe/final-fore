@@ -2,7 +2,7 @@ import { App } from '@modelcontextprotocol/ext-apps';
 import { z } from 'zod/v4';
 import type { CampaignScope } from '../../lib/order-assistant/campaign-scope';
 import type { CampaignPlanner } from '../../lib/order-assistant/campaign-service';
-import { selectedOfferTotal, type MediaFilter, type RadioPattern, type RadioStrategy, type Spot } from '../../lib/order-assistant/campaign-planning';
+import { selectedOfferTotal, type MediaFilter, type RadioDaypartPlan, type RadioPattern, type RadioStrategy, type Spot } from '../../lib/order-assistant/campaign-planning';
 import {isNewsOrSports} from '../../lib/orders/broadcast-shortlist';
 import { defaultCampaignSort, nextCampaignSort, percentageChange, sortCampaignSpots, type CampaignSort, type SortKey } from './campaign-sort';
 
@@ -10,7 +10,7 @@ type Picker = Awaited<ReturnType<CampaignPlanner['picker']>>;
 type Offers = Awaited<ReturnType<CampaignPlanner['spots']>>;
 type Mix = Awaited<ReturnType<CampaignPlanner['mix']>>;
 type Campaign = NonNullable<Picker['campaign']>;
-type Selection = { ids: string[]; flags: Record<string,number>; pattern: RadioPattern; strategy?: RadioStrategy; media: MediaFilter };
+type Selection = { ids: string[]; flags: Record<string,number>; pattern: RadioPattern; strategy?: RadioStrategy; dayparts?: Record<string,RadioDaypartPlan>; media: MediaFilter };
 type State = { campaignId: string; regions: string[]; marketIds: string[]; active: string; step: 'regions'|'markets'|'spots'; selections: Record<string,Selection> };
 const app = new App({name:'Frankie campaign planner',version:'1.0.0'},{});
 const root = document.getElementById('root')!;
@@ -32,6 +32,7 @@ const count = (n:number|null) => n === null ? 'Needs verification' : formatNumbe
 const currency = (cents:number|null) => cents === null ? '—' : formatMoney.format(cents/100);
 const titleCase = (name:string) => name.charAt(0).toUpperCase()+name.slice(1);
 const dateRange = (flight:{start:string;end:string}|null) => flight ? flight.start+' to '+flight.end : 'Flight dates needed';
+const timeWindow=(spot:Spot)=>spot.start+'-'+spot.end;
 const toggle = (items:string[],key:string,checked:boolean) => checked ? [...new Set([...items,key])] : items.filter(id=>id!==key);
 
 function element<K extends keyof HTMLElementTagNameMap>(name:K,text?:string,className?:string) {
@@ -378,8 +379,12 @@ async function review() {
         const amount=spot?.approved?0:chosen.flags[id]??spot?.negotiationRate??0;
         return amount>0?[[id,amount]]:[];
       }));
+      const radioDayparts=Object.fromEntries(visible.flatMap(spot=>{
+        const plan=chosen.dayparts?.[timeWindow(spot)];
+        return spot.medium==='Radio'&&plan&&chosen.ids.includes(spot.id)?[[spot.id,plan]]:[];
+      }));
       results.push(await call<Mix>('review_campaign_mix',{
-        campaignId:campaign.id,marketId,revision:campaign.revision,media:chosen.media,ids:chosen.ids,flags,radioPattern:chosen.pattern,radioStrategy:chosen.strategy??'standard',
+        campaignId:campaign.id,marketId,revision:campaign.revision,media:chosen.media,ids:chosen.ids,flags,radioPattern:chosen.pattern,radioStrategy:chosen.strategy??'standard',radioDayparts,
         offerRevision:data.offerRevision,orderRevision:data.market.orderRevision,libraryRevision:data.libraryRevision,
       }));
     }
@@ -522,19 +527,29 @@ function renderSpots() {
     root.append(ranker);
   }
   const footer=element('div',undefined,'controls');
-  if (list.some(spot=>spot.medium==='Radio')||data.offers.some(spot=>spot.medium==='Radio'&&chosen.ids.includes(spot.id))) {
-    const label=element('label','Radio market pattern ');
+  const selectedRadio=data.offers.filter(spot=>spot.medium==='Radio'&&chosen.ids.includes(spot.id));
+  const radioDayparts=new Map(selectedRadio.map(spot=>[timeWindow(spot),spot.slot]));
+  for (const [key,window] of radioDayparts) {
+    const plan=chosen.dayparts?.[key]??{pattern:chosen.pattern,strategy:chosen.strategy??'standard'};
+    const controls=element('fieldset');
+    controls.append(element('legend','Radio · '+window));
+    const change=(next:RadioDaypartPlan)=>{
+      (chosen.dayparts??={})[key]=next;
+      reviews.delete(data.market.id);
+      remember();
+      render();
+    };
+    const patternLabel=element('label','Ratings and CPM ');
     const pattern=element('select');
-    for (const [value,name] of [['unconfirmed','Needs review'],['dominant','Clear leader with a good CPM'],['fragmented','Several close stations with good CPMs']]) {
+    for (const [value,name] of [['unconfirmed','Compare stations first'],['dominant','Clear ratings leader with a good CPM'],['fragmented','Several stations with similar ratings and good CPMs']]) {
       const option=element('option',name);
       option.value=value;
       pattern.append(option);
     }
-    pattern.value=chosen.pattern;
+    pattern.value=plan.pattern;
     pattern.disabled=busy;
-    pattern.onchange=()=>{chosen.pattern=pattern.value as RadioPattern;reviews.delete(data.market.id);remember();render();};
-    label.append(pattern);
-    footer.append(label);
+    pattern.onchange=()=>change({...plan,pattern:pattern.value as RadioPattern});
+    patternLabel.append(pattern);
     const strategyLabel=element('label','Radio frequency ');
     const strategy=element('select');
     for (const [value,name] of [['standard','Standard'],['presence','One per weekday'],['stronger','Stronger fragmented option']]) {
@@ -542,11 +557,12 @@ function renderSpots() {
       option.value=value;
       strategy.append(option);
     }
-    strategy.value=chosen.strategy??'standard';
+    strategy.value=plan.strategy;
     strategy.disabled=busy;
-    strategy.onchange=()=>{chosen.strategy=strategy.value as RadioStrategy;reviews.delete(data.market.id);remember();render();};
+    strategy.onchange=()=>change({...plan,strategy:strategy.value as RadioStrategy});
     strategyLabel.append(strategy);
-    footer.append(strategyLabel);
+    controls.append(patternLabel,strategyLabel);
+    footer.append(controls);
   }
   const total=state.marketIds.reduce((sum,id)=>sum+selection(id).ids.length,0);
   const button=action('Review '+total+' selected '+(total===1?'spot':'spots'),()=>{void review();},'primary');

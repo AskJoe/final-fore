@@ -120,7 +120,7 @@ export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
       status:eligible?'Eligible':'Review',fixed:rate==null,
       source,record:id,sourceName,sourceType:kind,locator:row.source?.locator,
       book:text(value(medium==='TV'?'Book / service':'Period'))||text(value('Book')),
-      genre:row.stationFormat||text(value('Genre')),flight:line?.start&&line.end?line.start+' – '+line.end:text(value(medium==='TV'?'Effective dates':'Quoted flight')),
+      genre:(medium==='Radio'?row.radioDisplayGenre:undefined)||row.stationFormat||text(value('Genre')),flight:line?.start&&line.end?line.start+' – '+line.end:text(value(medium==='TV'?'Effective dates':'Quoted flight')),
       quoteStart:line?.start&&validOrderDate(line.start)?line.start:undefined,
       quoteEnd:line?.end&&validOrderDate(line.end)?line.end:undefined,
       ...(medium==='Radio'&&{submittedBasis:text(value('Coverage')),radioDisplayGenre:row.radioDisplayGenre,

@@ -24,7 +24,7 @@ import { canonicalDigest } from './digest';
 import { comparableCpm,compareSopPrice,expandedDaysCpm } from './sop-pricing';
 import {
   campaignBuyingRules, coversFlight, intersectFlight, planMix, rankSpots,
-  type Flight, type MediaFilter, type RadioPattern, type RadioStrategy, type Spot,
+  type Flight, type MediaFilter, type RadioDaypartPlan, type RadioPattern, type RadioStrategy, type Spot,
 } from './campaign-planning';
 
 type Region = { id: string; name: string };
@@ -294,7 +294,7 @@ export class CampaignPlanner {
   }
 
   async mix(input: MarketInput & {
-    ids: string[]; flags: Record<string,number>; radioPattern: RadioPattern; radioStrategy: RadioStrategy; offerRevision: string; orderRevision: number | null; libraryRevision: number | null;
+    ids: string[]; flags: Record<string,number>; radioPattern: RadioPattern; radioStrategy: RadioStrategy; radioDayparts?: Record<string,RadioDaypartPlan>; offerRevision: string; orderRevision: number | null; libraryRevision: number | null;
   }) {
     const result = await this.spots(input);
     if (result.market.orderRevision !== input.orderRevision || result.libraryRevision !== input.libraryRevision)
@@ -304,6 +304,8 @@ export class CampaignPlanner {
     const visible = new Map([...result.offers,...result.tvNegotiation].map(spot=>[spot.id,spot]));
     const selected = [...new Set(input.ids)].map(id=>visible.get(id));
     check(selected.every(spot=>spot!==undefined), 'One or more offers changed. Reload the market and check your selection.');
+    const selectedRadio=new Set(selected.filter(spot=>spot.medium==='Radio').map(spot=>spot.id));
+    check(Object.keys(input.radioDayparts??{}).every(id=>selectedRadio.has(id)), 'Choose a daypart plan for a selected radio offer.');
     const flags=Object.fromEntries(selected.flatMap(spot=>!spot.approved&&input.flags[spot.id]>0?[[spot.id,input.flags[spot.id]]]:[]));
     const expandedTv=selected.flatMap(base=>{
       if(base.medium!=='TV'||base.rate===null||!base.ratingVerified||!base.days.length||!callsign(base.station))return [];
@@ -321,7 +323,7 @@ export class CampaignPlanner {
       market:result.market, campaign:result.campaign, publishedRulesRevision:result.libraryRevision, flight:result.market.flight, negotiationTargets:flags,
       rules:result.rules, savedLines:result.savedLines, selected,expandedTv,
       ...planMix(selected,result.market.flight,{
-        enabled:result.enabled,radioPattern:input.radioPattern,radioStrategy:input.radioStrategy,flags,
+        enabled:result.enabled,radioPattern:input.radioPattern,radioStrategy:input.radioStrategy,radioDayparts:input.radioDayparts,flags,
         radioBudget:result.market.radioBudget, minRadioMinutes:Math.max(120,result.policy.minimumRadioMinutes??0),
         minRadioSpots:result.policy.minimumRadioSpotsPerWeek,sarahScheduling:result.enabled,
       }),

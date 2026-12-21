@@ -94,11 +94,15 @@ export function createMarketMcpServer(assistant:MarketOrderAssistant|null){
   },async input=>result(await planner().spots(input)));
   server.registerTool('review_campaign_mix',{
     title:'Review selected spots',
-    description:'Review the buyer’s selected campaign offers with verified database evidence, the current flight, and published client rules. This returns a proposed mix only. Never infer radio market dominance from a selection alone.',
+    description:'Review the buyer’s selected campaign offers with verified database evidence, the current flight, and published client rules. Use comparable hourly ratings and CPM for each radio daypart to choose the pattern. Supply radioDayparts keyed by offer ID when dayparts differ. Use unconfirmed for a daypart without enough comparable evidence. This returns a proposed mix only.',
     inputSchema:z.strictObject({...marketInput,ids:z.array(z.string().min(1).max(540)).min(1).max(25),
       flags:z.record(z.string().max(540),z.number().int().positive().max(100000000)).refine(flags=>Object.keys(flags).length<=25).default({}),
       radioPattern:z.enum(['unconfirmed','dominant','fragmented']).default('unconfirmed'),
       radioStrategy:z.enum(['standard','presence','stronger']).default('standard'),
+      radioDayparts:z.record(z.string().max(540),z.strictObject({
+        pattern:z.enum(['unconfirmed','dominant','fragmented']),
+        strategy:z.enum(['standard','presence','stronger']),
+      })).refine(plans=>Object.keys(plans).length<=10).optional(),
       offerRevision:z.string().length(64),orderRevision:z.number().int().positive().nullable(),libraryRevision:z.number().int().positive().nullable()}),
     annotations:read,_meta:oauth,
   },async input=>result(await planner().mix(input)));
