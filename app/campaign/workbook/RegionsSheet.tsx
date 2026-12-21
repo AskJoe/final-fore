@@ -184,7 +184,7 @@ function NegotiationTable({region,year,data}:{region:string;year:number;data:Neg
     {data.markets?.map(market=><tbody key={market.id} id={'regions-market-'+market.id}>
       {market.picks.map(slot=><tr key={slot.id} className="regions-negotiation-pick" style={{backgroundColor:negotiationOrange}}>
         <th className="regions-market-col" scope="row">{market.title}</th><td>{slot.medium}</td><td>{slot.rank}</td>
-        <td>{slot.station}</td><td>{slot.program||slot.slot}</td><td>{slot.slot||'—'}</td>
+        <td>{slot.station}</td><td>{rankedProgram(slot)}</td><td>{slot.slot||'—'}</td>
         <td className="regions-numeric">{slot.audience==null?'—':number.format(slot.audience)}</td>
         <td className="regions-numeric" title={slot.priorRateSource}>{price(slot.priorRate)||'—'}</td>
         <td className="regions-numeric">{price(slot.rate)||'—'}</td>

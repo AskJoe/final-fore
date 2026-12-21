@@ -333,7 +333,7 @@ export function negotiationGridBatch(raw:unknown,region:string,year:number,marke
   const headers=negotiationColumns(year);
   const count=headers.length;
   const entries=markets.flatMap(({market,offers})=>negotiationPicks(offers).map(slot=>[
-    cell(market.title),cell(slot.medium),cell(slot.rank),cell(slot.station),cell(slot.program||slot.slot),cell(slot.slot),
+    cell(market.title),cell(slot.medium),cell(slot.rank),cell(slot.station),cell(rankedProgram(slot)),cell(slot.slot),
     cell(slot.audience),price(slot.priorRate,'',slot.priorRateSource),price(slot.rate),price(rateIncrease(slot)),
     cell(slot.repContact?.firm),cell(slot.repContact?.name),cell(slot.repContact?.email),
   ]));
