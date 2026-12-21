@@ -1,3 +1,4 @@
+import {Suspense} from 'react';
 import { notFound, redirect } from 'next/navigation';
 import AppSidebar from '@/app/research/_components/AppSidebar';
 import { AccessError } from '@/lib/access';
@@ -12,6 +13,8 @@ import type { OrderDocument } from '@/lib/orders/store';
 import { verifiedBroadcastHistory, type VerifiedInput } from '@/lib/orders/verified-inputs';
 import CampaignHeader from '../CampaignHeader';
 import type { CampaignSearchParams } from '../CampaignOrdersPage';
+import {pilotCampaign} from '../workbook/hosted';
+import MidShortlist from './MidShortlist';
 import '@/app/research/research.css';
 import './negotiations.css';
 
@@ -43,10 +46,11 @@ export default async function NegotiationsPage({searchParams}: {searchParams: Ca
   if ((marketId && !market) || (regionId && !region) || (market && market.region !== region?.id)) notFound();
 
   const selected = market ? [market] : region ? campaign.markets.filter(row => row.region === region.id) : [];
+  const midShortlist=campaignId===pilotCampaign&&region?.id==='Mid';
   const marketKeys = new Map(selected.map(row => [marketOrderKey(campaign.clientId,campaign.year,row.id),row]));
   const query = new URLSearchParams({campaignId,clientId:campaign.clientId,year:String(campaign.year),workflow:'broadcast'});
   const scoped = {campaignId,region:region?.id,marketId:market?.id};
-  const [orders, history] = selected.length ? await Promise.all([
+  const [orders, history] = !midShortlist&&selected.length ? await Promise.all([
     runtime.admin.from('ff_order_drafts').select('id,origin_key,market_ids,revision,document')
       .eq('client_id',campaign.clientId).eq('year',campaign.year).eq('workflow','broadcast')
       .in('origin_key',[...marketKeys.keys()]).throwOnError().then(result => result.data ?? []),
@@ -80,8 +84,11 @@ export default async function NegotiationsPage({searchParams}: {searchParams: Ca
           href={negotiationHref({campaignId,region:item.id})}>{item.name}</a>)}
       </nav>
       {!region && <p>Choose a region to view its saved order rates.</p>}
-      {region && <p>{open} {open===1?'rate needs':'rates need'} negotiation · {toVerify} {toVerify===1?'line needs':'lines need'} verification across {selected.length} {selected.length===1?'market':'markets'} · Compared with verified {campaign.year-1} paid rates</p>}
-      {selected.map(item => {
+      {midShortlist&&<Suspense fallback={<p role="status">Loading Mid negotiation picks…</p>}>
+        <MidShortlist campaignId={campaignId} year={campaign.year} marketIds={selected.map(item=>item.id)} orderQuery={query.toString()}/>
+      </Suspense>}
+      {region&&!midShortlist&&<p>{open} {open===1?'rate needs':'rates need'} negotiation · {toVerify} {toVerify===1?'line needs':'lines need'} verification across {selected.length} {selected.length===1?'market':'markets'} · Compared with verified {campaign.year-1} paid rates</p>}
+      {!midShortlist&&selected.map(item => {
         const entry = byMarket.get(item.id);
         const orderUrl = '/campaign/orders?'+new URLSearchParams({...Object.fromEntries(query),marketId:item.id,
           workbook:'1'});

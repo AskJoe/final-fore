@@ -37,6 +37,7 @@ export type DigitalDraftValues = Pick<OrderLine, 'amount' | 'impressions' | 'cpm
 export type ResearchRow = {
   id: string; marketId: string; market: string; program: string; firm: string; rep: string;
   cells: CellValue[]; source: SourceRef | null; line: OrderLine | null;
+  stationFormat?: string;
   digitalDraftValues?: DigitalDraftValues;
   periods?: { label: string; line: OrderLine; source: SourceRef }[];
 };
@@ -841,6 +842,23 @@ export async function broadcastOrderResearch(directory: Directory, query: Resear
     }
   }
   const stationColumn = view.sheet.columns.findIndex(column => column.label === 'Station');
+  if (name==='radio') {
+    const formats=new Map<string,Set<string>>();
+    const callSign=(name:string)=>name.trim().toUpperCase().match(/^[WK][A-Z]{2,4}-(?:AM|FM)\b/)?.[0];
+    for (const station of directory.stations) {
+      if (!station.active || station.mediaType!=='broadcast-radio' || marketIdFor(station.market)!==query.marketId || !station.network?.trim()) continue;
+      const call=callSign(station.name);
+      if (!call) continue;
+      const entries=formats.get(call)??new Set<string>();
+      entries.add(station.network.trim().toLowerCase());
+      formats.set(call,entries);
+    }
+    for (const row of rows) {
+      const call=callSign(cellText(row.cells[stationColumn]??''));
+      const entries=call&&formats.get(call);
+      if (!row.stationFormat&&entries&&entries.size===1) row.stationFormat=[...entries][0];
+    }
+  }
   const cpmColumns = view.sheet.columns.flatMap((column, index) =>
     ['CPM', 'Reported CPM', 'Calculated CPM'].includes(column.label) ? [index] : []);
   const stationOf = (row: ResearchRow) => cellText(row.cells[stationColumn] ?? '').trim();
@@ -938,7 +956,7 @@ function broadcastResearchRows(view: ResearchPage, reviews: Awaited<ReturnType<W
       ...(row.pricePeriods?.length?[{label:'All quoted periods',value:JSON.stringify(row.pricePeriods)}]:[]),
       ...entry.files.map((original,index)=>({label:'Original file '+(index+1),value:JSON.stringify(original)}))]:[];
     const station = cellText(cell('Station') ?? '');
-    const program = cellText(cell(name === 'radio' ? 'Daypart' : 'Program') ?? '');
+    const program = cellText(cell('Program') ?? '') || (radio?cellText(cell('Daypart') ?? ''):'');
     const title = program || station || cellText(row.cells[0] ?? '') || 'Workbook reference';
     const maySelect = !row.researchHold && (name === 'radio' || name === 'tv') && source && (!row.issue || review) && station && program;
     let line: OrderLine | null = null;
@@ -1003,6 +1021,7 @@ function broadcastResearchRows(view: ResearchPage, reviews: Awaited<ReturnType<W
     if (contains([title, entry.rep, entry.firm, source?.title, ...cells.map(cellText)], query.q)) {
       rows.push({ id: row.id, marketId: query.marketId, market,
       program: title, firm: file?.firm || entry.firm, rep: file?.rep || entry.rep, cells, source, line,
+      ...(radio&&{stationFormat:cellText(cell('Station format')??'')||cellText(cell('Genre')??'')}),
       ...(periods?.length && {periods}) });
     }
   }

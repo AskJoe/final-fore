@@ -32,7 +32,7 @@ test('Mid order tabs export different order revisions and preserve published rat
   assert.equal(updates[0].rows[4].values[12].note,'Signed purchase order · row 59');
   assert.equal(updates[1].rows[4].values[12].userEnteredValue?.stringValue,'Review slot link');
   assert.equal(updates[1].rows[4].values[18].userEnteredValue?.numberValue,125);
-  assert.match(String(updates[1].rows[4].values[24].userEnteredValue?.formulaValue),/Market rationales'!A4:E4/);
+  assert.match(String(updates[1].rows[4].values[34].userEnteredValue?.formulaValue),/Market rationales'!A4:E4/);
   assert.equal(requests.filter(request=>'addChart' in request).length,2);
 });
 test('order tab links jump to the selected market and rationale chart updates remain scoped',()=>{

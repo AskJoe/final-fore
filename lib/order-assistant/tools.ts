@@ -89,7 +89,7 @@ export function createMarketMcpServer(assistant:MarketOrderAssistant|null){
   },async input=>result(await planner().picker(input)));
   server.registerTool('get_campaign_spots',{
     title:'Compare campaign spots',
-    description:'Use the campaign picker’s IDs and revision to list a market’s top 15 broadcast options by estimated impressions per spot and its separate TV negotiation shortlist. Includes verified prior-year paid rates and CPM when available, and flags higher current rates for negotiation. The negotiations field lists open rate comparisons for the saved order.',
+    description:'Use the campaign picker’s IDs and revision to list up to 15 TV and 10 radio options. For clients using broadcast planning rules, rank news and sports by impressions per spot first, then fill with other spots. Flag every shortlisted news or sports spot for negotiation with no target amount. Verified prior-year prices are included when available. The negotiations field lists the saved order comparisons.',
     inputSchema:z.strictObject(marketInput),annotations:read,_meta:oauth,
   },async input=>result(await planner().spots(input)));
   server.registerTool('review_campaign_mix',{

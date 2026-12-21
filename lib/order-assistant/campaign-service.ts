@@ -14,6 +14,7 @@ import { stationBooks } from '../orders/station-books';
 import { spring } from '../../app/campaign/workbook/spring';
 import { validOrderDate, type OrderDocument } from '../orders/store';
 import { verifiedInputs } from '../orders/verified-inputs';
+import { broadcastShortlist,isNewsOrSports } from '../orders/broadcast-shortlist';
 import { campaignKey } from '../service';
 import { StorageError } from '../store';
 import type { CampaignScope } from './campaign-scope';
@@ -51,9 +52,6 @@ function budgetedMedia(channels: Record<string,unknown> | undefined, media: 'bro
 const empty: OrderDocument = { number:'', date:'', clientName:'', vendor:'', rep:'', buyer:'', buyerEmail:'', billing:'', terms:'', start:'', end:'', notes:'', lines:[] };
 const ratingDemo = (value:string) => value.toLowerCase().replace(/[^a-z0-9]/g,'').replace(/^(?:cs)?(?:adults|a)?(?=\d)/,'');
 const wholeHour = (minute:number) => ((minute/60)%12||12)+(minute<720?'a':'p');
-const eligibleTv = (spot: Spot) => spot.medium === 'TV' && spot.status === 'Eligible' &&
-  /\b(news|sports|football|basketball|baseball|hockey|soccer|nascar|nfl|nba|mlb|nhl|ncaa|daybreak|good morning america|today show)\b/i.test(spot.program) &&
-  !/\b(replay|rebroadcast|rerun|encore|repeat|reb|rpt)\b/i.test(spot.program);
 
 function flightDates(start: unknown, end: unknown): Flight | null {
   return typeof start === 'string' && typeof end === 'string' && validOrderDate(start) && validOrderDate(end) && start <= end ? { start, end } : null;
@@ -218,21 +216,22 @@ export class CampaignPlanner {
         new RegExp('^(?:CS|Comscore|Nielsen)[ -]Mar[ /-]'+(scope.year-1)+'$','i').test(card.book);
       const ratingVerified = card.medium==='TV' ? tvBook : Boolean(radio && radio.imps);
       const audience = radio && radio.imps ? radio.imps : card.audience;
-      const targetFromCpm = card.medium === 'TV' && priorCpm !== null ? Math.round(priorCpm * audience / 1000) : null;
-      const negotiationRate = rateApproval ? null : card.negotiationTarget;
+      const needsNegotiation = !rateApproval && isNewsOrSports(card);
       const status = card.status === 'Eligible' && coversFlight(flight,quoteStart,quoteEnd) ? 'Eligible' : 'Review';
-      return [{ id:card.id,slotId:card.slotId,quoteRowId:card.researchRowId,station:card.station,program:card.program || card.slot,medium:card.medium,slot:card.slot,
+      return [{ id:card.id,slotId:card.slotId,quoteRowId:card.researchRowId,station:card.station,program:card.program || card.slot,genre:card.genre,medium:card.medium,slot:card.slot,
         format:card.format??'', days:card.days, start:card.start, end:card.end, audience,
         rate, cpm:rate===null?null:Math.round(rate*1000/audience), priorRate:card.priorRate??null, priorCpm,
-        negotiationRate, needsNegotiation:negotiationRate!==null, approved:!!rateApproval, status,
+        negotiationRate:null, needsNegotiation, approved:!!rateApproval, status,
         quoteStart,quoteEnd,source:card.sourceName??'Broadcast research',locator:card.locator??'',
         book:radio && radio.imps?radio.basis:card.book,quality:2,onOrder:!!linked.length,ratingVerified,
         ...(card.onPriorOrder&&{onPriorOrder:true}),
         ...(card.priorRateSource&&{priorRateSource:card.priorRateSource}),
-        quotedSpotsPerWeek:card.quotedSpotsPerWeek??null,cpmTargetRate:targetFromCpm }];
+        quotedSpotsPerWeek:card.quotedSpotsPerWeek??null,cpmTargetRate:null }];
     });
-    const offers = rankSpots(candidates.filter(spot => input.media === 'Both' || spot.medium === input.media),15,!!identities);
-    const tvNegotiation = enabled && input.media !== 'Radio' ? rankSpots(candidates.filter(eligibleTv),10,!!identities) : [];
+    const shortlist=broadcastShortlist(candidates,flight);
+    const offers = enabled ? [...(input.media==='Radio'?[]:shortlist.tv),...(input.media==='TV'?[]:shortlist.radio)] :
+      rankSpots(candidates.filter(spot=>input.media==='Both'||spot.medium===input.media),15,!!identities);
+    const tvNegotiation = enabled ? offers.filter(spot=>spot.medium==='TV'&&isNewsOrSports(spot)) : [];
     const [current, latestCampaign] = await Promise.all([order(),directoryStore.get(campaignKey(campaign.id))]);
     if (current?.id !== saved?.id || current?.revision !== saved?.revision || latestCampaign?.version !== campaign.revision)
       throw new Conflict('Saved campaign or order changed while loading offers. Reopen the planner.');

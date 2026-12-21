@@ -1,4 +1,5 @@
 import { validOrderDate } from '../orders/dates';
+import { negotiationRule,radioProgramRule,tvProgramRule } from '../orders/broadcast-shortlist';
 
 export type Medium = 'TV' | 'Radio';
 export type MediaFilter = Medium | 'Both';
@@ -11,6 +12,7 @@ export type Spot = {
   quoteRowId?: string;
   station: string;
   program: string;
+  genre?: string;
   medium: Medium;
   slot: string;
   format: string;
@@ -41,8 +43,10 @@ export type Spot = {
 };
 
 export const campaignBuyingRules = [
-  'TV: Rank eligible live news and sports by impressions per spot. Use the top ten per market for negotiations, even when the starting CPM is high.',
-  'Use verified prior paid CPM for a TV negotiation target and show any existing negotiation. Wait for agreed rates, then recalculate CPMs and compare the buying mix.',
+  tvProgramRule,
+  radioProgramRule,
+  negotiationRule,
+  'Wait for agreed rates, then recalculate CPMs and compare the buying mix.',
   'Radio: Buy at most one spot per hour in a continuous window. In a top-one-or-two daypart with a clear ratings leader and a good CPM, use two per day in a three-hour window or three in a five-hour window, Monday through Friday.',
   'When several stations have similar audiences and good CPMs, spread across two or three stations. Start at two per day Monday, Wednesday and Friday. In five hours, use two or three. Use Tuesday and Thursday to fill gaps. Use Monday, Tuesday, Thursday and Friday only for a stronger station with a good CPM.',
   'For consistent presence on a tight budget, use one per day Monday through Friday. For Tuesday and Thursday gap coverage, two per day gives four per week. Keep short or split windows in buyer review.',
@@ -132,10 +136,13 @@ export function planMix(spots: Spot[], flight: Flight | null, options: {
   for (const spot of [...tv, ...candidateRadio]) {
     const note = (action: string, reason: string) => recommendations.push({ spotId: spot.id, action, reason });
     if (!options.enabled) { note('Review', 'No broadcast planning rules are published for this client.'); continue; }
+    if (spot.needsNegotiation) {
+      note('Negotiate', 'Confirm the agreed rate before comparing the buying mix.'); continue;
+    }
     if (!flight || spot.status !== 'Eligible' || !coversFlight(flight, spot.quoteStart, spot.quoteEnd)) {
       note('Verify', 'Verify the audience, schedule and quote for the full market flight.'); continue;
     }
-    if (needsNegotiation(spot)) {
+    if ((options.flags[spot.id] ?? 0) > 0) {
       note('Negotiate', 'Keep on the audience list. Wait for the agreed price before comparing the buying mix.'); continue;
     }
     if (!spot.ratingVerified) {

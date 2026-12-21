@@ -56,6 +56,7 @@
 .regions-grid > tbody > tr > td.regions-negotiated {background:var(--regions-green-fill);color:var(--regions-green);font-weight:bold}
 .regions-grid > tbody > tr > td.regions-target {background:#fff0c6;color:#633900;font-weight:bold}
 .regions-grid .regions-split {border-left:1px solid #c4d4e6}
+.regions-grid .regions-split small {display:block;font-weight:normal}
 .regions-grid > tbody > tr > td.regions-rationale {background:var(--regions-stripe);vertical-align:top;border-left:1px solid #c4d4e6}
 .regions-rationale-scroll {position:relative;max-height:530px;overflow:auto;padding:8px;background:#fff}
 .regions-rationale-scroll .wb-rationale-content h3 {margin:8px 0 4px}

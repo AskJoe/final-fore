@@ -13,6 +13,7 @@ import {priorPlacementMatcher,priorRateMatcher,type PriorRate} from '@/lib/order
 import {validOrderDate} from '@/lib/orders/dates';
 import type {OrderDocument,OrderLine} from '@/lib/orders/store';
 import type {BroadcastOrderRevision,BroadcastSlotIdentities} from '@/lib/orders/broadcast-slot-identities';
+import {broadcastShortlist} from '@/lib/orders/broadcast-shortlist';
 
 type Medium='TV'|'Radio';
 type Research=Awaited<ReturnType<typeof broadcastOrderResearch>>;
@@ -112,7 +113,7 @@ export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
     cards.push(card({id:id+':'+index,medium,station,program,slot,window,rate,quoted,audience,
       status:eligible?'Eligible':'Review',fixed:rate==null,
       source,record:id,sourceName,locator:row.source?.locator,book:text(value(medium==='TV'?'Book / service':'Period'))||text(value('Book')),
-      genre:text(value('Genre')),flight:line?.start&&line.end?line.start+' – '+line.end:text(value(medium==='TV'?'Effective dates':'Quoted flight')),
+      genre:row.stationFormat||text(value('Genre')),flight:line?.start&&line.end?line.start+' – '+line.end:text(value(medium==='TV'?'Effective dates':'Quoted flight')),
       quoteStart:line?.start&&validOrderDate(line.start)?line.start:undefined,
       quoteEnd:line?.end&&validOrderDate(line.end)?line.end:undefined,
       tieredQuote:choices.length>1,
@@ -179,9 +180,10 @@ export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
   const minRate=Math.min(...rows.flatMap(item=>item.rate?[item.rate]:[]));
   for(const item of rows)item.components={
    audience:50*(item.audience??0)/peak,efficiency:item.cpm?50*minCpm/item.cpm:0,price:item.rate?50*minRate/item.rate:0};
-  rows.filter(item=>item.status==='Eligible').sort((a,b)=>(b.audience??0)-(a.audience??0)).slice(0,15)
-   .forEach(item=>{item.shortlist=true});
  }
+ const shortlist=broadcastShortlist(cards.filter(item=>!item.id.startsWith('saved:')),
+  validOrderDate(doc.start)&&validOrderDate(doc.end)?{start:doc.start,end:doc.end}:flight);
+ [...shortlist.tv,...shortlist.radio].forEach(item=>{item.shortlist=true});
  const source=bytesToHex(sha256(new TextEncoder().encode(JSON.stringify([campaign,orderId,revision,cards.map(item=>item.id),digital.map(item=>item.id)])))).slice(0,16);
  const {number:orderNumber,date,clientName,terms,start,end}=doc;
  return {application:true,market,marketId,orderId,source,year,cards,budget,campaign:flight,digital,slotCatalogRevision:identities?.revision,

@@ -3,6 +3,7 @@ import { z } from 'zod/v4';
 import type { CampaignScope } from '../../lib/order-assistant/campaign-scope';
 import type { CampaignPlanner } from '../../lib/order-assistant/campaign-service';
 import { selectedOfferTotal, type MediaFilter, type RadioPattern, type RadioStrategy, type Spot } from '../../lib/order-assistant/campaign-planning';
+import {isNewsOrSports} from '../../lib/orders/broadcast-shortlist';
 import { defaultCampaignSort, nextCampaignSort, percentageChange, sortCampaignSpots, type CampaignSort, type SortKey } from './campaign-sort';
 
 type Picker = Awaited<ReturnType<CampaignPlanner['picker']>>;
@@ -198,26 +199,26 @@ function offerTable(data:Offers,list:Spot[],tv:boolean) {
   table.setAttribute('aria-label',tv?'TV negotiation shortlist':'Top broadcast offers');
   const header=element('tr');
   const sortId=JSON.stringify([data.market.id,chosen.media,tv]);
-  let sort=tableSorts.get(sortId)??defaultCampaignSort;
+  let sort=tableSorts.get(sortId)??(data.enabled?undefined:defaultCampaignSort);
   const body=element('tbody');
   const rows=new Map<string,HTMLTableRowElement>();
   const buttons=new Map<SortKey,{button:HTMLButtonElement;arrow:HTMLSpanElement;column:HTMLTableCellElement}>();
   function applySort() {
-    for (const spot of sortCampaignSpots(list,sort,chosen)) {
+    for (const spot of sort?sortCampaignSpots(list,sort,chosen):list) {
       const row=rows.get(spot.id);
       if (row) body.append(row); // Reuse each row, preserving its input and disclosure DOM state.
     }
     for (const [key,{button,arrow,column}] of buttons) {
-      const active=key===sort.key;
+      const active=key===sort?.key;
       button.setAttribute('aria-pressed',String(active));
-      arrow.textContent=active?(sort.direction==='asc'?'↑':'↓'):'↕';
+      arrow.textContent=active?(sort?.direction==='asc'?'↑':'↓'):'↕';
       column.removeAttribute('aria-sort');
     }
-    buttons.get(sort.key)?.column.setAttribute('aria-sort',sort.direction==='asc'?'ascending':'descending');
+    if(sort) buttons.get(sort.key)?.column.setAttribute('aria-sort',sort.direction==='asc'?'ascending':'descending');
   }
   function sortButton(column:HTMLTableCellElement,key:SortKey,label:string,description:string,secondary=false) {
     const button=action(label,()=>{
-      sort=nextCampaignSort(sort,key);
+      sort=nextCampaignSort(sort??{key:'audience',direction:'asc'},key);
       tableSorts.set(sortId,sort);
       applySort();
     },secondary?'column-sort secondary-sort':'column-sort');
@@ -290,27 +291,25 @@ function offerTable(data:Offers,list:Spot[],tv:boolean) {
     else {
       const label=element('label',undefined,'target');
       const amount=element('input');
-      const automatic=spot.negotiationRate??0;
       amount.type='number';
       amount.min='0';
       amount.max='1000000';
       amount.step='0.01';
       amount.placeholder='—';
-      amount.value=(chosen.flags[spot.id]??automatic)>0?((chosen.flags[spot.id]??automatic)/100).toFixed(2):'';
+      amount.value=chosen.flags[spot.id]>0?(chosen.flags[spot.id]/100).toFixed(2):'';
       amount.setAttribute('aria-label','Proposed rate per spot for '+spot.station+' '+spot.program);
       amount.disabled=busy;
-      const marker=element('small',Number(amount.value)>0?'Negotiate':'','negotiation-flag');
+      const marker=element('small',isNewsOrSports(spot)||Number(amount.value)>0?'Negotiate':'','negotiation-flag');
       amount.addEventListener('change',()=>{
         if (!amount.reportValidity()) return;
         chosen.flags[spot.id]=Math.round(Number(amount.value)*100);
-        marker.textContent=chosen.flags[spot.id]?'Negotiate':automatic?'Price increase still needs review':'';
+        marker.textContent=chosen.flags[spot.id]||isNewsOrSports(spot)?'Negotiate':'';
         reviews.delete(data.market.id);
         remember();
       });
       label.append(element('span','$'),amount);
       negotiate.append(label,marker);
     }
-    if (tv && spot.cpmTargetRate!==null) negotiate.append(element('small','CPM-matched target '+currency(spot.cpmTargetRate)));
     if (spot.quotedSpotsPerWeek!==null) identity.append(element('small','Quote lists '+spot.quotedSpotsPerWeek+' per week'));
     row.append(checkCell,identity,element('td',count(spot.audience)),rateComparison(spot.rate,spot.priorRate,priorYear,!!spot.onPriorOrder),
       rateComparison(spot.cpm,spot.priorCpm,priorYear,false),quality,negotiate);
@@ -446,7 +445,7 @@ function renderSpots() {
     page='offers';
     void run(()=>loadOffers(state.active));
   };
-  const offers=action('Top 15',()=>{page='offers';render();});
+  const offers=action('Ranked spots',()=>{page='offers';render();});
   const tv=action('TV negotiation',()=>{page='tv';render();});
   const draft=action('Proposed mix',()=>{page='mix';render();});
   for (const [button,tab] of [[offers,'offers'],[tv,'tv'],[draft,'mix']] as const) button.setAttribute('aria-pressed',String(page===tab));
@@ -475,7 +474,9 @@ function renderSpots() {
   }
   const list=page==='tv'?data.tvNegotiation:data.offers;
   root.append(element('h2',page==='tv'?'Top TV news and sports for negotiation':'Top spots by estimated impressions'));
-  if (page==='tv') root.append(element('p','Eligible programs ranked by audience. Verify live programming and wait for agreed rates before comparing the buy.','muted'));
+  if (data.enabled) root.append(element('p',page==='tv'?
+    'Confirm the live airing, ratings and agreed rate before comparing buys.':
+    'News and sports first by impressions per spot, with up to 15 TV and 10 radio spots.','muted'));
   if (list.length) root.append(offerTable(data,list,page==='tv'));
   else root.append(element('p',data.market.flight?'No matching broadcast offers were found.':'Add flight dates in Final Fore to compare applicable quotes.'));
   const footer=element('div',undefined,'controls');

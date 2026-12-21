@@ -4,7 +4,7 @@ import {useEffect,useRef,useState,type RefObject} from 'react';
 import {createPortal} from 'react-dom';
 import {ComparisonReport} from './OrderRationale';
 import RationaleSheetAction from './RationaleSheetAction';
-import {columns,modeLabel,orderColumns,placementPricing,rankedColumns,rankedSource,widths,type RegionsMode} from './regions-grid';
+import {columns,modeLabel,negotiationOrange,orderColumns,placementPricing,rankDescription,rankLabel,rankedColumns,rankedPanels,rankedSource,widths,type RegionsMode} from './regions-grid';
 import {readRegions} from './regions-actions';
 import {readOrderGridLinks,refreshRegionalOrderGrids} from './regional-order-actions';
 import type {RankedSlot,RegionsLine,RegionsMarket,RegionsOffers} from './regions-data';
@@ -39,20 +39,19 @@ function OrderCells({market,line,options,saved,mode}:{market:string;line:Regions
 }
 
 function RankedCells({slot,useSlotIds}:{slot:RankedSlot;useSlotIds:boolean}) {
-  const target=slot.negotiationTarget;
+  const style=slot.needsNegotiation?{backgroundColor:negotiationOrange}:undefined;
+  const marker=slot.needsNegotiation?'Needs negotiation':undefined;
   return <>
-    <td className="regions-split"><strong>{slot.medium} {slot.rank}</strong></td>
-    <td><strong>{slot.station}</strong></td><td>{slot.program||slot.slot}</td>
-    <td className="regions-numeric">{slot.audience==null?'—':number.format(slot.audience)}</td>
-    <td className="regions-numeric" title={slot.priorRateSource??'Comparable paid rate unavailable'}>
+    <td className="regions-split" style={style}><strong>{rankLabel(slot)}</strong>{marker&&<small>{marker}</small>}</td>
+    <td style={style}><strong>{slot.station}</strong></td><td style={style}>{slot.program||slot.slot}</td>
+    <td style={style} className="regions-numeric">{slot.audience==null?'—':number.format(slot.audience)}</td>
+    <td style={style} className="regions-numeric" title={slot.priorRateSource??'Comparable paid rate unavailable'}>
       {price(slot.priorRate)||(!slot.slotId&&useSlotIds?'Review slot link':'')}
     </td>
-    <td className={slot.negotiated==null?'regions-numeric':'regions-numeric regions-negotiated'}>{price(slot.rate)}</td>
-    <td className={target==null?'regions-numeric':'regions-numeric regions-target'}>
-      {target!=null?price(target):slot.priorRate!=null&&slot.rate!=null&&slot.rate<=slot.priorRate?'No increase':''}
-    </td>
-    <td className="regions-numeric">{price(slot.quote)}</td><td>{slot.slot||'—'}</td>
-    <td title={slot.locator}>{rankedSource(slot)}</td>
+    <td style={style} className="regions-numeric">{price(slot.rate)}</td>
+    <td style={style}/>
+    <td style={style} className="regions-numeric">{price(slot.quote)}</td><td style={style}>{slot.slot||'—'}</td>
+    <td style={style} title={slot.locator}>{rankedSource(slot)}</td>
   </>;
 }
 
@@ -103,13 +102,13 @@ function MarketSection({market,mode,campaign,selected,scroller}:{market:RegionsM
     return ()=>controller.abort();
   },[attempt,campaign,currentRevision,id,mode,orderId,proposalRevision,visible]);
   const rows=mode==='current'?market.current:market.proposed;
-  const offers=options?.ranked??[];
-  const rowCount=Math.max(rows.length?rows.length+1:1,offers.length);
+  const {tv,radio}=rankedPanels(options);
+  const rowCount=Math.max(rows.length+1,tv.length,radio.length);
   const stale=rationale&&(rationale.currentRevision!==currentRevision||rationale.draftRevision!==proposalRevision);
   const currentLines=new Map(market.current.map(line=>[line.id,line]));
   return <tbody ref={section} id={'regions-market-'+id} className={selected?'regions-selected':undefined}>
     {Array.from({length:rowCount},(_,index)=>{
-      const line=rows[index],slot=offers[index];
+      const line=rows[index];
       const subtotal=rows.length>0&&index===rows.length;
       return <tr key={index} className={(index%2?'regions-striped ':'')+(subtotal?'regions-subtotal':'')}>
         {line?<OrderCells market={market.title} line={line} options={options} saved={currentLines.get(line.id)} mode={mode}/>:
@@ -118,11 +117,13 @@ function MarketSection({market,mode,campaign,selected,scroller}:{market:RegionsM
             {index===0&&(mode==='proposed'&&!proposalRevision?'No saved Frankie proposal.':
               !orderId?'No saved market order.':market.digital?'No broadcast placements.':'No saved broadcast placements.')}
           </td></>}
-        {slot?<RankedCells slot={slot} useSlotIds={!!options?.slotCatalogRevision}/>:<td className="regions-split" colSpan={rankedColumns.length}>
-          {index===0&&(error?<>{error} <button type="button" onClick={()=>retry(n=>n+1)}>Retry</button></>:
-            options?['No ranked slots with estimated impressions.',options.unavailable.length&&'Research unavailable for '+options.unavailable.join(' and ')+'.'].filter(Boolean).join(' '):
-              orderId?'Loading ranked slots…':'No saved market order.')}
-        </td>}
+        {([['TV',tv],['Radio',radio]] as const).map(([medium,picks])=>picks[index]?
+          <RankedCells key={medium} slot={picks[index]} useSlotIds={!!options?.slotCatalogRevision}/>:
+          <td key={medium} className="regions-split" colSpan={rankedColumns.length}>
+            {index===0&&(error?<>{error} {medium==='TV'&&<button type="button" onClick={()=>retry(n=>n+1)}>Retry</button>}</>:
+              options?options.unavailable.includes(medium)?medium+' research unavailable.':'No ranked '+medium+' slots with estimated impressions.':
+                orderId?'Loading '+medium+' slots…':'No saved market order.')}
+          </td>)}
         {index===0&&<td rowSpan={rowCount} className="regions-rationale">
           {rationale&&orderId?<div className="regions-rationale-scroll" tabIndex={0} role="region" aria-label={market.title+' full Frankie rationale'}>
             {stale&&<p>This report covers current revision {rationale.currentRevision} and proposal revision {rationale.draftRevision}. The orders have since changed.</p>}
@@ -201,7 +202,8 @@ export default function RegionsSheet({campaign,name,year,market,mode,onClose}:{
         {markets.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}
       </select></label>}
       <button type="button" onClick={()=>showColumns(0)}>← Order columns</button>
-      <button type="button" onClick={()=>showColumns(orderColumns.length)}>Ranked slots →</button>
+      <button type="button" onClick={()=>showColumns(orderColumns.length)}>TV slots →</button>
+      <button type="button" onClick={()=>showColumns(orderColumns.length+rankedColumns.length)}>Radio slots →</button>
       <button type="button" onClick={()=>showColumns(columns.length-1)}>Rationale →</button>
       {sheetUrl&&<a className="regions-google-sheet" href={sheetUrl} target="_blank" rel="noreferrer">Open Google Sheet</a>}
       {region==='Mid'&&<button type="button" onClick={refreshSheets} disabled={refreshing}>
@@ -217,12 +219,13 @@ export default function RegionsSheet({campaign,name,year,market,mode,onClose}:{
         <thead>
           <tr className="regions-title"><td colSpan={columns.length}><h2>{name} / {region} broadcast rates · {modeLabel[mode]}</h2></td></tr>
           <tr className="regions-note"><td colSpan={columns.length}><span>Original and negotiated rates come from the rep. Order rates and quantities reflect the saved order shown above.</span></td></tr>
-          <tr className="regions-note"><td colSpan={columns.length}><span>Ranked by estimated impressions per spot, up to 15 TV and 15 radio per market. Use the comparable {year-1} paid rate as the target when the {year} price increased and approval is pending.</span></td></tr>
+          <tr className="regions-note"><td colSpan={columns.length}><span>{rankDescription} Use the comparable {year-1} paid rate as the target when the {year} price increased and approval is pending.</span></td></tr>
           <tr className="regions-columns">{columns.map((column,index)=><th key={index} scope="col"
-            className={index===0?'regions-market-col':index===4?'regions-negotiated':index===orderColumns.length?'regions-split':''}>{column}</th>)}</tr>
+            className={index===0?'regions-market-col':index===4?'regions-negotiated':
+              index===orderColumns.length||index===orderColumns.length+rankedColumns.length?'regions-split':''}>{column}</th>)}</tr>
         </thead>
         {markets.map(item=><MarketSection key={item.id} market={item} mode={mode} campaign={campaign} selected={item.id===selected} scroller={scroller}/>)}
-        <tfoot><tr className="regions-subtotal"><TotalCells label="All active buys" rows={totals}/><td colSpan={rankedColumns.length+1}/></tr></tfoot>
+        <tfoot><tr className="regions-subtotal"><TotalCells label="All active buys" rows={totals}/><td colSpan={rankedColumns.length*2+1}/></tr></tfoot>
       </table>}
     </div>
     {region&&<footer className="regions-tab">{region} rates</footer>}

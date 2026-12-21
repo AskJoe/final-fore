@@ -1,4 +1,5 @@
 import {publishedLibrary} from '../instruction-library/store';
+import {campaignBuyingRules} from './campaign-planning';
 import {loadBuyingPolicy} from '../orders/order-policy';
 import {verifiedInputs} from "../orders/verified-inputs";
 import {checkBuyingPolicy} from '../orders/quote-check';
@@ -113,6 +114,7 @@ export class MarketOrderAssistant {
       throw new Conflict('Order changed during ratings review. Refresh the order.');
     // Do not expose storage paths, PDF artifacts, historical attachments, or other markets to the model.
     return {context, instructionLibrary:library,
+      broadcastPlanningRules:library.client?.content.broadcastPlanning?campaignBuyingRules:[],
       effectiveBuyingPolicy:policy.effective,buyingPolicySources:policy.sources,
       buyingPolicy:policy.market.records[0]??null,
       buyingPolicyAvailability:Object.keys(policy.effective).length?'available':policy.market.available?'missing':'unconfigured',ratingsReview:ratings,

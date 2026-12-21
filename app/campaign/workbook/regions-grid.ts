@@ -6,10 +6,19 @@ export const orderColumns=['Market','Station','Program / daypart','Original','Ne
   'Quoted hours','Agreed / used hours','Rate source','File ID / row','Prior year paid','Negotiate to'];
 export const rankedColumns=['Rank','Station','Program / daypart','Imps / spot','Prior year paid','This year’s price',
   'Negotiate to','Original quote','Quoted hours','Source / row'];
-export const columns=[...orderColumns,...rankedColumns,'Frankie’s rationale'];
+export const rankedHeadings=(medium:'TV'|'Radio')=>[medium+' rank',...rankedColumns.slice(1)];
+export const columns=[...orderColumns,...rankedHeadings('TV'),...rankedHeadings('Radio'),'Frankie’s rationale'];
 const orderWidths=[145,111,208,94,106,98,65,108,163,167,180,119,112,112];
-export const widths=[...orderWidths,74,111,208,85,112,112,112,112,163,200,600];
+const rankedWidths=[64,88,177,77,86,86,84,83,115,145];
+export const widths=[...orderWidths,...rankedWidths,...rankedWidths,600];
 export const modeLabel={current:'Current order',proposed:'Frankie’s Proposed Order'};
+export const rankDescription='Up to 15 TV and 10 radio spots per market. Orange marks news and sports to negotiate. Each list starts with those picks, then fills the remaining spots by impressions per spot.';
+export const negotiationOrange='#ffd8aa';
+export const rankLabel=(slot:RankedSlot)=>slot.medium+' '+slot.rank;
+export const rankedPanels=(options?:RegionsOffers)=>({
+  tv:options?.ranked.filter(slot=>slot.medium==='TV')??[],
+  radio:options?.ranked.filter(slot=>slot.medium==='Radio')??[],
+});
 const time=(minute:number)=> {
   const hour=Math.floor(minute/60)%24;
   return (hour%12||12)+':'+String(minute%60).padStart(2,'0')+(hour<12?'a':'p');
@@ -36,7 +45,7 @@ export function placementPricing(line:RegionsLine,options:RegionsOffers|undefine
     : sameSchedule?options?.orderPricing[line.id]:undefined;
   const quote=sourceQuote(line,options,historical?.slotId);
   const prior=historical?.priorRate;
-  const ask=quote?.rate??line.rate;
+  const ask=line.rate;
   const target=!line.rateApproval&&prior!=null&&ask!=null&&ask>prior?prior:null;
   const negotiated=line.rateApproval?.rate??quote?.negotiated;
   const schedule=orderTime(line.days,line.program,line.days);

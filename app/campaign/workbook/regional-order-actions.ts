@@ -5,8 +5,7 @@ import {StorageError} from '@/lib/store';
 import {regionalSheet,regionalSheetAccess} from '@/lib/order-assistant/regional-sheets';
 import {readRegions} from './regions-actions';
 import {regionalOrderGridBatch,regionalOrderGridLinks} from './regional-order-grid';
-import type {RegionsOffers} from './regions-data';
-import {readWorkbookView} from './view/read';
+import {readMarketRankedSlots} from './view/read';
 
 export async function readOrderGridLinks(campaign:string,market:string) {
   try {
@@ -30,15 +29,9 @@ export async function refreshRegionalOrderGrids(campaign:string,market:string) {
     const sheet=await regionalSheetAccess(id);
     const marketRows=[];
     for(let offset=0;offset<snapshot.markets.length;offset+=4){
-      marketRows.push(...await Promise.all(snapshot.markets.slice(offset,offset+4).map(async record=>{
-        if(!record.orderId||!record.currentRevision)return {market:record};
-        const query=new URLSearchParams({campaign,market:record.id,order:record.orderId,revision:String(record.currentRevision),part:'regions'});
-        if(record.proposalRevision)query.set('proposalRevision',String(record.proposalRevision));
-        const response=await readWorkbookView(query,AbortSignal.timeout(20000));
-        if(response.status===409)throw new Conflict(record.title+' changed. Reopen the spreadsheet before refreshing.');
-        if(!response.ok)throw new StorageError('Unable to load prices and ranked slots for '+record.title+'.');
-        return {market:record,offers:await response.json() as RegionsOffers};
-      })));
+      marketRows.push(...await Promise.all(snapshot.markets.slice(offset,offset+4).map(async market=>({
+        market,offers:await readMarketRankedSlots(campaign,market,true),
+      }))));
     }
     const latest=await readRegions(campaign,market);
     const versions=(markets:typeof snapshot.markets)=>markets?.map(record=>

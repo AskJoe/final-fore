@@ -1,7 +1,8 @@
 import {createHash} from 'node:crypto';
 import {z} from 'zod/v4';
 import {InputError} from '@/lib/domain/types';
-import {columns,modeLabel,placementPricing,rankedSource,widths,type RegionsMode} from './regions-grid';
+import {columns,modeLabel,negotiationOrange,orderColumns,placementPricing,rankDescription,rankLabel,
+  rankedColumns,rankedPanels,rankedSource,widths,type RegionsMode} from './regions-grid';
 import type {RegionsLine,RegionsMarket,RegionsOffers} from './regions-data';
 
 const orderTabs={current:{id:202702701,title:'Current Order'},proposed:{id:202702702,title:'Frankie Draft'}} as const;
@@ -12,10 +13,15 @@ const pale={red:.906,green:.937,blue:.976};
 const green={red:0,green:.408,blue:.361};
 const greenFill={red:.886,green:.961,blue:.933};
 const amber={red:1,green:.941,blue:.776};
+const orangeChannels=negotiationOrange.slice(1).match(/../g)!.map(channel=>parseInt(channel,16)/255);
+const orange={red:orangeChannels[0],green:orangeChannels[1],blue:orangeChannels[2]};
 const white={red:1,green:1,blue:1};
 const headings=[...columns,'Frankie’s charts'];
 const totalColumns=headings.length;
-const sourceColumnWidths:Partial<Record<number,number>>={10:210,11:250,23:375};
+const tvStart=orderColumns.length;
+const radioStart=tvStart+rankedColumns.length;
+const rationaleStart=radioStart+rankedColumns.length;
+const sourceColumnWidths:Partial<Record<number,number>>={10:210,11:250,[radioStart-1]:270,[rationaleStart-1]:270};
 const sheetWidths=[...widths,610].map((width,index)=>sourceColumnWidths[index]??width);
 const maxChartRows=33;
 const currency={type:'CURRENCY',pattern:'$#,##0.00'};
@@ -77,9 +83,9 @@ function orderRow(market:RegionsMarket,line:RegionsLine,mode:RegionsMode,offers?
     cell(p.file,p.locator),price(p.prior,p.priorLabel,p.priorSource),price(p.target,p.targetLabel)];
 }
 function rankedRow(slot:RegionsOffers['ranked'][number],useSlotIds:boolean):Cell[] {
-  return [cell(slot.medium+' '+slot.rank),cell(slot.station),cell(slot.program||slot.slot),cell(slot.audience??'—'),
+  return [cell(rankLabel(slot)+(slot.needsNegotiation?'\nNeeds negotiation':'')),cell(slot.station),cell(slot.program||slot.slot),cell(slot.audience??'—'),
     price(slot.priorRate,!slot.slotId&&useSlotIds?'Review slot link':'',slot.priorRateSource),price(slot.rate),
-    price(slot.negotiationTarget,slot.priorRate!=null&&slot.rate!=null&&slot.rate<=slot.priorRate?'No increase':''),
+    {},
     price(slot.quote),cell(slot.slot||'—'),cell(rankedSource(slot),slot.locator)];
 }
 function totals(label:string,rows:RegionsLine[]):Cell[] {
@@ -111,7 +117,7 @@ function mirroredCharts(metadata:Metadata,tab:number,area:GridRange,market:strin
       throw new InputError('An existing chart uses a reserved order-grid ID.');
     const spec={...chart.spec,altText:description};
     const position={overlayPosition:{anchorCell:{sheetId:tab,rowIndex:area.startRowIndex+(type==='spots'?9:0),
-      columnIndex:totalColumns-1},widthPixels:590,heightPixels:325}};
+      columnIndex:area.endColumnIndex-1},widthPixels:590,heightPixels:325}};
     return owning?[{updateChartSpec:{chartId,spec}},
       {updateEmbeddedObjectPosition:{objectId:chartId,newPosition:position,fields:'anchorCell,widthPixels,heightPixels'}}]:
       [{addChart:{chart:{chartId,spec,position}}}];
@@ -136,28 +142,31 @@ export function regionalOrderGridBatch(raw:unknown,name:string,region:string,yea
        tab&&tab.properties.title!==title)throw new InputError('A Google Sheet tab already uses a reserved order-grid name or ID.');
     const blocks=markets.map(({market,offers})=>{
       const order=mode==='current'?market.current:market.proposed;
-      const ranked=offers?.ranked??[];
+      const {tv,radio}=rankedPanels(offers);
       const rationale=publishedRationaleRows(metadata,market.id);
-      const count=Math.max(maxChartRows,order.length+1,ranked.length);
+      const count=Math.max(maxChartRows,order.length+1,tv.length,radio.length);
       const rows=Array.from({length:count},(_,index)=>{
         const row=order[index];
-        const slot=ranked[index];
         const isSubtotal=order.length>0&&index===order.length;
         const message=mode==='proposed'&&!market.proposalRevision?'No saved Frankie proposal.':
           !market.orderId?'No saved market order.':market.digital?'No broadcast placements.':'No saved broadcast placements.';
         const left=row?orderRow(market,row,mode,offers):isSubtotal?totals(market.title+' broadcast total',order):
           index===0?[cell(market.title),cell(message)]:[];
-        const right=slot?rankedRow(slot,!!offers?.slotCatalogRevision):
-          index===0?[cell(offers?'No ranked slots with estimated impressions.':'Ranked slots unavailable.')]:[];
-        return [...Array.from({length:14},(_,i)=>left[i]??{}),...Array.from({length:10},(_,i)=>right[i]??{}),
+        const panels=([['TV',tv],['Radio',radio]] as const).flatMap(([medium,picks])=>{
+          const slot=picks[index];
+          const panel=slot?rankedRow(slot,!!offers?.slotCatalogRevision):
+            index===0?[cell(!offers||offers.unavailable.includes(medium)?medium+' research unavailable.':'No ranked '+medium+' slots with estimated impressions.')]:[];
+          return Array.from({length:rankedColumns.length},(_,i)=>panel[i]??{});
+        });
+        return [...Array.from({length:orderColumns.length},(_,i)=>left[i]??{}),...panels,
           rationale[index]??(index===0?cell('No rationale published.'):{}),{}];
       });
-      return {market:market.id,rows,order};
+      return {market:market.id,rows,order,tv,radio};
     });
     const rows:Cell[][]=[
       [{},cell(name+' / '+region+' broadcast rates · '+modeLabel[mode])],
       [{},cell('Original and negotiated rates come from the rep. Order rates and quantities reflect the saved order.')],
-      [{},cell('Ranked by estimated impressions per spot, up to 15 TV and 15 radio per market. Prior year paid rates are from '+(year-1)+'.')],
+      [{},cell(rankDescription+' Prior year paid rates are from '+(year-1)+'.')],
       headings.map(label=>cell(label)),...blocks.flatMap(block=>block.rows),
       totals('All active buys',blocks.flatMap(block=>block.order)),
     ];
@@ -176,14 +185,15 @@ export function regionalOrderGridBatch(raw:unknown,name:string,region:string,yea
       ...sheetWidths.map((width,index)=>size(id,'COLUMNS',index,index+1,width)),
       format(range(id,4,rows.length,0,totalColumns),{backgroundColor:white,wrapStrategy:'WRAP',verticalAlignment:'MIDDLE',
         textFormat:{fontFamily:'Arial',fontSize:10,foregroundColor:textColor}}),
-      ...[3,4,5,7,12,13,18,19,20,21].map(col=>format(range(id,4,rows.length,col,col+1),{numberFormat:currency})),
+      ...[3,4,5,7,12,13,...[tvStart,radioStart].flatMap(start=>[4,5,7].map(index=>start+index))]
+        .map(col=>format(range(id,4,rows.length,col,col+1),{numberFormat:currency})),
       format(range(id,0,1,0,totalColumns),{backgroundColor:navy,textFormat:{fontFamily:'Arial',fontSize:14,bold:true,foregroundColor:white}}),
       format(range(id,1,3,0,totalColumns),{backgroundColor:pale,textFormat:{fontFamily:'Arial',fontSize:10,foregroundColor:textColor}}),
       format(range(id,3,4,0,totalColumns),{backgroundColor:navy,wrapStrategy:'WRAP',
         textFormat:{fontFamily:'Arial',fontSize:10,bold:true,foregroundColor:white}}),
       format(range(id,3,4,4,5),{backgroundColor:green}),
       format(range(id,4,rows.length,5,6),{backgroundColor:pale}),
-      format(range(id,4,rows.length,24,26),{backgroundColor:stripe,verticalAlignment:'TOP'}),
+      format(range(id,4,rows.length,rationaleStart,totalColumns),{backgroundColor:stripe,verticalAlignment:'TOP'}),
     ];
     if(!tab)for(let row=0;row<3;row++)requests.push({mergeCells:{range:range(id,row,row+1,1,totalColumns),mergeType:'MERGE_ALL'}});
     let next=4;
@@ -196,11 +206,14 @@ export function regionalOrderGridBatch(raw:unknown,name:string,region:string,yea
         {addNamedRange:{namedRange:{name:rangeName,range:area}}});
       requests.push(format(range(id,next,next+1,0,1),{backgroundColor:pale,
         textFormat:{fontFamily:'Arial',fontSize:10,bold:true,foregroundColor:textColor}}));
-      if(block.order.length)requests.push(format(range(id,next+block.order.length,next+block.order.length+1,0,14),{backgroundColor:pale}));
+      if(block.order.length)requests.push(format(range(id,next+block.order.length,next+block.order.length+1,0,tvStart),{backgroundColor:pale}));
       for(const [offset,row] of block.rows.entries()) {
-        for(const [column,color] of [[4,greenFill],[13,amber],[20,amber]] as const)
+        for(const [column,color] of [[4,greenFill],[13,amber]] as const)
           if(row[column]?.userEnteredValue?.numberValue!=null)
             requests.push(format(range(id,next+offset,next+offset+1,column,column+1),{backgroundColor:color}));
+        for(const [start,slot] of [[tvStart,block.tv[offset]],[radioStart,block.radio[offset]]] as const)
+          if(slot?.needsNegotiation)
+            requests.push(format(range(id,next+offset,next+offset+1,start,start+rankedColumns.length),{backgroundColor:orange}));
       }
       const originals=metadata.sheets.flatMap(sheet=>sheet.charts);
       requests.push(...mirroredCharts(metadata,id,area,block.market,originals));

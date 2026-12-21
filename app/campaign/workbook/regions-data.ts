@@ -1,12 +1,14 @@
 import {orderLineCharges} from '@/lib/orders/metrics';
 import {placementLabel} from '@/lib/orders/placement-label';
+import {broadcastShortlist,isNewsOrSports} from '@/lib/orders/broadcast-shortlist';
 import type {OrderLine} from '@/lib/orders/store';
 import type {SavedRationale} from '@/lib/order-assistant/order-rationale';
 import type {HeatMapDataset} from './view/dataset';
 
 type Card = HeatMapDataset['cards'][number];
 export type RankedSlot = Pick<Card,'id'|'medium'|'station'|'program'|'slot'|'format'|'audience'|'rate'|'quote'|'negotiated'|
-  'priorRate'|'priorRateSource'|'priorRateId'|'slotId'|'negotiationTarget'|'source'|'sourceName'|'locator'|'researchRowId'|'quoteStart'|'quoteEnd'> & {rank:number};
+  'priorRate'|'priorRateSource'|'priorRateId'|'slotId'|'negotiationTarget'|'source'|'sourceName'|'locator'|'researchRowId'|'quoteStart'|'quoteEnd'> &
+  {rank:number;needsNegotiation?:boolean};
 export type RegionsOffers = {
   ranked:RankedSlot[];
   quoted:RankedSlot[];
@@ -53,19 +55,10 @@ function placementPrices(dataset:HeatMapDataset) {
 export function regionsOffers(dataset:HeatMapDataset,proposed?:HeatMapDataset):RegionsOffers {
   const quoted=dataset.cards.filter(card=>!card.id.startsWith('saved:'));
   const orderPricing=placementPrices(dataset);
-  const ranked=(['TV','Radio'] as const).flatMap(medium=>{
-    const seen=new Set<string>();
-    return quoted.filter(card=>card.medium===medium&&card.audience!=null&&card.audience>0).sort((a,b)=>
-      (b.audience??0)-(a.audience??0)||Number(b.status==='Eligible')-Number(a.status==='Eligible')||
-      a.station.localeCompare(b.station)||a.id.localeCompare(b.id)).filter(card=>{
-      const slot=dataset.slotCatalogRevision?card.slotId??card.researchRowId??card.id:
-        JSON.stringify([card.station,card.program,card.days,card.start,card.end,card.format,card.quoteStart,card.quoteEnd]);
-      if(seen.has(slot))return false;
-      seen.add(slot);
-      return true;
-    }).slice(0,15).map((card,index)=>projectSlot(card,index+1));
-  });
-  return {ranked,quoted:quoted.map(card=>projectSlot(card)),orderPricing,
+  const flight=dataset.order.start&&dataset.order.end?{start:dataset.order.start,end:dataset.order.end}:dataset.campaign;
+  const {tv,radio}=broadcastShortlist(quoted,flight);
+  const rank=(rows:Card[])=>rows.map((card,index)=>({...projectSlot(card,index+1),needsNegotiation:isNewsOrSports(card)}));
+  return {ranked:[...rank(tv),...rank(radio)],quoted:quoted.map(card=>projectSlot(card)),orderPricing,
     proposalPricing:proposed?placementPrices(proposed):undefined,slotCatalogRevision:dataset.slotCatalogRevision,
     unavailable:dataset.research.unavailable};
 }

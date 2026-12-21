@@ -1,5 +1,6 @@
 import {AccessError,readForMember} from '@/lib/access';
 import {loadWorkbookPage,marketQuoteLoader} from '@/lib/broadcast/store';
+import {Conflict} from '@/lib/domain/types';
 import {marketOrderKey} from '@/lib/orders/market-order';
 import {ordersAdmin} from '@/lib/orders/runtime';
 import {broadcastOrderResearch} from '@/lib/orders/sources';
@@ -8,16 +9,26 @@ import {readDraft} from '@/lib/order-assistant/working-order-store';
 import type {WorkingOrder} from '@/lib/order-assistant/working-order';
 import {verifiedInputs} from '@/lib/orders/verified-inputs';
 import {Service} from '@/lib/service';
-import {SupabaseStore} from '@/lib/store';
+import {StorageError,SupabaseStore} from '@/lib/store';
 import {createClient} from '@/utils/supabase/server';
 import {campaignTabs,hostedMarket,pilotCampaign} from '../hosted';
-import {regionsOffers} from '../regions-data';
+import {regionsOffers,type RegionsMarket,type RegionsOffers} from '../regions-data';
 import {heatMapDataset} from './dataset';
 
 const headers={
  'Cache-Control':'private, no-store',
  'X-Content-Type-Options':'nosniff',
 };
+export async function readMarketRankedSlots(campaign:string,market:RegionsMarket,includeProposal=false) {
+ if(!market.orderId||!market.currentRevision)return undefined;
+ const query=new URLSearchParams({campaign,market:market.id,order:market.orderId,revision:String(market.currentRevision),part:'regions'});
+ if(includeProposal&&market.proposalRevision)query.set('proposalRevision',String(market.proposalRevision));
+ const response=await readWorkbookView(query,AbortSignal.timeout(20000));
+ if(response.status===409)throw new Conflict(market.title+' changed. Reopen the spreadsheet and try again.');
+ if(!response.ok)throw new StorageError('Unable to load prices and ranked slots for '+market.title+'.');
+ return await response.json() as RegionsOffers;
+}
+
 export async function readWorkbookView(params:URLSearchParams,signal:AbortSignal){
  const part=params.get('part')??'offers';
  const marketId=params.get('market'),campaign=params.get('campaign');
