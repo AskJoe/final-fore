@@ -54,6 +54,7 @@ function card(input:{id:string;medium:Medium;station:string;program:string;slot:
  flight:string;quoteStart?:string;quoteEnd?:string;tieredQuote?:boolean;reason:string;fixed?:boolean;priorRate?:number|null;
  locator?:string;sourceName?:string;approvedRate?:number;scheduleWindow?:ReturnType<typeof orderTime>;
  format?:string;priorCpm?:number|null;researchRowId?:string;ratingDemo?:string;quotedSpotsPerWeek?:number;onPriorOrder?:boolean;priorRateSource?:string;
+ sourceType?:string;
  slotId?:string;priorRateId?:string;invalidQuoteDates?:boolean}){
  const {window,quoted,reason,...fields}=input;
  return {...fields,...window,quote:quoted,negotiated:input.approvedRate??(quoted!=null&&input.rate!=null&&input.rate<quoted?input.rate:null),
@@ -113,7 +114,7 @@ export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
     const statedDates=medium==='TV'?text(value('Effective dates')):'';
     cards.push(card({id:id+':'+index,medium,station,program,slot,window,rate,quoted,audience,
       status:eligible?'Eligible':'Review',fixed:rate==null,
-      source,record:id,sourceName,locator:row.source?.locator,book:text(value(medium==='TV'?'Book / service':'Period'))||text(value('Book')),
+      source,record:id,sourceName,sourceType:kind,locator:row.source?.locator,book:text(value(medium==='TV'?'Book / service':'Period'))||text(value('Book')),
       genre:row.stationFormat||text(value('Genre')),flight:line?.start&&line.end?line.start+' – '+line.end:text(value(medium==='TV'?'Effective dates':'Quoted flight')),
       quoteStart:line?.start&&validOrderDate(line.start)?line.start:undefined,
       quoteEnd:line?.end&&validOrderDate(line.end)?line.end:undefined,

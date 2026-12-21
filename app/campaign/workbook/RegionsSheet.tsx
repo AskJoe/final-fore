@@ -4,6 +4,7 @@ import {useEffect,useRef,useState,type RefObject} from 'react';
 import {createPortal} from 'react-dom';
 import {ComparisonReport} from './OrderRationale';
 import RationaleSheetAction from './RationaleSheetAction';
+import {publishMidRationales} from './regional-sheet-actions';
 import {columns,modeLabel,negotiationColumns,negotiationOrange,negotiationWidths,orderColumns,placementPricing,rankDescription,
   rankLabel,rankedColumns,rankedPanels,widths,type RegionsMode,type RegionsTab} from './regions-grid';
 import {readRegions} from './regions-actions';
@@ -181,6 +182,7 @@ export default function RegionsSheet({campaign,name,year,market,initialTab,onClo
   const [sheetLinks,setSheetLinks]=useState<Awaited<ReturnType<typeof readOrderGridLinks>>['links']>();
   const [sheetFeedback,setSheetFeedback]=useState('');
   const [refreshing,setRefreshing]=useState(false);
+  const [publishing,setPublishing]=useState(false);
   const modeSheet=sheetLinks?.[tab];
   const sheetUrl=modeSheet?.markets[selected.replaceAll('-','_')]??modeSheet?.url;
   useEffect(()=>{
@@ -202,6 +204,16 @@ export default function RegionsSheet({campaign,name,year,market,initialTab,onClo
     }catch{
       setSheetFeedback('Unable to confirm the Mid Google Sheet refresh.');
     }finally{setRefreshing(false);}
+  }
+  async function publishRationales(){
+    setPublishing(true);
+    setSheetFeedback('');
+    try{
+      const result=await publishMidRationales(campaign,selected);
+      setSheetFeedback(result.error??`Published ${result.value?.count??0} Mid market rationales and charts.`);
+    }catch{
+      setSheetFeedback('Unable to confirm the Mid rationale publication.');
+    }finally{setPublishing(false);}
   }
   useEffect(()=>{
     dialog.current?.showModal();
@@ -253,8 +265,11 @@ export default function RegionsSheet({campaign,name,year,market,initialTab,onClo
       <button type="button" onClick={()=>showColumns(columns.length-1)}>Rationale →</button></>}
       {negotiating&&<button type="button" onClick={()=>setRefreshVersion(value=>value+1)} disabled={!negotiationData}>Refresh picks</button>}
       {sheetUrl&&<a className="regions-google-sheet" href={sheetUrl} target="_blank" rel="noreferrer">Open Google Sheet</a>}
-      {region==='Mid'&&<button type="button" onClick={refreshSheets} disabled={refreshing}>
+      {region==='Mid'&&<button type="button" onClick={refreshSheets} disabled={refreshing||publishing}>
         {refreshing?'Refreshing Google Sheet…':'Refresh Google Sheet'}
+      </button>}
+      {region==='Mid'&&tab==='proposed'&&<button type="button" onClick={publishRationales} disabled={refreshing||publishing}>
+        {publishing?'Publishing Mid rationales…':'Publish Mid rationales'}
       </button>}
       {sheetFeedback&&<span role="status">{sheetFeedback}</span>}
     </header>

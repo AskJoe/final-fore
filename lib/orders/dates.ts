@@ -20,3 +20,14 @@ export function quotedOrderFlight(value: string, year: number) {
   const weeks = us?.[3] ? Number(us[3]) : null;
   return { start, end, weeks: Number.isSafeInteger(weeks) ? weeks : null };
 }
+
+export function radioQuoteFlight(value:string,year:number) {
+  const full=quotedOrderFlight(value,year);
+  if(full)return full;
+  const week=value.trim().match(/^Wk\s+\d+\s+(\d{1,2})\/(\d{1,2})\s*['’](\d{2})$/i);
+  if(!week||week[3]!==String(year).slice(-2))return null;
+  const start=`${year}-${week[1].padStart(2,'0')}-${week[2].padStart(2,'0')}`;
+  if(!validOrderDate(start))return null;
+  const end=new Date(Date.parse(start)+6*86_400_000).toISOString().slice(0,10);
+  return end.startsWith(year+'-')?{start,end,weeks:1}:null;
+}

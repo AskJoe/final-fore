@@ -1,5 +1,5 @@
 import { validOrderDate } from '../orders/dates';
-import { negotiationRule,radioProgramRule,tvProgramRule } from '../orders/broadcast-shortlist';
+import { isNewsOrSports,negotiationRule,radioProgramRule,tvProgramRule } from '../orders/broadcast-shortlist';
 
 export type Medium = 'TV' | 'Radio';
 export type MediaFilter = Medium | 'Both';
@@ -40,6 +40,11 @@ export type Spot = {
   ratingVerified: boolean;
   quotedSpotsPerWeek: number | null;
   cpmTargetRate: number | null;
+  sourceType?: string;
+  ratingsEvidence?: 'Matched'|'Submitted, unsuitable'|'No matching submission';
+  pricingReview?: string;
+  priceAction?: 'Hold'|'Review'|'Negotiate'|'Consider';
+  cpmBenchmark?: {cents:number;basis:string;samples?:number};
 };
 
 export const campaignBuyingRules = [
@@ -47,6 +52,8 @@ export const campaignBuyingRules = [
   radioProgramRule,
   negotiationRule,
   'Wait for agreed rates, then recalculate CPMs and compare the buying mix.',
+  'Keep prior purchases in review even when outside the new shortlist. For radio, review the 6 a.m.–7 p.m. hourly ranker, prioritize Classic Rock, News/Talk and Sports, and exclude documented NPR, Spanish-language and Top 40/CHR formats.',
+  'Compare CPM against the same prior buy first, then comparable station and market benchmarks. A benchmark is not a paid rate. Compare the weighted CPM for a changed run-day rotation and review political-window exceptions with Sarah.',
   'Radio: Buy at most one spot per hour in a continuous window. In a top-one-or-two daypart with a clear ratings leader and a good CPM, use two per day in a three-hour window or three in a five-hour window, Monday through Friday.',
   'When several stations have similar audiences and good CPMs, spread across two or three stations. Start at two per day Monday, Wednesday and Friday. In five hours, use two or three. Use Tuesday and Thursday to fill gaps. Use Monday, Tuesday, Thursday and Friday only for a stronger station with a good CPM.',
   'For consistent presence on a tight budget, use one per day Monday through Friday. For Tuesday and Thursday gap coverage, two per day gives four per week. Keep short or split windows in buyer review.',
@@ -117,6 +124,7 @@ export function planMix(spots: Spot[], flight: Flight | null, options: {
   minRadioMinutes: number;
   minRadioSpots?: number;
   flags: Record<string, number>;
+  sarahScheduling?: boolean;
 }) {
   const recommendations: { spotId: string; action: string; reason: string; days?: number[]; perDay?: number;
     total?: number; cost?: number; impressions?: number }[] = [];
@@ -127,7 +135,9 @@ export function planMix(spots: Spot[], flight: Flight | null, options: {
     Number(pendingTv(b))-Number(pendingTv(a)) || (a.cpm ?? Infinity)-(b.cpm ?? Infinity) || byAudience(a,b));
   const tvPending = tv.some(pendingTv);
   const tvKept: Spot[] = [];
-  const candidateRadio = [...spots].sort((a,b) => (a.cpm ?? Infinity) - (b.cpm ?? Infinity) || byAudience(a,b))
+  const favoredRadio=(spot:Spot)=>isNewsOrSports(spot)||/\bclassic rock\b/i.test(spot.genre??'');
+  const candidateRadio = [...spots].sort((a,b) => (options.sarahScheduling?Number(favoredRadio(b))-Number(favoredRadio(a)):0)||
+    (a.cpm ?? Infinity) - (b.cpm ?? Infinity) || byAudience(a,b))
     .filter(spot => spot.medium === 'Radio');
   const kept: { spot: Spot; days: number[] }[] = [];
   let committed = 0;
@@ -136,8 +146,13 @@ export function planMix(spots: Spot[], flight: Flight | null, options: {
   for (const spot of [...tv, ...candidateRadio]) {
     const note = (action: string, reason: string) => recommendations.push({ spotId: spot.id, action, reason });
     if (!options.enabled) { note('Review', 'No broadcast planning rules are published for this client.'); continue; }
+    if(options.sarahScheduling&&(!spot.ratingVerified||!coversFlight(flight,spot.quoteStart,spot.quoteEnd))){
+      const checks=[...(!spot.ratingVerified?[spot.ratingsEvidence==='Submitted, unsuitable'?'Submitted ratings need a matching book, demo and window.':'No matching verified ratings record for this window.']:[]),
+        ...(!coversFlight(flight,spot.quoteStart,spot.quoteEnd)?[spot.quoteStart&&spot.quoteEnd?'Submitted price covers only part of the selected flight.':'The submitted price lacks a usable flight date.']:[])];
+      note('Verify',checks.join(' '));continue;
+    }
     if (spot.needsNegotiation) {
-      note('Negotiate', 'Confirm the agreed rate before comparing the buying mix.'); continue;
+      note('Negotiate', spot.pricingReview??'Confirm the agreed rate before comparing the buying mix.'); continue;
     }
     if (!flight || spot.status !== 'Eligible' || !coversFlight(flight, spot.quoteStart, spot.quoteEnd)) {
       note('Verify', 'Verify the audience, schedule and quote for the full market flight.'); continue;
@@ -147,6 +162,12 @@ export function planMix(spots: Spot[], flight: Flight | null, options: {
     }
     if (!spot.ratingVerified) {
       note('Verify', 'Match the audience to the published client ratings rules before using it to buy.'); continue;
+    }
+    if(spot.sourceType==='Radio rate card'&&!spot.approved){
+      note('Verify','A dated rate card supplies the planning price. Confirm the rep’s rate and inventory for the selected flight.'); continue;
+    }
+    if(spot.priceAction==='Negotiate'&&!spot.approved){
+      note('Negotiate',spot.pricingReview??'Confirm the agreed rate before comparing the buying mix.'); continue;
     }
     if (spot.medium === 'TV') {
       if (!spot.approved) { note('Verify', 'This is a quoted rate. Confirm the agreed rate before recommending the buy.'); continue; }
@@ -175,10 +196,13 @@ export function planMix(spots: Spot[], flight: Flight | null, options: {
     const uncovered = gaps.filter(day => !sameDaypart.some(other => other.days.includes(day)));
     const presenceOnly = options.radioStrategy==='presence';
     const stronger = options.radioStrategy==='stronger' && options.radioPattern==='fragmented' && !sameDaypart.length;
-    const pattern = options.radioPattern === 'dominant' || short || presenceOnly ? weekdays
+    const pattern = options.sarahScheduling&&!presenceOnly ?
+      (stronger?[0,1,3,4]:short&&alignedHours(spot)===1?stack:uncovered.length&&sameDaypart.length&&daysAvailable(uncovered).length?uncovered:stack)
+      : options.radioPattern === 'dominant' || short || presenceOnly ? weekdays
       : stronger ? [0,1,3,4] : uncovered.length && sameDaypart.length && daysAvailable(uncovered).length ? uncovered : stack;
     const days = daysAvailable(pattern);
-    const perDay = presenceOnly ? 1 : options.radioPattern === 'dominant' ? radioDailyCap(alignedHours(spot))
+    const perDay = options.sarahScheduling&&!presenceOnly?Math.min(alignedHours(spot),options.radioPattern==='dominant'&&alignedHours(spot)>=3&&!stronger?3:2):
+      presenceOnly ? 1 : options.radioPattern === 'dominant' ? radioDailyCap(alignedHours(spot))
       : short ? 1 : stronger && alignedHours(spot)>=5 ? 3 : 2;
     const weekly = days.length * perDay;
     if (spot.quotedSpotsPerWeek !== null && weekly > spot.quotedSpotsPerWeek) {
@@ -203,8 +227,9 @@ export function planMix(spots: Spot[], flight: Flight | null, options: {
     }
     committed += cost;
     kept.push({ spot, days });
-    recommendations.push({ spotId: spot.id, action: 'Consider', reason: options.radioPattern === 'dominant'
-      ? 'Concentrates weekday frequency in the selected daypart.' : 'Spreads frequency and fills open weekdays across the selected stations.',
+    const separation=options.sarahScheduling?' Confirm one-hour separation when the station assigns exact air times.':'';
+    recommendations.push({ spotId: spot.id, action: 'Consider', reason: (options.radioPattern === 'dominant'
+      ? 'Concentrates weekday frequency in the selected daypart.' : 'Spreads frequency and fills open weekdays across the selected stations.')+separation,
       days, perDay, total, cost, impressions: Math.round(total * spot.audience) });
   }
   return { recommendations, radioCost: committed, radioBudget: options.radioBudget };

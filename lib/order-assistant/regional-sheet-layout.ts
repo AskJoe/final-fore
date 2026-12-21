@@ -94,12 +94,92 @@ const gridSchema=z.object({
 const spreadsheetSchema=z.object({
   namedRanges:z.array(z.object({name:z.string(),range:gridSchema})).default([]),
   sheets:z.array(z.object({
-    properties:z.object({sheetId:z.number().int().nonnegative(),gridProperties:z.object({
+    properties:z.object({sheetId:z.number().int().nonnegative(),title:z.string().optional(),gridProperties:z.object({
       rowCount:z.number().int().positive(),columnCount:z.number().int().positive(),
     })}),
     charts:z.array(z.object({chartId:z.number().int(),spec:z.object({altText:z.string().optional()})})).default([]),
   })),
 });
+
+const decisionsId=202702704;
+const decisionsTitle='Spot decisions';
+const decisionRows=426;
+const decisionHeadings=['Market','Media','Station','Program / daypart','Schedule','Decision','Evidence status','Why / what to confirm',
+  'Imps / spot','2027 price','2026 paid','2027 CPM','Offer / placement ID','Quote ID','Source'];
+const decisionWidths=[175,65,100,220,170,95,170,550,95,100,100,100,200,200,360];
+
+export function prepareRationaleSections(raw:unknown,markets:{id:string;title:string}[]) {
+  const metadata=spreadsheetSchema.parse(raw);
+  const sheet=metadata.sheets.find(item=>item.properties.title==='Market rationales');
+  if(!sheet)throw new InputError('The Market rationales tab is missing.');
+  const {sheetId,gridProperties}=sheet.properties;
+  let nextRow=Math.max(2,...metadata.namedRanges.filter(item=>item.range.sheetId===sheetId&&item.name.startsWith('ff_market_')).map(item=>item.range.endRowIndex));
+  let nextColumn=Math.max(visibleColumns,...metadata.namedRanges.filter(item=>item.range.sheetId===sheetId&&item.name.startsWith('ff_chart_')).map(item=>item.range.endColumnIndex));
+  const additions:Request[]=[];
+  for(const market of markets){
+    const reportName=marketRangeName(market.id),chartName=dataRangeName(market.id);
+    const existing=metadata.namedRanges.filter(item=>item.name===reportName||item.name===chartName);
+    if(existing.length){
+      sectionRanges(metadata,market.id);
+      continue;
+    }
+    const report=grid(sheetId,nextRow,nextRow+sectionRows,0,visibleColumns);
+    const chart=grid(sheetId,0,chartRows,nextColumn,nextColumn+3);
+    for(const namedRange of [{name:reportName,range:report},{name:chartName,range:chart}]){
+      metadata.namedRanges.push(namedRange);
+      additions.push({addNamedRange:{namedRange}});
+    }
+    const heading=grid(sheetId,nextRow,nextRow+1,0,visibleColumns);
+    additions.push(format(report,{textFormat:{fontFamily:'Arial',fontSize:10},verticalAlignment:'TOP',wrapStrategy:'WRAP'},
+      'userEnteredFormat(textFormat,verticalAlignment,wrapStrategy)'),
+    format(heading,{backgroundColor:paleBlue,textFormat:{fontFamily:'Arial',fontSize:11,bold:true,foregroundColor:navy}},
+      'userEnteredFormat(backgroundColor,textFormat)'),
+    {mergeCells:{range:heading,mergeType:'MERGE_ALL'}},
+    cells(grid(sheetId,nextRow,nextRow+2,0,1),[[market.title],['No rationale published.']]),
+    dimension(sheetId,'COLUMNS',nextColumn,nextColumn+3,{hiddenByUser:true}));
+    nextRow+=sectionRows;
+    nextColumn+=3;
+  }
+  if(!additions.length)return {metadata,requests:[] as Request[]};
+  gridProperties.rowCount=Math.max(gridProperties.rowCount,nextRow,chartRows);
+  gridProperties.columnCount=Math.max(gridProperties.columnCount,nextColumn);
+  return {metadata,requests:[{updateSheetProperties:{properties:{sheetId,gridProperties},fields:'gridProperties(rowCount,columnCount)'}},...additions]};
+}
+
+export function spotDecisionSheetBatch(raw:unknown,marketIds:string[],reports:{id:string;title:string;rationale:SavedRationale}[]) {
+  const data=spreadsheetSchema.parse(raw);
+  const tab=data.sheets.find(item=>item.properties.sheetId===decisionsId);
+  if(tab&&tab.properties.title!==decisionsTitle||!tab&&data.sheets.some(item=>item.properties.title===decisionsTitle))
+    throw new InputError('A sheet already uses the reserved Spot decisions name or ID.');
+  const width=decisionHeadings.length;
+  const properties={sheetId:decisionsId,title:decisionsTitle,gridProperties:{
+    rowCount:Math.max(1+marketIds.length*decisionRows,tab?.properties.gridProperties.rowCount??0),
+    columnCount:Math.max(width,tab?.properties.gridProperties.columnCount??0),frozenRowCount:1,hideGridlines:true,
+  }};
+  const requests:Request[]=[tab?{updateSheetProperties:{properties,fields:'gridProperties(rowCount,columnCount,frozenRowCount,hideGridlines)'}}:
+    {addSheet:{properties}},cells(grid(decisionsId,0,1,0,width),[decisionHeadings]),
+    format(grid(decisionsId,0,1,0,width),{backgroundColor:navy,textFormat:{bold:true,foregroundColor:white}},'userEnteredFormat(backgroundColor,textFormat)'),
+    ...decisionWidths.map((pixelSize,index)=>dimension(decisionsId,'COLUMNS',index,index+1,{pixelSize}))];
+  for(const {id,title,rationale} of reports){
+    const index=marketIds.indexOf(id);
+    if(index<0)throw new InputError('A decision report is outside the selected region.');
+    const start=1+index*decisionRows,end=start+decisionRows;
+    const rows:Value[][]=[[title,null,null,'Draft revision '+rationale.draftRevision],...(rationale.decisions??[]).map(item=>[
+      title,item.medium,item.station,item.program,item.schedule,item.decision,item.evidence,item.reason,item.impressions,
+      item.rate===null?null:item.rate/100,item.priorRate===null?null:item.priorRate/100,item.cpm===null?null:item.cpm/100,
+      item.id,item.quoteId??null,item.source,
+    ])];
+    requests.push(cells(grid(decisionsId,start,end,0,width),rows),
+      dimension(decisionsId,'ROWS',start,start+rows.length,{hiddenByUser:false}),
+      dimension(decisionsId,'ROWS',start,start+1,{pixelSize:30}),
+      format(grid(decisionsId,start,start+1,0,width),{backgroundColor:paleBlue,textFormat:{bold:true,foregroundColor:navy}},'userEnteredFormat(backgroundColor,textFormat)'),
+      ...(rows.length<decisionRows?[dimension(decisionsId,'ROWS',start+rows.length,end,{hiddenByUser:true})]:[]));
+    if(rows.length>1)requests.push(dimension(decisionsId,'ROWS',start+1,start+rows.length,{pixelSize:110}),
+      format(grid(decisionsId,start+1,start+rows.length,0,width),{wrapStrategy:'WRAP',verticalAlignment:'TOP'},'userEnteredFormat(wrapStrategy,verticalAlignment)'),
+      format(grid(decisionsId,start+1,start+rows.length,9,12),{numberFormat:{type:'CURRENCY',pattern:'$#,##0.00'}},'userEnteredFormat(numberFormat)'));
+  }
+  return requests;
+}
 
 function sectionRanges(raw:unknown,marketId:string) {
   const result=spreadsheetSchema.safeParse(raw);

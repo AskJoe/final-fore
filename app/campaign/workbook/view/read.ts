@@ -8,6 +8,8 @@ import {readBroadcastSlotIdentities} from '@/lib/orders/broadcast-slot-store';
 import {readDraft} from '@/lib/order-assistant/working-order-store';
 import type {WorkingOrder} from '@/lib/order-assistant/working-order';
 import {verifiedInputs} from '@/lib/orders/verified-inputs';
+import {indexRadioBooks,matchedRadioWindow} from '@/lib/orders/broadcast-radio-evidence';
+import {stationBooks} from '@/lib/orders/station-books';
 import {Service} from '@/lib/service';
 import {StorageError,SupabaseStore} from '@/lib/store';
 import {createClient} from '@/utils/supabase/server';
@@ -112,7 +114,14 @@ export async function readWorkbookView(params:URLSearchParams,signal:AbortSignal
     if(document.lines.some(line=>line.marketId!==marketId))return new Response('Proposal not found',{status:404,headers});
     proposed=heatMapDataset(document,{...base,identities,identityOrder:{campaignId:campaign,orderId:order.id,revision:draft.revision}});
    }
-   return Response.json(regionsOffers(dataset,proposed),{headers});
+   const books=plan.clientId==='epic3'&&plan.year===2027?indexRadioBooks(await stationBooks(db,marketId,null)):null;
+   const cards=books?.size?dataset.cards.map(card=>{
+    if(card.medium!=='Radio'||card.id.startsWith('saved:'))return card;
+    const match=matchedRadioWindow(books,plan.year,card);
+    if(!match?.imps)return card;
+    return {...card,audience:match.imps,cpm:card.rate===null?null:card.rate*1000/match.imps,basis:match.basis,book:match.basis};
+   }):dataset.cards;
+   return Response.json(regionsOffers({...dataset,cards},proposed),{headers});
   }
   return Response.json(dataset,{headers});
  }catch(error){

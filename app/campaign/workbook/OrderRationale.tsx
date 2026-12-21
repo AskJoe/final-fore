@@ -61,6 +61,16 @@ export function ComparisonReport({market,comparison,rationale}:{
       <p>Frankie hasn’t saved a rationale for this draft.</p>}
     {!!rationale?.verification.length&&<><h4>Still to verify</h4>
       <ul>{rationale.verification.map((item,index)=><li key={index}>{item}</li>)}</ul></>}
+    {!!rationale?.decisions?.length&&<details>
+      <summary>Placement decisions ({rationale.decisions.length})</summary>
+      <table className="wb-rationale-metrics">
+        <thead><tr><th>Placement</th><th>Decision</th><th>Evidence and reason</th></tr></thead>
+        <tbody>{rationale.decisions.map(item=><tr key={item.id}>
+          <th scope="row">{[item.station,item.program,item.schedule].filter(Boolean).join(' · ')}</th>
+          <td>{item.decision}</td><td><strong>{item.evidence}</strong><p>{item.reason}</p>{item.source&&<small>{item.source}</small>}</td>
+        </tr>)}</tbody>
+      </table>
+    </details>}
     <p><small>Estimated gross impressions can include repeat views by the same person.</small></p>
   </div>;
 }

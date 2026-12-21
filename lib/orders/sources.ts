@@ -10,7 +10,7 @@ import assignmentEvidence from '../../data/research-assignment-seed.json';
 import { type ArchiveFile, type ArchiveLine, type ArchiveRecord, type ArchiveReferenceRole, type OrderArchive, type SourceRef } from './archive-source';
 import { marketOrderKey } from './market-order';
 import { orderLineCharges, calculatedOrderCpm } from './metrics';
-import { quotedOrderFlight, validOrderDate } from './dates';
+import { quotedOrderFlight, radioQuoteFlight, validOrderDate } from './dates';
 import { isResearchSelected, type ResearchSelection } from './research-selection';
 import type {VerifiedInput} from './verified-inputs';
 import type { OrderDocument, OrderLine, OrderSource, OrderSourceFact, OrderWorkflow } from './store';
@@ -929,9 +929,9 @@ function broadcastResearchRows(view: ResearchPage, reviews: Awaited<ReturnType<W
     const cells = [...row.cells];
     const cell = (field: string) => cells[labels.findIndex(col => col.label === field)];
     const quote = cell('Spot rate');
-    // The published proposal provides the full flight. Reviewed details may show only active week starts.
-    const radioFlight = radio && cellText(cell('Source type') ?? '') === 'Radio proposal'
-      ? quotedOrderFlight(cellText(cell('Quoted flight') ?? ''), query.year) : null;
+    // Accept dates on priced schedules, proposals and rate cards as submitted.
+    const radioFlight = radio && /^(?:Radio proposal|Radio rate card|Katz market proposal|Cumulus schedule)$/.test(cellText(cell('Source type') ?? ''))
+      ? radioQuoteFlight(cellText(cell('Quoted flight') ?? ''), query.year) : null;
     const supplement = name === 'radio' ? radioQuoteDetails?.[row.id] : undefined;
     const reviewed = supplement && supplement.marketId === attribution && supplement.locator === row.locator &&
       typeof quote === 'object' && quote && supplement.rateCell === quote.locator && supplement.rate === quote.value

@@ -8,10 +8,21 @@ export const rationaleMetricLabels={impressions:'Estimated impressions',spots:'S
 export const rationaleMetricOrder=['cost','impressions','spots','cpm','weeklySpots'] as const;
 export const rationaleScopeNames={TV:'TV',Radio:'Radio',Broadcast:'Broadcast',All:'Whole order'};
 export type ComparisonScope=z.infer<typeof comparisonScope>;
+export const spotDecisionSchema=z.strictObject({
+  id:z.string().min(1).max(550),quoteId:z.string().min(1).max(250).optional(),
+  medium:z.enum(['TV','Radio']),station:z.string().max(200),program:z.string().max(300),schedule:z.string().max(300),
+  decision:z.enum(['Picked','Held','Retained','Passed over']),
+  evidence:z.enum(['Verified','Submitted, needs verification','No matching evidence','Buyer decision needed']),
+  reason:z.string().min(1).max(1050),source:z.string().max(900),
+  impressions:z.number().nonnegative().nullable(),rate:z.number().int().nonnegative().nullable(),priorRate:z.number().int().nonnegative().nullable(),
+  cpm:z.number().int().nonnegative().nullable(),
+});
+export type SpotDecision=z.infer<typeof spotDecisionSchema>;
 export const rationaleInput=z.strictObject({
   summary:z.string().trim().min(1).max(500),
   reasons:z.array(z.strictObject({title:z.string().trim().min(1).max(120),detail:z.string().trim().min(1).max(750)})).min(1).max(8),
   verification:z.array(z.string().trim().min(1).max(400)).max(10),
+  decisions:z.array(spotDecisionSchema).max(425).optional(),
 });
 export type RationaleText=z.infer<typeof rationaleInput>;
 export type RationaleSlotLinks={current:Record<string,string>;proposed:Record<string,string>};

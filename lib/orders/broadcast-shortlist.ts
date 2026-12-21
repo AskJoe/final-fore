@@ -6,6 +6,10 @@ export const negotiationRule = 'Flag every shortlisted news or sports spot for n
 export const tvShortlistLimit=15;
 export const radioShortlistLimit=10;
 
+export function excludedRadioFormat(format:string) {
+  return /\b(?:NPR|National Public Radio|Spanish(?:[- ]language)?|Top[ -]?40|CHR)\b/i.test(format);
+}
+
 type BroadcastCandidate = {
   id:string;
   slotId?:string;
@@ -62,7 +66,7 @@ export function broadcastShortlist<T extends BroadcastCandidate>(candidates:read
     });
   }
   function pick(medium:BroadcastCandidate['medium'],limit:number) {
-    const options=sorted.filter(spot=>spot.medium===medium);
+    const options=sorted.filter(spot=>spot.medium===medium&&(medium!=='Radio'||!excludedRadioFormat(spot.genre??'')));
     return unique([...options.filter(isNewsOrSports),...options]).slice(0,limit);
   }
   return {tv:pick('TV',tvShortlistLimit),radio:pick('Radio',radioShortlistLimit)};

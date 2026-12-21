@@ -281,6 +281,10 @@ function offerTable(data:Offers,list:Spot[],tv:boolean) {
     const summary=element('summary','Quote details');
     source.append(summary,element('small',[spot.source,spot.locator,spot.book,dateRange(spot.quoteStart&&spot.quoteEnd?
       {start:spot.quoteStart,end:spot.quoteEnd}:null)].filter(Boolean).join(' · ')));
+    if(spot.ratingsEvidence)source.append(element('small','Ratings · '+spot.ratingsEvidence));
+    if(spot.sourceType==='Radio rate card')source.append(element('small','Rate card. Confirm flight inventory with the rep.'));
+    if(spot.cpmBenchmark)source.append(element('small',spot.cpmBenchmark.basis+' · '+currency(spot.cpmBenchmark.cents)+' CPM'));
+    if(spot.pricingReview)source.append(element('small',spot.pricingReview));
     if (spot.onPriorOrder) identity.append(element('span',priorYear+' order','prior-order'));
     if (spot.priorRateSource) source.append(element('small',priorYear+' order · '+spot.priorRateSource));
     identity.append(source);
@@ -335,6 +339,16 @@ function renderMix(mix:Mix) {
     list.append(row);
   }
   root.append(element('h2',mix.market.name+' proposed mix'),list);
+  if(mix.expandedTv?.length){
+    const expanded=element('details');
+    expanded.append(element('summary','Expanded TV day comparisons'));
+    for(const entry of mix.expandedTv){
+      const base=mix.selected.find(spot=>spot?.id===entry.baseId), added=mix.selected.find(spot=>spot?.id===entry.addedId);
+      if(base&&added)expanded.append(element('p',base.station+' · '+base.slot+' + '+added.slot+' · '+
+        currency(entry.originalCpm)+' → '+currency(entry.expandedCpm)+' CPM at '+currency(entry.assumedRate)+' per spot. Confirm the expanded rate.'));
+    }
+    root.append(expanded);
+  }
   if (mix.radioCost) root.append(element('p','Proposed radio spend '+currency(mix.radioCost)+
     (mix.radioBudget===null?' · Allocation needs verification':' of '+currency(mix.radioBudget))));
   if (mix.savedLines.length) {
@@ -479,6 +493,21 @@ function renderSpots() {
     'News and sports first by impressions per spot, with up to 15 TV and 10 radio spots.','muted'));
   if (list.length) root.append(offerTable(data,list,page==='tv'));
   else root.append(element('p',data.market.flight?'No matching broadcast offers were found.':'Add flight dates in Final Fore to compare applicable quotes.'));
+  if(data.previousBuys?.length){
+    const history=element('details');
+    const rows=element('ul');
+    for(const buy of data.previousBuys)rows.append(element('li',`${buy.station} · ${buy.program} · ${buy.source}`));
+    history.append(element('summary','Prior-year buys ('+data.previousBuys.length+')'),rows);
+    root.append(history);
+  }
+  if(data.hourlyRadio?.some(hour=>hour.stations.length)){
+    const ranker=element('details');
+    const rows=element('ul');
+    for(const hour of data.hourlyRadio)rows.append(element('li',hour.window+' · '+(hour.stations.map(station=>
+      `${station.station} ${count(station.impressions)} (${station.basis})`).join(' · ')||'No matched hourly evidence')));
+    ranker.append(element('summary','Radio station ranks by hour'),rows);
+    root.append(ranker);
+  }
   const footer=element('div',undefined,'controls');
   if (list.some(spot=>spot.medium==='Radio')||data.offers.some(spot=>spot.medium==='Radio'&&chosen.ids.includes(spot.id))) {
     const label=element('label','Radio market pattern ');

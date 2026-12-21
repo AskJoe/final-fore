@@ -12,13 +12,15 @@ import type { OrderRuntime } from '../orders/runtime';
 import { broadcastOrderResearch } from '../orders/sources';
 import { stationBooks } from '../orders/station-books';
 import { spring } from '../../app/campaign/workbook/spring';
+import {broadcastCallsign as callsign,indexRadioBooks,matchedRadioWindow,radioClockHour as wholeHour} from '../orders/broadcast-radio-evidence';
 import { validOrderDate, type OrderDocument } from '../orders/store';
 import { verifiedInputs } from '../orders/verified-inputs';
-import { broadcastShortlist,isNewsOrSports } from '../orders/broadcast-shortlist';
+import { broadcastShortlist,excludedRadioFormat,isNewsOrSports } from '../orders/broadcast-shortlist';
 import { campaignKey } from '../service';
 import { StorageError } from '../store';
 import type { CampaignScope } from './campaign-scope';
 import { canonicalDigest } from './digest';
+import { comparableCpm,compareSopPrice,expandedDaysCpm } from './sop-pricing';
 import {
   campaignBuyingRules, coversFlight, intersectFlight, planMix, rankSpots,
   type Flight, type MediaFilter, type RadioPattern, type RadioStrategy, type Spot,
@@ -51,7 +53,6 @@ function budgetedMedia(channels: Record<string,unknown> | undefined, media: 'bro
 }
 const empty: OrderDocument = { number:'', date:'', clientName:'', vendor:'', rep:'', buyer:'', buyerEmail:'', billing:'', terms:'', start:'', end:'', notes:'', lines:[] };
 const ratingDemo = (value:string) => value.toLowerCase().replace(/[^a-z0-9]/g,'').replace(/^(?:cs)?(?:adults|a)?(?=\d)/,'');
-const wholeHour = (minute:number) => ((minute/60)%12||12)+(minute<720?'a':'p');
 
 function flightDates(start: unknown, end: unknown): Flight | null {
   return typeof start === 'string' && typeof end === 'string' && validOrderDate(start) && validOrderDate(end) && start <= end ? { start, end } : null;
@@ -188,12 +189,23 @@ export class CampaignPlanner {
       },
     }).cards : [];
     const priorMarch = /march|\bmar\b/i.test(policy.effective.ratingPeriod??'');
-    const radioStations = [...new Set(cards.filter(card=>card.medium==='Radio'&&!card.id.startsWith('saved:')&&card.days.length&&card.audience)
-      .flatMap(card=>card.station.match(/^[WK][A-Z]{2,4}(?=-|\b)/)?.[0]??[]))];
-    const radioRatings = !identities && priorMarch && scope.clientId==='epic3' && scope.year===2027
-      ? await stationBooks(admin,scope.marketId,radioStations) : [];
+    const radioRatings=priorMarch&&scope.clientId==='epic3'&&scope.year===2027&&input.media!=='TV'
+      ? await stationBooks(admin,scope.marketId,null):[];
+    const radioBooks=indexRadioBooks(radioRatings);
+    const radioFormats=new Map(cards.filter(card=>card.medium==='Radio'&&card.genre).map(card=>[callsign(card.station),card.genre]));
+    const hourlyRadio=Array.from({length:13},(_,index)=>{
+      const start=360+60*index,window=wholeHour(start)+'-'+wholeHour(start+60);
+      const stations=[...radioBooks].flatMap(([station,book])=>{
+        const format=radioFormats.get(station)??'';
+        if(excludedRadioFormat(format))return [];
+        const result=spring(book,scope.year,{placement:station+' · M-F '+window,group:'Radio',spots:1,gross:0});
+        return result.imps?[{station,format,impressions:result.imps,basis:result.basis}]:[];
+      }).sort((a,b)=>b.impressions-a.impressions||a.station.localeCompare(b.station));
+      return {window,stations:stations.filter((station,index)=>index<6||station.impressions>=1000&&
+        /\b(?:news|sports)\b/i.test(station.format))};
+    });
     const candidates: Spot[] = cards.flatMap(card => {
-      if (card.id.startsWith('saved:') || !card.audience || card.invalidQuoteDates || (allowed && !allowed.includes(card.medium))) return [];
+      if (card.id.startsWith('saved:') || card.invalidQuoteDates || (allowed && !allowed.includes(card.medium))) return [];
       const quoteStart=card.quoteStart??null, quoteEnd=card.quoteEnd??null;
       if (quoteStart && quoteEnd && !intersectFlight(flight, quoteStart, quoteEnd)) return [];
       const linked = savedBroadcast.filter(line => identities&&saved
@@ -205,28 +217,35 @@ export class CampaignPlanner {
         return (!identities||!!card.researchRowId&&line.source?.researchRowId===card.researchRowId) &&
           proof && proof.lineId === line.id && proof.rate === approval?.rate && coversFlight(flight, proof.start, proof.end);
       })?.rateApproval;
-      const rate = rateApproval?.rate ?? card.rate;
       const priorCpm = card.priorCpm ?? null;
+      const rate = rateApproval?.rate ?? card.rate;
       const matchingAudience = Boolean(policy.effective.audience && card.ratingDemo &&
         ratingDemo(policy.effective.audience.split('(')[0])===ratingDemo(card.ratingDemo));
-      const radio = card.medium==='Radio' && radioRatings.length && card.start%60===0 && card.end%60===0 && card.end<=1140
-        ? spring(radioRatings,scope.year,{placement:card.station+' · M-F '+wholeHour(card.start)+'-'+wholeHour(card.end),
-          group:'Radio',spots:1,gross:rate??0}) : null;
+      const station=callsign(card.station);
+      const book=radioBooks.get(station)??[];
+      const radio=card.medium==='Radio'?matchedRadioWindow(radioBooks,scope.year,{...card,rate}):null;
       const tvBook = matchingAudience && priorMarch &&
         new RegExp('^(?:CS|Comscore|Nielsen)[ -]Mar[ /-]'+(scope.year-1)+'$','i').test(card.book);
       const ratingVerified = card.medium==='TV' ? tvBook : Boolean(radio && radio.imps);
       const audience = radio && radio.imps ? radio.imps : card.audience;
+      if(!audience)return [];
       const needsNegotiation = !rateApproval && isNewsOrSports(card);
-      const status = card.status === 'Eligible' && coversFlight(flight,quoteStart,quoteEnd) ? 'Eligible' : 'Review';
+      const status = card.days.length&&rate!=null&&coversFlight(flight,quoteStart,quoteEnd)?'Eligible':'Review';
+      const cpm=rate===null?null:Math.round(rate*1000/audience);
+      const pool=history.records.filter(row=>row.payload.media===card.medium&&row.payload.format===card.format).map(row=>row.payload);
+      const benchmark=comparableCpm(priorCpm,pool.filter(row=>callsign(row.station)===station&&station!==''),pool);
+      const comparable=compareSopPrice({rate,priorRate:card.priorRate??null,cpm:ratingVerified?cpm:null,priorCpm});
       return [{ id:card.id,slotId:card.slotId,quoteRowId:card.researchRowId,station:card.station,program:card.program || card.slot,genre:card.genre,medium:card.medium,slot:card.slot,
         format:card.format??'', days:card.days, start:card.start, end:card.end, audience,
-        rate, cpm:rate===null?null:Math.round(rate*1000/audience), priorRate:card.priorRate??null, priorCpm,
+        rate,cpm, priorRate:card.priorRate??null, priorCpm,
         negotiationRate:null, needsNegotiation, approved:!!rateApproval, status,
         quoteStart,quoteEnd,source:card.sourceName??'Broadcast research',locator:card.locator??'',
         book:radio && radio.imps?radio.basis:card.book,quality:2,onOrder:!!linked.length,ratingVerified,
+        sourceType:card.sourceType,ratingsEvidence:ratingVerified?'Matched':(book.length||card.ratingDemo||card.book)?'Submitted, unsuitable':'No matching submission',
+        priceAction:comparable.action,pricingReview:comparable.reason,...(benchmark&&{cpmBenchmark:benchmark}),
         ...(card.onPriorOrder&&{onPriorOrder:true}),
         ...(card.priorRateSource&&{priorRateSource:card.priorRateSource}),
-        quotedSpotsPerWeek:card.quotedSpotsPerWeek??null,cpmTargetRate:null }];
+        quotedSpotsPerWeek:card.quotedSpotsPerWeek??null,cpmTargetRate:benchmark&&ratingVerified?Math.floor(benchmark.cents*audience/1000):null }];
     });
     const shortlist=broadcastShortlist(candidates,flight);
     const offers = enabled ? [...(input.media==='Radio'?[]:shortlist.tv),...(input.media==='TV'?[]:shortlist.radio)] :
@@ -245,6 +264,10 @@ export class CampaignPlanner {
     return {
       market:{...market,flight,orderRevision:saved?.revision??null}, campaign:{id:campaign.id,revision:campaign.revision,name:campaign.name,year:scope.year},
       media:input.media, offers, tvNegotiation, savedLines,
+      hourlyRadio,
+      previousBuys:priorPlacements.records.filter(row=>input.media==='Both'||row.payload.media===input.media).map(row=>({
+        id:row.id,source:row.source_ref,...row.payload,
+      })),
       negotiations,negotiationNeedsVerification:needsVerification, rules:enabled?campaignBuyingRules:[],
       offerRevision:canonicalDigest({offers,tvNegotiation,policy:policy.effective,...(identities&&{slotCatalogRevision:identities.revision})}),
       libraryRevision:library.client?.revision??null, enabled, policy:policy.effective,
@@ -266,13 +289,25 @@ export class CampaignPlanner {
     const selected = [...new Set(input.ids)].map(id=>visible.get(id));
     check(selected.every(spot=>spot!==undefined), 'One or more offers changed. Reload the market and check your selection.');
     const flags=Object.fromEntries(selected.flatMap(spot=>!spot.approved&&input.flags[spot.id]>0?[[spot.id,input.flags[spot.id]]]:[]));
+    const expandedTv=selected.flatMap(base=>{
+      if(base.medium!=='TV'||base.rate===null||!base.ratingVerified||!base.days.length||!callsign(base.station))return [];
+      const variants=selected.filter(extra=>extra.id!==base.id&&extra.medium==='TV'&&extra.ratingVerified&&extra.days.length&&
+        callsign(extra.station)===callsign(base.station)&&extra.format===base.format&&extra.start===base.start&&extra.end===base.end&&
+        extra.days.every(day=>!base.days.includes(day)));
+      return variants.flatMap(extra=>{
+        const compare=expandedDaysCpm(base.rate!,[{count:base.days.length,impressionsPerSpot:base.audience},
+          {count:extra.days.length,impressionsPerSpot:extra.audience}]);
+        return compare?[{baseId:base.id,addedId:extra.id,assumedRate:base.rate!,originalCpm:base.cpm,
+          expandedCpm:compare.cpmCents,expandedImpressions:Math.round(compare.average)}]:[];
+      });
+    });
     return {
       market:result.market, campaign:result.campaign, publishedRulesRevision:result.libraryRevision, flight:result.market.flight, negotiationTargets:flags,
-      rules:result.rules, savedLines:result.savedLines, selected,
+      rules:result.rules, savedLines:result.savedLines, selected,expandedTv,
       ...planMix(selected,result.market.flight,{
         enabled:result.enabled,radioPattern:input.radioPattern,radioStrategy:input.radioStrategy,flags,
         radioBudget:result.market.radioBudget, minRadioMinutes:Math.max(120,result.policy.minimumRadioMinutes??0),
-        minRadioSpots:result.policy.minimumRadioSpotsPerWeek,
+        minRadioSpots:result.policy.minimumRadioSpotsPerWeek,sarahScheduling:result.enabled,
       }),
     };
   }
