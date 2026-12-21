@@ -26,7 +26,7 @@ export async function regionalSheetAccess(id:string) {
     async read(includeChartSpecs=false) {
       try {
         const response=await client.request({url,params:{fields:
-          'namedRanges(namedRangeId,name,range),sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)),charts(chartId,position,spec'+
+          'spreadsheetId,namedRanges(namedRangeId,name,range),sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)),charts(chartId,position,spec'+
             (includeChartSpecs?'':'(altText)')+'))',
         },timeout:15000,retry:false});
         return response.data;
