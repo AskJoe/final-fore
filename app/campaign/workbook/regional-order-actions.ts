@@ -4,7 +4,7 @@ import {check,Conflict,InputError} from '@/lib/domain/types';
 import {StorageError} from '@/lib/store';
 import {regionalSheet,regionalSheetAccess} from '@/lib/order-assistant/regional-sheets';
 import {readRegions} from './regions-actions';
-import {negotiationGridBatch,regionalOrderGridBatch,regionalOrderGridLinks} from './regional-order-grid';
+import {negotiationGridBatch,regionalOrderGridBatch,regionalOrderGridLinks,verifyOrderGridCharts} from './regional-order-grid';
 import {negotiationPicks} from './regions-data';
 import {readMarketRankedSlots} from './view/read';
 
@@ -61,7 +61,9 @@ export async function refreshRegionalOrderGrids(campaign:string,market:string) {
       ...regionalOrderGridBatch(metadata,'Weed Man 2027',snapshot.region,2027,marketRows),
       ...negotiationGridBatch(metadata,snapshot.region,2027,marketRows),
     ]);
-    const links=regionalOrderGridLinks(await sheet.read(),id);
+    const updated=await sheet.read();
+    verifyOrderGridCharts(updated);
+    const links=regionalOrderGridLinks(updated,id);
     return {value:links};
   } catch (error) {
     return {error:error instanceof InputError||error instanceof Conflict||error instanceof StorageError?

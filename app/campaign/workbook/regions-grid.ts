@@ -4,16 +4,16 @@ import type {RankedSlot,RegionsLine,RegionsOffers} from './regions-data';
 export type RegionsMode='current'|'proposed';
 export type RegionsTab=RegionsMode|'negotiations';
 export const negotiationColumns=(year:number)=>['Market','Media','Rank','Station','Program / daypart','Quoted hours','Imps / spot',
-  (year-1)+' paid',year+' price','Increase / spot','Source / row'];
-export const negotiationWidths=[138,63,50,84,180,116,73,84,84,92,178];
+  (year-1)+' paid',year+' price','Increase / spot'];
+export const negotiationWidths=[138,63,50,84,180,116,73,84,84,92];
 export const orderColumns=['Market','Station','Program / daypart','Original','Negotiated','Order','Spots','Order total',
   'Quoted hours','Agreed / used hours','Rate source','File ID / row','Prior year paid','Negotiate to'];
 export const rankedColumns=['Rank','Station','Program / daypart','Imps / spot','Prior year paid','This year’s price',
-  'Negotiate to','Original quote','Quoted hours','Source / row'];
+  'Negotiate to','Original quote','Quoted hours'];
 export const rankedHeadings=(medium:'TV'|'Radio')=>[medium+' rank',...rankedColumns.slice(1)];
 export const columns=[...orderColumns,...rankedHeadings('TV'),...rankedHeadings('Radio'),'Frankie’s rationale'];
 const orderWidths=[145,111,208,94,106,98,65,108,163,167,180,119,112,112];
-const rankedWidths=[64,88,177,77,86,86,84,83,115,145];
+const rankedWidths=[64,88,177,77,86,86,84,83,115];
 export const widths=[...orderWidths,...rankedWidths,...rankedWidths,600];
 export const modeLabel={current:'Current order',proposed:'Frankie’s Proposed Order'};
 export const rankDescription='Up to 15 TV and 10 radio spots per market. Orange marks news and sports to negotiate. Each list starts with those picks, then fills the remaining spots by impressions per spot.';
@@ -63,8 +63,4 @@ export function placementPricing(line:RegionsLine,options:RegionsOffers|undefine
     priorLabel:!historical?.slotId&&options?.slotCatalogRevision?'Review slot link':'',
     priorSource:historical?.priorRateSource,targetLabel:line.rateApproval?'Approved':prior!=null&&ask!=null?'No increase':'',
   };
-}
-
-export function rankedSource(slot:RankedSlot) {
-  return [slot.sourceName,fileRow(slot.source,slot.locator)].filter(Boolean).join(' · ');
 }

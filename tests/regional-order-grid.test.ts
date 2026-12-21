@@ -32,8 +32,21 @@ test('Mid order tabs export different order revisions and preserve published rat
   assert.equal(updates[0].rows[4].values[12].note,'Signed purchase order · row 59');
   assert.equal(updates[1].rows[4].values[12].userEnteredValue?.stringValue,'Review slot link');
   assert.equal(updates[1].rows[4].values[18].userEnteredValue?.numberValue,125);
-  assert.match(String(updates[1].rows[4].values[34].userEnteredValue?.formulaValue),/Market rationales'!A4:E4/);
-  assert.equal(requests.filter(request=>'addChart' in request).length,2);
+  const rationale=updates[1].rows[3].values.findIndex(cell=>cell.userEnteredValue?.stringValue==='Frankie’s rationale');
+  assert.match(String(updates[1].rows[4].values[rationale].userEnteredValue?.formulaValue),/Market rationales'!B4/);
+  assert.match(String(updates[1].rows[7].values[rationale+1].userEnteredValue?.formulaValue),/Market rationales'!B8/);
+  assert.match(String(updates[1].rows[7].values[rationale+2].userEnteredValue?.formulaValue),/Market rationales'!C8/);
+  const charts=requests.flatMap(request=>'addChart' in request?[request.addChart as {
+    chart:{position:{overlayPosition:{anchorCell:{columnIndex:number;rowIndex:number};offsetXPixels:number;widthPixels:number}}}
+  }]:[]);
+  assert.equal(charts.length,2);
+  const chartColumn=updates[1].rows[3].values.findIndex(cell=>cell.userEnteredValue?.stringValue==='Frankie’s charts');
+  for(const {chart:{position:{overlayPosition:position}}} of charts) {
+    assert.equal(position.anchorCell.columnIndex,chartColumn);
+    assert.equal(position.anchorCell.rowIndex,4);
+    assert.equal(position.offsetXPixels,8);
+    assert.equal(position.widthPixels,650);
+  }
 });
 test('order tab links jump to the selected market and rationale chart updates remain scoped',()=>{
   const existing={sheets:[...originalMeta.sheets,{properties:{sheetId:202702701,title:'Current Order',

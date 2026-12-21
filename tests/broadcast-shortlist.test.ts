@@ -33,7 +33,7 @@ test('both media put news and sports first, then fill to 15 TV and 10 radio',()=
   assert.ok(!result.tv.some(spot=>spot.id==='expired'));
 });
 
-test('both Mid tabs align TV and radio in one row, leave side targets blank, and highlight all ten columns',()=>{
+test('both Mid tabs align TV and radio in one row, leave side targets blank and highlight the full shortlist entries',()=>{
   function slot(id:string,medium:'TV'|'Radio',priorRate:number|null,rate:number,needsNegotiation:boolean):RankedSlot {
     return {id,rank:1,medium,program:'Program '+id,station:'Station '+id,slot:'M–F',audience:4200,rate,quote:rate,
       source:'rep',priorRate,negotiated:null,negotiationTarget:12500,needsNegotiation};
@@ -53,13 +53,14 @@ test('both Mid tabs align TV and radio in one row, leave side targets blank, and
     const headings=tab.rows[3].values;
     const first=tab.rows[4].values;
     assert.equal(headings[14].userEnteredValue?.stringValue,'TV rank');
-    assert.equal(headings[24].userEnteredValue?.stringValue,'Radio rank');
-    assert.equal(headings[34].userEnteredValue?.stringValue,'Frankie’s rationale');
+    assert.equal(headings[23].userEnteredValue?.stringValue,'Radio rank');
+    assert.equal(headings[32].userEnteredValue?.stringValue,'Frankie’s rationale');
+    assert.ok(!headings.some(cell=>cell.userEnteredValue?.stringValue==='Source / row'));
     assert.equal(first[15].userEnteredValue?.stringValue,'Station tv');
-    assert.equal(first[25].userEnteredValue?.stringValue,'Station radio');
+    assert.equal(first[24].userEnteredValue?.stringValue,'Station radio');
     assert.equal(first[18].userEnteredValue?.numberValue,200);
     assert.equal(first[20].userEnteredValue,undefined);
-    assert.equal(first[30].userEnteredValue,undefined);
+    assert.equal(first[29].userEnteredValue,undefined);
   }
   type Fill={range:{startRowIndex:number;endRowIndex:number;startColumnIndex:number;endColumnIndex:number};
     cell:{userEnteredFormat:{backgroundColor?:{red:number;green:number;blue:number}}}};
@@ -68,7 +69,7 @@ test('both Mid tabs align TV and radio in one row, leave side targets blank, and
     return color?.red===1&&color.green===216/255&&color.blue===170/255;
   });
   assert.deepEqual(highlights.map(({range})=>[range.startRowIndex,range.endRowIndex,range.startColumnIndex,range.endColumnIndex]),
-    [[4,5,14,24],[4,5,24,34],[4,5,14,24],[4,5,24,34]]);
+    [[4,5,14,23],[4,5,23,32],[4,5,14,23],[4,5,23,32]]);
 });
 
 test('the Negotiations tab includes each flagged pick and calculates positive per-spot differences only',()=>{

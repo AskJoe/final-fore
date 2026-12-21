@@ -1,8 +1,9 @@
 import {createHash} from 'node:crypto';
 import {z} from 'zod/v4';
 import {InputError} from '@/lib/domain/types';
+import {rationaleMetricOrder} from '@/lib/order-assistant/order-rationale';
 import {columns,modeLabel,negotiationColumns,negotiationOrange,negotiationWidths,orderColumns,placementPricing,rankDescription,rankLabel,
-  rankedColumns,rankedPanels,rankedSource,widths,type RegionsMode,type RegionsTab} from './regions-grid';
+  rankedColumns,rankedPanels,widths,type RegionsMode,type RegionsTab} from './regions-grid';
 import {negotiationPicks,rateIncrease,type RegionalMarketOffers,type RegionsLine,type RegionsMarket,type RegionsOffers} from './regions-data';
 
 const orderTabs={current:{id:202702701,title:'Current Order'},proposed:{id:202702702,title:'Frankie Draft'}} as const;
@@ -17,13 +18,17 @@ const amber={red:1,green:.941,blue:.776};
 const orangeChannels=negotiationOrange.slice(1).match(/../g)!.map(channel=>parseInt(channel,16)/255);
 const orange={red:orangeChannels[0],green:orangeChannels[1],blue:orangeChannels[2]};
 const white={red:1,green:1,blue:1};
-const headings=[...columns,'Frankie’s charts'];
+const rationaleWidth=4;
+const headings=[...columns,'','','','Frankie’s charts',''];
 const totalColumns=headings.length;
 const tvStart=orderColumns.length;
 const radioStart=tvStart+rankedColumns.length;
 const rationaleStart=radioStart+rankedColumns.length;
-const sourceColumnWidths:Partial<Record<number,number>>={10:210,11:250,[radioStart-1]:270,[rationaleStart-1]:270};
-const sheetWidths=[...widths,610].map((width,index)=>sourceColumnWidths[index]??width);
+const chartColumn=rationaleStart+rationaleWidth;
+const chartWidth=650;
+const sheetWidths=[...widths.slice(0,-1),218,138,145,124,chartWidth+24,128];
+sheetWidths[10]=210;
+sheetWidths[11]=250;
 const maxChartRows=33;
 const currency={type:'CURRENCY',pattern:'$#,##0.00'};
 const range=(sheetId:number,startRowIndex:number,endRowIndex:number,startColumnIndex:number,endColumnIndex:number)=>
@@ -42,7 +47,14 @@ const cell=(value?:string|number|null,note?:string):Cell=>({
 const price=(value?:number|null,empty='',note?:string)=>cell(value==null?empty:value/100,note);
 const gridSchema=z.object({sheetId:z.number().int().default(0),startRowIndex:z.number().int().nonnegative().default(0),
   endRowIndex:z.number().int().positive(),startColumnIndex:z.number().int().nonnegative().default(0),endColumnIndex:z.number().int().positive()});
-const chartSchema=z.object({chartId:z.number().int(),spec:z.object({altText:z.string().optional()}).passthrough()});
+const chartSchema=z.object({
+  chartId:z.number().int(),
+  spec:z.object({altText:z.string().optional()}).passthrough(),
+  position:z.object({overlayPosition:z.object({anchorCell:z.object({
+    columnIndex:z.number().int().default(0),rowIndex:z.number().int().default(0),sheetId:z.number().int().default(0),
+  }),offsetXPixels:z.number().int().default(0),offsetYPixels:z.number().int().default(0),
+    widthPixels:z.number().int(),heightPixels:z.number().int()}).optional()}).optional(),
+});
 const metadataSchema=z.object({namedRanges:z.array(z.object({namedRangeId:z.string(),name:z.string(),range:gridSchema})).default([]),
   sheets:z.array(z.object({properties:z.object({sheetId:z.number().int(),title:z.string(),
     gridProperties:z.object({rowCount:z.number().int(),columnCount:z.number().int()})}),
@@ -89,23 +101,39 @@ function rankedRow(slot:RegionsOffers['ranked'][number],useSlotIds:boolean):Cell
   return [cell(rankLabel(slot)+(slot.needsNegotiation?'\nNeeds negotiation':'')),cell(slot.station),cell(slot.program||slot.slot),cell(slot.audience??'—'),
     price(slot.priorRate,!slot.slotId&&useSlotIds?'Review slot link':'',slot.priorRateSource),price(slot.rate),
     {},
-    price(slot.quote),cell(slot.slot||'—'),cell(rankedSource(slot),slot.locator)];
+    price(slot.quote),cell(slot.slot||'—')];
 }
 function totals(label:string,rows:RegionsLine[]):Cell[] {
   const spots=rows.reduce((sum,line)=>sum+(line.quantity??0),0);
   const total=rows.reduce((sum,line)=>sum+(line.total??0),0);
   return [cell(label),{},{},{},{},{},cell(rows.some(line=>line.quantity==null)?spots+' + TBD':spots),price(total)];
 }
-function publishedRationaleRows(metadata:Metadata,market:string):Cell[] {
+type RationaleRow={cells:Cell[];wide?:boolean;heading?:boolean};
+function publishedRationaleRows(metadata:Metadata,market:string):RationaleRow[] {
   const published=metadata.namedRanges.find(item=>item.name===rationaleName(market));
   const original=metadata.sheets.find(item=>item.properties.sheetId===published?.range.sheetId);
   if(!published||!original)return [];
   const name="'"+original.properties.title.replaceAll("'","''")+"'";
-  const length=published.range.endRowIndex-published.range.startRowIndex-1;
-  return Array.from({length:Math.min(length,maxChartRows)},(_,index)=>{
-    const row=published.range.startRowIndex+index+2;
-    return {userEnteredValue:{formulaValue:'=TEXTJOIN(" · ",TRUE,'+name+'!A'+row+':E'+row+')'}};
-  });
+  if(published.range.endRowIndex-published.range.startRowIndex<33)return [];
+  const first=published.range.startRowIndex+2;
+  const ref=(index:number,column:string)=>name+'!'+column+(first+index);
+  const formula=(expression:string):Cell=>({userEnteredValue:{formulaValue:'='+expression}});
+  const value=(index:number,column:string)=>formula('IF('+ref(index,column)+'="","",'+ref(index,column)+')');
+  const wide=(entry:Cell,heading=false):RationaleRow=>({cells:[entry],wide:true,heading});
+  const details=(index:number,glue:string)=>formula('TEXTJOIN("'+glue+'",TRUE,'+ref(index,'A')+':'+('B'+(first+index))+')');
+  return [
+    wide(formula('TEXTJOIN(" · ",TRUE,'+ref(0,'A')+','+ref(0,'B')+')'),true),
+    wide(formula('TEXTJOIN(CHAR(10),TRUE,'+ref(1,'B')+','+ref(2,'A')+','+ref(2,'B')+')')),
+    {cells:['Metric','Current Order','Frankie Draft','Change'].map(label=>cell(label)),heading:true},
+    ...rationaleMetricOrder.map((key,index)=>({cells:[value(index+4,'A'),value(index+4,'B'),value(index+4,'C'),
+      key==='impressions'?value(9,'B'):key==='cpm'?value(9,'D'):{}]})),
+    wide(details(10,' · ')),
+    wide(value(11,'A'),true),
+    ...Array.from({length:8},(_,index)=>wide(details(index+12,'. '))),
+    wide(value(20,'A'),true),
+    ...Array.from({length:10},(_,index)=>wide(details(index+21,' '))),
+    wide(details(31,' · ')),
+  ];
 }
 
 function mirroredCharts(metadata:Metadata,tab:number,area:GridRange,market:string,charts:Chart[]) {
@@ -119,10 +147,12 @@ function mirroredCharts(metadata:Metadata,tab:number,area:GridRange,market:strin
     if(owning&&(owning.properties.sheetId!==tab||owning.charts.find(entry=>entry.chartId===chartId)?.spec.altText!==description))
       throw new InputError('An existing chart uses a reserved order-grid ID.');
     const spec={...chart.spec,altText:description};
-    const position={overlayPosition:{anchorCell:{sheetId:tab,rowIndex:area.startRowIndex+(type==='spots'?9:0),
-      columnIndex:area.endColumnIndex-1},widthPixels:590,heightPixels:325}};
+    const position={overlayPosition:{anchorCell:{sheetId:tab,rowIndex:area.startRowIndex+(type==='spots'?11:0),
+      columnIndex:area.endColumnIndex===totalColumns?chartColumn:area.endColumnIndex-1},
+      offsetXPixels:8,offsetYPixels:8,widthPixels:area.endColumnIndex===totalColumns?chartWidth:590,
+      heightPixels:type==='spots'?408:320}};
     return owning?[{updateChartSpec:{chartId,spec}},
-      {updateEmbeddedObjectPosition:{objectId:chartId,newPosition:position,fields:'anchorCell,widthPixels,heightPixels'}}]:
+      {updateEmbeddedObjectPosition:{objectId:chartId,newPosition:position,fields:'anchorCell,offsetXPixels,offsetYPixels,widthPixels,heightPixels'}}]:
       [{addChart:{chart:{chartId,spec,position}}}];
   });
 }
@@ -134,6 +164,32 @@ export function mirrorPublishedRationaleCharts(raw:unknown,market:string,charts:
     const area=metadata.namedRanges.find(item=>item.name===marketName(mode,market)&&item.range.sheetId===tab.id)?.range;
     return area?mirroredCharts(metadata,tab.id,area,market,charts):[];
   });
+}
+
+export function verifyOrderGridCharts(raw:unknown) {
+  const metadata=metadataSchema.parse(raw);
+  for(const mode of modes) {
+    const tab=orderTabs[mode];
+    const sheet=metadata.sheets.find(item=>item.properties.sheetId===tab.id);
+    for(const report of metadata.namedRanges.filter(item=>item.range.sheetId===tab.id&&item.name.startsWith('ff_grid_'+mode+'_'))) {
+      for(const type of ['performance','spots'] as const) {
+        const market=report.name.slice(('ff_grid_'+mode+'_').length);
+        const suffix=' '+type+' chart';
+        const published=metadata.sheets.flatMap(item=>item.charts).find(chart=>{
+          const label=chart.spec.altText;
+          return label?.startsWith('Final Fore ')&&label.endsWith(suffix)&&
+            key(label.slice('Final Fore '.length,-suffix.length))===market;
+        });
+        if(!published)continue;
+        const description='Final Fore order grid '+tab.id+' '+published.spec.altText!.slice('Final Fore '.length);
+        const position=sheet?.charts.find(item=>item.spec.altText===description)?.position?.overlayPosition;
+        if(!position||position.anchorCell.sheetId!==tab.id||position.anchorCell.columnIndex!==chartColumn||
+            position.anchorCell.rowIndex!==report.range.startRowIndex+(type==='spots'?11:0)||
+            position.widthPixels+position.offsetXPixels>sheetWidths[chartColumn])
+          throw new InputError('The tabs were updated, but Google did not verify the chart placement for '+tab.title+'.');
+      }
+    }
+  }
 }
 
 export function regionalOrderGridBatch(raw:unknown,name:string,region:string,year:number,markets:RegionalMarketOffers[]) {
@@ -161,10 +217,11 @@ export function regionalOrderGridBatch(raw:unknown,name:string,region:string,yea
             index===0?[cell(!offers||offers.unavailable.includes(medium)?medium+' research unavailable.':'No ranked '+medium+' slots with estimated impressions.')]:[];
           return Array.from({length:rankedColumns.length},(_,i)=>panel[i]??{});
         });
+        const report=rationale[index]?.cells??(index===0&&!rationale.length?[cell('No rationale published.')]:[]);
         return [...Array.from({length:orderColumns.length},(_,i)=>left[i]??{}),...panels,
-          rationale[index]??(index===0?cell('No rationale published.'):{}),{}];
+          ...Array.from({length:rationaleWidth},(_,i)=>report[i]??{}),{},{}];
       });
-      return {market:market.id,rows,order,tv,radio};
+      return {market:market.id,rows,order,tv,radio,rationale,savedRationale:market.rationale};
     });
     const rows:Cell[][]=[
       [{},cell(name+' / '+region+' broadcast rates · '+modeLabel[mode])],
@@ -180,6 +237,7 @@ export function regionalOrderGridBatch(raw:unknown,name:string,region:string,yea
       tab?{updateSheetProperties:{properties:{sheetId:id,gridProperties},
         fields:'gridProperties(rowCount,columnCount,frozenRowCount,frozenColumnCount,hideGridlines)'}}:
         {addSheet:{properties:{sheetId:id,title,gridProperties}}},
+      ...(tab?[{unmergeCells:{range:range(id,4,dataRows,rationaleStart,chartColumn)}}]:[]),
       values(id,0,rows),
       ...(dataRows>rows.length?[{updateCells:{range:range(id,rows.length,dataRows,0,totalColumns),
         rows:[],fields:'userEnteredValue,note'}}]:[]),
@@ -196,7 +254,7 @@ export function regionalOrderGridBatch(raw:unknown,name:string,region:string,yea
         textFormat:{fontFamily:'Arial',fontSize:10,bold:true,foregroundColor:white}}),
       format(range(id,3,4,4,5),{backgroundColor:green}),
       format(range(id,4,rows.length,5,6),{backgroundColor:pale}),
-      format(range(id,4,rows.length,rationaleStart,totalColumns),{backgroundColor:stripe,verticalAlignment:'TOP'}),
+      format(range(id,4,rows.length,rationaleStart,totalColumns),{backgroundColor:stripe,verticalAlignment:'TOP',horizontalAlignment:'LEFT'}),
     ];
     if(!tab)for(let row=0;row<3;row++)requests.push({mergeCells:{range:range(id,row,row+1,1,totalColumns),mergeType:'MERGE_ALL'}});
     let next=4;
@@ -210,6 +268,18 @@ export function regionalOrderGridBatch(raw:unknown,name:string,region:string,yea
       requests.push(format(range(id,next,next+1,0,1),{backgroundColor:pale,
         textFormat:{fontFamily:'Arial',fontSize:10,bold:true,foregroundColor:textColor}}));
       if(block.order.length)requests.push(format(range(id,next+block.order.length,next+block.order.length+1,0,tvStart),{backgroundColor:pale}));
+      for(const [offset,report] of block.rationale.entries()) {
+        const area=range(id,next+offset,next+offset+1,rationaleStart,chartColumn);
+        if(report.wide)requests.push({mergeCells:{range:area,mergeType:'MERGE_ALL'}});
+        if(report.heading)requests.push(format(area,{backgroundColor:pale,textFormat:{fontFamily:'Arial',fontSize:10,bold:true,foregroundColor:textColor}}));
+        if(!report.wide)requests.push(format(range(id,next+offset,next+offset+1,rationaleStart+1,chartColumn),
+          {horizontalAlignment:'RIGHT'}));
+        const reason=offset>=10&&offset<18?block.savedRationale?.reasons[offset-10]:undefined;
+        const verification=offset>=19&&offset<29?block.savedRationale?.verification[offset-19]:undefined;
+        const length=offset===0?block.savedRationale?.summary.length??0:reason?reason.title.length+reason.detail.length:verification?.length??0;
+        const height=12+15*Math.ceil(length/92);
+        if(height>52)requests.push(size(id,'ROWS',next+offset,next+offset+1,height));
+      }
       for(const [offset,row] of block.rows.entries()) {
         for(const [column,color] of [[4,greenFill],[13,amber]] as const)
           if(row[column]?.userEnteredValue?.numberValue!=null)
@@ -238,7 +308,6 @@ export function negotiationGridBatch(raw:unknown,region:string,year:number,marke
   const entries=markets.flatMap(({market,offers})=>negotiationPicks(offers).map(slot=>[
     cell(market.title),cell(slot.medium),cell(slot.rank),cell(slot.station),cell(slot.program||slot.slot),cell(slot.slot),
     cell(slot.audience),price(slot.priorRate,'',slot.priorRateSource),price(slot.rate),price(rateIncrease(slot)),
-    cell(rankedSource(slot),slot.locator),
   ]));
   const rows=[[cell(region+' broadcast negotiations')],headers.map(label=>cell(label)),...entries];
   const rowCount=Math.max(rows.length,tab?.properties.gridProperties.rowCount??0);
@@ -249,6 +318,8 @@ export function negotiationGridBatch(raw:unknown,region:string,year:number,marke
       fields:'gridProperties(rowCount,columnCount,frozenRowCount,frozenColumnCount,hideGridlines)'}}:
       {addSheet:{properties:{sheetId:id,title,gridProperties}}},
     values(id,0,rows,count),
+    ...(tab&&tab.properties.gridProperties.columnCount>=11?[{updateCells:{range:range(id,1,rowCount,10,11),
+      rows:[],fields:'userEnteredValue,note,userEnteredFormat'}}]:[]),
     ...(rowCount>rows.length?[{updateCells:{range:range(id,rows.length,rowCount,0,count),rows:[],fields:'userEnteredValue,note'}}]:[]),
     ...negotiationWidths.map((width,index)=>size(id,'COLUMNS',index,index+1,width)),
     format(range(id,0,2,0,count),{backgroundColor:navy,wrapStrategy:'WRAP',

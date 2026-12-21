@@ -5,7 +5,7 @@ import {createPortal} from 'react-dom';
 import {ComparisonReport} from './OrderRationale';
 import RationaleSheetAction from './RationaleSheetAction';
 import {columns,modeLabel,negotiationColumns,negotiationOrange,negotiationWidths,orderColumns,placementPricing,rankDescription,
-  rankLabel,rankedColumns,rankedPanels,rankedSource,widths,type RegionsMode,type RegionsTab} from './regions-grid';
+  rankLabel,rankedColumns,rankedPanels,widths,type RegionsMode,type RegionsTab} from './regions-grid';
 import {readRegions} from './regions-actions';
 import {readOrderGridLinks,readRegionalNegotiations,refreshRegionalOrderGrids} from './regional-order-actions';
 import {rateIncrease,type RankedSlot,type RegionsLine,type RegionsMarket,type RegionsOffers} from './regions-data';
@@ -52,7 +52,6 @@ function RankedCells({slot,useSlotIds}:{slot:RankedSlot;useSlotIds:boolean}) {
     <td style={style} className="regions-numeric">{price(slot.rate)}</td>
     <td style={style}/>
     <td style={style} className="regions-numeric">{price(slot.quote)}</td><td style={style}>{slot.slot||'—'}</td>
-    <td style={style} title={slot.locator}>{rankedSource(slot)}</td>
   </>;
 }
 
@@ -155,7 +154,7 @@ function NegotiationTable({region,year,data}:{region:string;year:number;data:Neg
         <td className="regions-numeric">{slot.audience==null?'—':number.format(slot.audience)}</td>
         <td className="regions-numeric" title={slot.priorRateSource}>{price(slot.priorRate)||'—'}</td>
         <td className="regions-numeric">{price(slot.rate)||'—'}</td>
-        <td className="regions-numeric">{price(rateIncrease(slot))}</td><td title={slot.locator}>{rankedSource(slot)}</td>
+        <td className="regions-numeric">{price(rateIncrease(slot))}</td>
       </tr>)}
       {(!market.picks.length||!!market.unavailable.length||market.error)&&<tr>
         <th className="regions-market-col" scope="row">{market.title}</th>
