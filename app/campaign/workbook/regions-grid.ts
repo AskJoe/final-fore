@@ -17,6 +17,24 @@ export const columns=[...orderColumns,...rankedHeadings('TV'),...rankedHeadings(
 const orderWidths=[145,111,208,94,106,98,65,108,163,167,180,119,112,112];
 const rankedWidths=[64,88,177,77,86,86,84,83,115];
 export const widths=[...orderWidths,...rankedWidths,...rankedWidths,600];
+export const midOrderPriceNote=(year:number)=>
+  'Rates are per spot. The '+year+' negotiated rate is blank until there’s a documented agreement. Planned totals and rationale use the rates in each plan.';
+export const midPriceHeadings=(year:number)=>[year+' rep quote',(year-1)+' paid',year+' negotiated rate'];
+export const midOrderHeadings=(year:number)=>[
+  ...orderColumns.slice(0,3),...midPriceHeadings(year),'Spots','Planned total','Quoted hours / dates','Agreed / used hours / flight',
+  ...orderColumns.slice(10,12),
+];
+export const midRankedHeadings=(year:number,medium:'TV'|'Radio')=>[
+  medium+' rank',...rankedColumns.slice(1,4),...midPriceHeadings(year),medium==='Radio'?'Quoted hours / dates':'Quoted hours',
+];
+export const midOrderWidths=[145,111,208,94,106,125,65,108,163,167,210,250];
+export const midRankedWidths=[
+  [64,88,177,77,86,86,125,115],
+  [64,88,205,77,86,86,125,188],
+];
+export const missingPaidRate='The prior-year paid rate is blank because this placement has no verified paid-rate link.';
+export const paidRateNote=(value:number|null|undefined,source:string|undefined,unlinked:boolean)=>
+  value!=null?source:unlinked?missingPaidRate:undefined;
 export const modeLabel={current:'Current order',proposed:'Frankie’s Proposed Order'};
 export const rankDescription='Up to 15 TV and 10 radio spots per market. Orange marks news and sports to negotiate. Each list starts with those picks, then fills the remaining spots by impressions per spot.';
 export const negotiationOrange='#ffd8aa';
@@ -42,6 +60,32 @@ export function rankedProgram(slot:RankedSlot) {
 
 export function rankedHours(slot:RankedSlot) {
   return (slot.medium==='Radio'?hoursAndFlight(slot.slot,slot.quoteStart,slot.quoteEnd):slot.slot)||'—';
+}
+
+export function rankedQuote(slot:RankedSlot) {
+  const note=slot.quoteStart&&slot.quoteEnd&&slot.rate!==slot.quote
+    ?'Rep quote for '+slot.quoteStart+' through '+slot.quoteEnd+(slot.locator?' · '+slot.locator:''):undefined;
+  return {rate:slot.rate??slot.quote,note};
+}
+
+export const documentedNegotiatedRate=(line:RegionsLine)=>line.rateApproval?.rate;
+
+export function rankedAgreements(order:RegionsLine[],pricing?:RegionsOffers['orderPricing']) {
+  const agreements=new Map<string,RegionsLine[]>();
+  for(const line of order){
+    const slotId=pricing?.[line.id]?.slotId;
+    if(!slotId||!line.rateApproval||!line.start||!line.end)continue;
+    const lines=agreements.get(slotId)??[];
+    lines.push(line);
+    agreements.set(slotId,lines);
+  }
+  return (slot:RankedSlot)=>{
+    const {slotId,quoteStart,quoteEnd}=slot;
+    if(!slotId||!quoteStart||!quoteEnd)return undefined;
+    const matches=agreements.get(slotId)?.filter(line=>line.start<=quoteStart&&line.end>=quoteEnd)??[];
+    const rate=matches[0]?.rateApproval?.rate;
+    return matches.every(line=>line.rateApproval?.rate===rate)?rate:undefined;
+  };
 }
 
 function sourceQuote(line:RegionsLine,options:RegionsOffers|undefined,slotId?:string) {

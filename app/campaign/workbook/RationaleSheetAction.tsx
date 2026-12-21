@@ -4,7 +4,9 @@ import {useRef,useState} from 'react';
 import type {WorkingOrderReference} from '@/lib/order-assistant/working-order-store';
 import {updateRationaleSheet} from './regional-sheet-actions';
 
-export default function RationaleSheetAction({reference,savedAt}:{reference:WorkingOrderReference;savedAt:string}) {
+export default function RationaleSheetAction({reference,savedAt,onPublished}:{
+  reference:WorkingOrderReference;savedAt:string;onPublished?:()=>void;
+}) {
   const [busy,setBusy]=useState(false);
   const [result,setResult]=useState<Awaited<ReturnType<typeof updateRationaleSheet>>>();
   const pending=useRef(false);
@@ -13,7 +15,11 @@ export default function RationaleSheetAction({reference,savedAt}:{reference:Work
     pending.current=true;
     setBusy(true);
     setResult(undefined);
-    try { setResult(await updateRationaleSheet(reference,savedAt)); }
+    try {
+      const update=await updateRationaleSheet(reference,savedAt);
+      setResult(update);
+      if(update.value)onPublished?.();
+    }
     catch { setResult({error:'Unable to confirm this Google Sheet update.'}); }
     finally {
       pending.current=false;

@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {z} from 'zod/v4';
 import {InputError} from '../domain/types';
 import {StorageError} from '../store';
-import {rationaleMetricLabels,rationaleMetricOrder,rationaleScopeNames,type SavedRationale} from './order-rationale';
+import {rationaleMetricLabels,rationaleMetricOrder,rationaleScopeNames,type ComparisonScope,type SavedRationale} from './order-rationale';
 
 const visibleColumns=15;
 const reportColumns=5;
@@ -107,6 +107,73 @@ const decisionRows=426;
 const decisionHeadings=['Market','Media','Station','Program / daypart','Schedule','Decision','Basis','Why',
   'Imps / spot','2027 rate in this decision','2026 paid','2027 CPM','Offer / placement ID','Quote ID','Source'];
 const decisionWidths=[175,65,100,220,170,95,170,550,95,100,100,100,200,200,360];
+
+type PublishedCell=Value|boolean;
+type PublishedRows=PublishedCell[][];
+export type PublishedRationale = {
+  summary:string;
+  reasons:string[];
+  verification:string[];
+  decisions:{id:string;station:string;program:string;schedule:string;decision:string;evidence:string;reason:string;source:string}[];
+  currentRevision:number;
+  draftRevision:number;
+  comparison:SavedRationale['comparison'];
+};
+const textValue=(value:PublishedCell|undefined)=>typeof value==='string'?value:'';
+
+export function publishedRationaleReader(raw:unknown,marketIds:string[]) {
+  const metadata=spreadsheetSchema.parse(raw);
+  const sorted=[...marketIds].sort();
+  const hasDecisions=metadata.sheets.some(sheet=>sheet.properties.sheetId===decisionsId&&
+    sheet.properties.title===decisionsTitle&&sheet.properties.gridProperties.rowCount>=1+sorted.length*decisionRows);
+  const markets=sorted.flatMap((id,index)=>{
+    const names=[marketRangeName(id),dataRangeName(id)];
+    if(!names.every(name=>metadata.namedRanges.some(range=>range.name===name)))return [];
+    sectionRanges(metadata,id);
+    const start=2+index*decisionRows;
+    return [{id,names,decisions:hasDecisions?"'Spot decisions'!A"+start+':O'+(start+decisionRows-1):null}];
+  });
+  const ranges=markets.flatMap(market=>[...market.names,...(market.decisions?[market.decisions]:[])]);
+  return {ranges,read(values:PublishedRows[]) {
+    const reports:Record<string,PublishedRationale>={};
+    let index=0;
+    for(const market of markets){
+      const report=publishedRationale(values[index++]??[],values[index++]??[],market.decisions?values[index++]??[]:[]);
+      if(report)reports[market.id]=report;
+    }
+    return reports;
+  }};
+}
+
+function publishedRationale(report:PublishedRows,chart:PublishedRows,decisions:PublishedRows):PublishedRationale|undefined {
+  const summary=textValue(report[1]?.[1]);
+  const scope=Object.entries(rationaleScopeNames).find(([,name])=>name===report[1]?.[0])?.[0] as ComparisonScope|undefined;
+  const revisions=textValue(report[2]?.[1]).match(/^Current order (\d+) · Frankie’s proposed order (\d+)$/);
+  if(!summary||!scope||!revisions)return undefined;
+  const currentRevision=Number(revisions[1]),draftRevision=Number(revisions[2]);
+  const metricNumber=(value:PublishedCell|undefined,currency:boolean)=>{
+    if(typeof value==='number')return currency?Math.round(value*100):value;
+    const digits=textValue(value).replace(/[$,]/g,'');
+    if(!/^\d+(?:\.\d+)?$/.test(digits))return null;
+    return currency?Math.round(Number(digits)*100):Number(digits);
+  };
+  const metrics=rationaleMetricOrder.map((key,index)=>{
+    const currency=key==='cost'||key==='cpm';
+    const current=metricNumber(report[index+5]?.[1],currency),proposed=metricNumber(report[index+5]?.[2],currency);
+    const publishedIndex=chart.slice(1,5).find(([label])=>label===rationaleMetricLabels[key]||key==='cost'&&label==='Planned cost')?.[2];
+    return {key,current,proposed,index:typeof publishedIndex==='number'?publishedIndex:
+      current!==null&&current>0&&proposed!==null?100*proposed/current:null};
+  });
+  const chartOrder=['impressions','spots','cost','cpm','weeklySpots'] as const;
+  const changes=chart.slice(6).flatMap(([label,current,proposed])=>typeof label==='string'&&label&&label!=='No changes in spots by program'
+    ?[{label,current:typeof current==='number'?current:null,proposed:typeof proposed==='number'?proposed:null}]:[]);
+  const spotDecisions=decisions[0]?.[3]==='Draft revision '+draftRevision?decisions.slice(1).flatMap(row=>row[12]&&row[5]
+    ?[{id:textValue(row[12]),station:textValue(row[2]),program:textValue(row[3]),schedule:textValue(row[4]),
+      decision:textValue(row[5]),evidence:textValue(row[6]),reason:textValue(row[7]),source:textValue(row[14])}]:[]):[];
+  return {summary,reasons:report.slice(13,21).map(row=>textValue(row[1])).filter(Boolean),
+    verification:report.slice(22,32).map(row=>textValue(row[1])).filter(Boolean),
+    decisions:spotDecisions,currentRevision,draftRevision,comparison:{scope,metrics:chartOrder.map(key=>metrics.find(metric=>metric.key===key)!),changes}};
+}
 
 export function prepareRationaleSections(raw:unknown,markets:{id:string;title:string}[]) {
   const metadata=spreadsheetSchema.parse(raw);

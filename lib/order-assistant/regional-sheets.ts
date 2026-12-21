@@ -34,6 +34,21 @@ export async function regionalSheetAccess(id:string) {
         throw new StorageError('Unable to read the regional spreadsheet. Check the app’s Google Sheets access.');
       }
     },
+    async readValues(ranges:string[]) {
+      if(!ranges.length)return [];
+      try {
+        const params=new URLSearchParams({valueRenderOption:'UNFORMATTED_VALUE'});
+        for(const range of ranges)params.append('ranges',range);
+        const response=await client.request({url:url+'/values:batchGet?'+params,timeout:15000,retry:false});
+        const {valueRanges}=z.object({valueRanges:z.array(z.object({
+          values:z.array(z.array(z.union([z.string(),z.number(),z.boolean(),z.null()]))).default([]),
+        }))}).parse(response.data);
+        if(valueRanges.length!==ranges.length)throw Error('Incomplete regional spreadsheet response.');
+        return valueRanges.map(range=>range.values);
+      } catch {
+        throw new StorageError('Unable to read the published Mid rationales.');
+      }
+    },
     async write(requests:Record<string,unknown>[]) {
       try { await client.request({url:url+':batchUpdate',method:'POST',data:{requests},timeout:20000,retry:false}); }
       catch { throw new StorageError('The Google Sheet update could not be confirmed. Open the sheet to check before trying again.'); }

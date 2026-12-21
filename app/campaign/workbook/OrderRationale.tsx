@@ -5,15 +5,18 @@ import {compareProposedOrder,rationaleMetricLabels as labels,rationaleMetricOrde
   rationaleScopeNames as scopeName,type RationaleSlotLinks,type SavedRationale} from '@/lib/order-assistant/order-rationale';
 import type {OrderDocument} from '@/lib/orders/store';
 import type {WorkingOrderReference} from '@/lib/order-assistant/working-order-store';
+import type {PublishedRationale} from '@/lib/order-assistant/regional-sheet-layout';
 import {money} from './model';
 import RationaleSheetAction from './RationaleSheetAction';
 
 const values=new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
 const percents=new Intl.NumberFormat('en-US',{maximumFractionDigits:1});
 
-export function ComparisonReport({market,comparison,rationale}:{
-  market:string;comparison:ReturnType<typeof compareProposedOrder>;rationale?:SavedRationale;
+export function ComparisonReport({market,comparison,rationale,published,planned=false}:{
+  market:string;comparison:ReturnType<typeof compareProposedOrder>;rationale?:SavedRationale;published?:PublishedRationale;planned?:boolean;
 }){
+  const report=published??rationale;
+  const label=(key:keyof typeof labels)=>planned&&key==='cost'?'Planned cost':labels[key];
   const chart=comparison.metrics.filter(metric=>metric.key!=='weeklySpots');
   const chartMax=Math.max(100,...chart.map(metric=>metric.index??0));
   const callouts=comparison.metrics.filter(metric=>metric.index!==null&&['impressions','cpm'].includes(metric.key));
@@ -23,12 +26,12 @@ export function ComparisonReport({market,comparison,rationale}:{
     key==='cost'||key==='cpm'?money(value):values.format(value);
   return <div className="wb-rationale-content">
     <h3>{market} · Current order vs. Frankie’s proposed order</h3>
-    <p><strong>{scopeName[comparison.scope]}</strong>{rationale&&' · '+rationale.summary}</p>
+    <p><strong>{scopeName[comparison.scope]}</strong>{report&&' · '+report.summary}</p>
     <figure className="wb-rationale-chart" aria-label="Current and proposed order indexed comparison">
       <figcaption><strong>Campaign performance comparison</strong><small>Current order indexed to 100%</small></figcaption>
       <div className="wb-chart-key"><span>Current order</span><span>Frankie’s proposed order</span></div>
       {chart.map(metric=><div key={metric.key} className="wb-chart-row">
-        <strong>{labels[metric.key]}</strong>
+        <strong>{label(metric.key)}</strong>
         {metric.index===null?<small>{metric.current===0&&metric.proposed!==null?
           display(metric.key,0)+' → '+display(metric.key,metric.proposed):'—'}</small>:<>
           <Bar side="Current" text="100%" size={100/chartMax}/>
@@ -39,14 +42,14 @@ export function ComparisonReport({market,comparison,rationale}:{
     {!!callouts.length&&<div className="wb-rationale-callouts">{callouts.map(metric=>{
       const delta=metric.index!-100;
       return <div key={metric.key}><strong>{delta>0?'+':delta<0?'−':''}{percents.format(Math.abs(delta))}%</strong>
-        <span>{labels[metric.key]}</span></div>;
+        <span>{label(metric.key)}</span></div>;
     })}</div>}
     <table className="wb-rationale-metrics">
       <thead><tr><th scope="col">Metric</th><th scope="col">Current order</th><th scope="col">Frankie’s proposed order</th></tr></thead>
       <tbody>{tableOrder.map(key=>{
         const metric=comparison.metrics.find(item=>item.key===key)!;
         const spots=comparison.metrics.find(item=>item.key==='spots');
-        return <tr key={key}><th scope="row">{labels[key]}</th>
+        return <tr key={key}><th scope="row">{label(key)}</th>
           <td>{display(key,metric.current,spots?.current)}</td><td>{display(key,metric.proposed,spots?.proposed)}</td></tr>;
       })}</tbody>
     </table>
@@ -60,15 +63,16 @@ export function ComparisonReport({market,comparison,rationale}:{
       </div>)}
     </figure>:<p>No changes in spots by program.</p>}
     <h4>What changed and why</h4>
-    {rationale?<ol>{rationale.reasons.map((reason,index)=><li key={index}><strong>{reason.title}</strong> {reason.detail}</li>)}</ol>:
+    {published?<ol>{published.reasons.map((reason,index)=><li key={index}>{reason}</li>)}</ol>:
+      rationale?<ol>{rationale.reasons.map((reason,index)=><li key={index}><strong>{reason.title}</strong> {reason.detail}</li>)}</ol>:
       <p>Frankie hasn’t saved a rationale for this draft.</p>}
-    {!!rationale?.verification.length&&<><h4>Buying decisions</h4>
-      <ul>{rationale.verification.map((item,index)=><li key={index}>{item}</li>)}</ul></>}
-    {!!rationale?.decisions?.length&&<details>
-      <summary>Placement decisions ({rationale.decisions.length})</summary>
+    {!!report?.verification.length&&<><h4>Buying decisions</h4>
+      <ul>{report.verification.map((item,index)=><li key={index}>{item}</li>)}</ul></>}
+    {!!report?.decisions?.length&&<details>
+      <summary>Placement decisions ({report.decisions.length})</summary>
       <table className="wb-rationale-metrics">
         <thead><tr><th>Placement</th><th>Decision</th><th>Evidence and reason</th></tr></thead>
-        <tbody>{rationale.decisions.map(item=><tr key={item.id}>
+        <tbody>{report.decisions.map(item=><tr key={item.id}>
           <th scope="row">{[item.station,item.program,item.schedule].filter(Boolean).join(' · ')}</th>
           <td>{item.decision}</td><td><strong>{item.evidence}</strong><p>{item.reason}</p>{item.source&&<small>{item.source}</small>}</td>
         </tr>)}</tbody>

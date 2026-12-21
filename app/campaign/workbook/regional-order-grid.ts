@@ -2,8 +2,9 @@ import {createHash} from 'node:crypto';
 import {z} from 'zod/v4';
 import {InputError} from '@/lib/domain/types';
 import {rationaleMetricOrder} from '@/lib/order-assistant/order-rationale';
-import {columns,modeLabel,negotiationColumns,negotiationOrange,negotiationWidths,orderColumns,placementPricing,rankDescription,rankLabel,
-  rankedColumns,rankedHours,rankedPanels,rankedProgram,widths,type RegionsMode,type RegionsTab} from './regions-grid';
+import {columns,documentedNegotiatedRate,midOrderHeadings,midOrderPriceNote,midRankedHeadings,modeLabel,negotiationColumns,
+  negotiationOrange,negotiationWidths,orderColumns,paidRateNote,placementPricing,rankDescription,rankLabel,rankedAgreements,
+  rankedColumns,rankedHours,rankedPanels,rankedProgram,rankedQuote,widths,type RegionsMode,type RegionsTab} from './regions-grid';
 import {negotiationPicks,rateIncrease,type RegionalMarketOffers,type RegionsLine,type RegionsMarket,type RegionsOffers} from './regions-data';
 
 const orderTabs={current:{id:202702701,title:'Current Order'},proposed:{id:202702702,title:'Frankie Draft'}} as const;
@@ -46,16 +47,15 @@ const cell=(value?:string|number|null,note?:string):Cell=>({
   ...(note&&{note}),
 });
 const price=(value?:number|null,empty='',note?:string)=>cell(value==null?empty:value/100,note);
-const missingPaidRate='The prior-year paid rate is blank because this placement has no verified paid-rate link.';
 const paidRate=(value:number|null|undefined,source:string|undefined,unlinked:boolean)=>
-  price(value,'',value!=null?source:unlinked?missingPaidRate:undefined);
+  price(value,'',paidRateNote(value,source,unlinked));
 
 function orderGridHeadings(year:number) {
-  const pricing=[year+' rep quote',(year-1)+' paid',year+' negotiated rate'];
-  const ranked=(medium:'TV'|'Radio')=>[medium+' rank',...rankedColumns.slice(1,4),...pricing,'Quote source rate',
-    medium==='Radio'?'Quoted hours / dates':'Quoted hours'];
-  return [...orderColumns.slice(0,3),...pricing,'Spots','Planned total','Quoted hours / dates','Agreed / used hours / flight',
-    ...orderColumns.slice(10,12),'Planning rate (hidden)','Previous comparison (hidden)',...ranked('TV'),...ranked('Radio'),
+  const ranked=(medium:'TV'|'Radio')=>{
+    const headings=midRankedHeadings(year,medium);
+    return [...headings.slice(0,-1),'Quote source rate',headings.at(-1)!];
+  };
+  return [...midOrderHeadings(year),'Planning rate (hidden)','Previous comparison (hidden)',...ranked('TV'),...ranked('Radio'),
     columns.at(-1)!,'','','','Frankie’s charts',''];
 }
 const gridSchema=z.object({sheetId:z.number().int().default(0),startRowIndex:z.number().int().nonnegative().default(0),
@@ -108,38 +108,19 @@ function values(id:number,start:number,rows:Cell[][],columnCount=totalColumns):R
 function orderRow(market:RegionsMarket,line:RegionsLine,mode:RegionsMode,offers?:RegionsOffers):Cell[] {
   const p=placementPricing(line,offers,market.current.find(saved=>saved.id===line.id),mode);
   return [cell(market.title),cell(line.station),cell(p.program),price(p.repQuote),
-    paidRate(p.prior,p.priorSource,!!p.priorLabel),price(line.rateApproval?.rate),
+    paidRate(p.prior,p.priorSource,!!p.priorLabel),price(documentedNegotiatedRate(line)),
     cell(line.quantity),price(line.total),cell(p.quotedHours),cell(p.agreedHours),cell(p.sourceLabel,p.source),
     cell(p.file,p.locator),price(line.rate),price(p.target,p.targetLabel)];
 }
 type RankedSlot=RegionsOffers['ranked'][number];
 function rankedRow(slot:RankedSlot,useSlotIds:boolean,negotiatedRate?:number):Cell[] {
-  const submitted=slot.rate??slot.quote;
-  const quotePeriod=slot.quoteStart&&slot.quoteEnd&&slot.rate!==slot.quote
-    ?'Rep quote for '+slot.quoteStart+' through '+slot.quoteEnd+(slot.locator?' · '+slot.locator:''):undefined;
+  const submitted=rankedQuote(slot);
   return [cell(rankLabel(slot)+(slot.needsNegotiation?'\nNeeds negotiation':'')),cell(slot.station),cell(rankedProgram(slot)),cell(slot.audience??'—'),
-    price(submitted,'',quotePeriod),
+    price(submitted.rate,'',submitted.note),
     paidRate(slot.priorRate,slot.priorRateSource,!slot.slotId&&useSlotIds),price(negotiatedRate),
     price(slot.quote),cell(rankedHours(slot))];
 }
 
-function rankedAgreements(order:RegionsLine[],pricing?:RegionsOffers['orderPricing']) {
-  const agreements=new Map<string,RegionsLine[]>();
-  for(const line of order){
-    const slotId=pricing?.[line.id]?.slotId;
-    if(!slotId||!line.rateApproval||!line.start||!line.end)continue;
-    const lines=agreements.get(slotId)??[];
-    lines.push(line);
-    agreements.set(slotId,lines);
-  }
-  return (slot:RankedSlot)=>{
-    const {slotId,quoteStart,quoteEnd}=slot;
-    if(!slotId||!quoteStart||!quoteEnd)return undefined;
-    const matches=agreements.get(slotId)?.filter(line=>line.start<=quoteStart&&line.end>=quoteEnd)??[];
-    const rate=matches[0]?.rateApproval?.rate;
-    return matches.every(line=>line.rateApproval?.rate===rate)?rate:undefined;
-  };
-}
 function totals(label:string,rows:RegionsLine[]):Cell[] {
   const spots=rows.reduce((sum,line)=>sum+(line.quantity??0),0);
   const total=rows.reduce((sum,line)=>sum+(line.total??0),0);
@@ -282,7 +263,7 @@ export function regionalOrderGridBatch(raw:unknown,name:string,region:string,yea
     });
     const rows:Cell[][]=[
       [{},cell(name+' / '+region+' broadcast rates · '+modeLabel[mode])],
-      [{},cell('Rates are per spot. The '+year+' negotiated rate is blank until there’s a documented agreement. Planned totals and rationale use the rates in each plan.')],
+      [{},cell(midOrderPriceNote(year))],
       [{},cell(rankDescription)],
       headings.map(label=>cell(label)),...blocks.flatMap((block,index)=>index?[[],...block.rows]:block.rows),
       totals('All active buys',blocks.flatMap(block=>block.order)),

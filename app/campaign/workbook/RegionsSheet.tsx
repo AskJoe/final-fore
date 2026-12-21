@@ -1,14 +1,16 @@
 'use client';
 
-import {useEffect,useRef,useState,type RefObject} from 'react';
+import {useCallback,useEffect,useRef,useState,type RefObject} from 'react';
 import {createPortal} from 'react-dom';
+import type {PublishedRationale} from '@/lib/order-assistant/regional-sheet-layout';
 import {ComparisonReport} from './OrderRationale';
 import RationaleSheetAction from './RationaleSheetAction';
 import {publishMidRationales} from './regional-sheet-actions';
-import {columns,modeLabel,negotiationColumns,negotiationOrange,negotiationWidths,orderColumns,placementPricing,rankDescription,
-  rankedHours,rankLabel,rankedColumns,rankedPanels,rankedProgram,widths,type RegionsMode,type RegionsTab} from './regions-grid';
+import {columns,documentedNegotiatedRate,midOrderHeadings,midOrderPriceNote,midOrderWidths,midRankedHeadings,midRankedWidths,modeLabel,
+  negotiationColumns,negotiationOrange,negotiationWidths,orderColumns,paidRateNote,placementPricing,rankDescription,
+  rankedAgreements,rankedHours,rankLabel,rankedColumns,rankedPanels,rankedProgram,rankedQuote,widths,type RegionsMode,type RegionsTab} from './regions-grid';
 import {readRegions} from './regions-actions';
-import {readOrderGridLinks,readRegionalNegotiations,refreshRegionalOrderGrids} from './regional-order-actions';
+import {readMidSpreadsheet,readRegionalNegotiations,refreshRegionalOrderGrids} from './regional-order-actions';
 import {rateIncrease,type RankedSlot,type RegionsLine,type RegionsMarket,type RegionsOffers} from './regions-data';
 import {money} from './model';
 import './regions-sheet.css';
@@ -17,53 +19,72 @@ export type {RegionsTab} from './regions-grid';
 const price=(value:number|null|undefined)=>value==null?'':money(value);
 const number=new Intl.NumberFormat('en-US',{maximumFractionDigits:0});
 
-function OrderCells({market,line,options,saved,mode}:{market:string;line:RegionsLine;options?:RegionsOffers;saved?:RegionsLine;mode:RegionsMode}) {
+function OrderCells({market,line,options,saved,mode,mid}:{
+  market:string;line:RegionsLine;options?:RegionsOffers;saved?:RegionsLine;mode:RegionsMode;mid:boolean;
+}) {
   const details=placementPricing(line,options,saved,mode);
   const {original,negotiated,prior,target}=details;
+  const documented=documentedNegotiatedRate(line);
   return <>
     <th className="regions-market-col" scope="row">{market}</th>
     <td><strong>{line.station}</strong></td><td>{details.program}</td>
-    <td className="regions-numeric">{price(original)}</td>
-    <td className={negotiated==null?'regions-numeric':'regions-numeric regions-negotiated'}>{price(negotiated)}</td>
-    <td className="regions-numeric regions-order-rate">{price(line.rate)}</td>
+    {mid?<>
+      <td className="regions-numeric">{price(details.repQuote)}</td>
+      <td className="regions-numeric" title={paidRateNote(prior,details.priorSource,!!details.priorLabel)}>{price(prior)}</td>
+      <td className={documented==null?'regions-numeric':'regions-numeric regions-negotiated'}>{price(documented)}</td>
+    </>:<>
+      <td className="regions-numeric">{price(original)}</td>
+      <td className={negotiated==null?'regions-numeric':'regions-numeric regions-negotiated'}>{price(negotiated)}</td>
+      <td className="regions-numeric regions-order-rate">{price(line.rate)}</td>
+    </>}
     <td className="regions-numeric">{line.quantity==null?'':number.format(line.quantity)}</td>
     <td className="regions-numeric">{price(line.total)}</td>
     <td>{details.quotedHours}</td><td>{details.agreedHours}</td>
     <td title={details.source}>{details.sourceLabel}</td>
     <td title={details.locator}>{details.file}</td>
-    <td className="regions-numeric" title={details.priorSource??'Comparable paid rate unavailable'}>
+    {!mid&&<><td className="regions-numeric" title={details.priorSource??'Comparable paid rate unavailable'}>
       {price(prior)||details.priorLabel}
     </td>
     <td className={target===null?'regions-numeric':'regions-numeric regions-target'}>
       {target!==null?price(target):details.targetLabel}
-    </td>
+    </td></>}
   </>;
 }
 
-function RankedCells({slot,useSlotIds}:{slot:RankedSlot;useSlotIds:boolean}) {
+function RankedCells({slot,useSlotIds,mid,agreed}:{slot:RankedSlot;useSlotIds:boolean;mid:boolean;agreed?:number}) {
   const style=slot.needsNegotiation?{backgroundColor:negotiationOrange}:undefined;
   const marker=slot.needsNegotiation?'Needs negotiation':undefined;
+  const quote=rankedQuote(slot);
   return <>
     <td className="regions-split" style={style}><strong>{rankLabel(slot)}</strong>{marker&&<small>{marker}</small>}</td>
     <td style={style}><strong>{slot.station}</strong></td><td style={style}>{rankedProgram(slot)}</td>
     <td style={style} className="regions-numeric">{slot.audience==null?'—':number.format(slot.audience)}</td>
+    {mid?<>
+      <td style={style} className="regions-numeric" title={quote.note}>{price(quote.rate)}</td>
+      <td style={style} className="regions-numeric" title={paidRateNote(slot.priorRate,slot.priorRateSource,useSlotIds&&!slot.slotId)}>
+        {price(slot.priorRate)}
+      </td>
+      <td style={style} className="regions-numeric">{price(agreed)}</td>
+    </>:<>
     <td style={style} className="regions-numeric" title={slot.priorRateSource??'Comparable paid rate unavailable'}>
       {price(slot.priorRate)||(!slot.slotId&&useSlotIds?'Review slot link':'')}
     </td>
     <td style={style} className="regions-numeric">{price(slot.rate)}</td>
     <td style={style}/>
-    <td style={style} className="regions-numeric">{price(slot.quote)}</td><td style={style}>{rankedHours(slot)}</td>
+    <td style={style} className="regions-numeric">{price(slot.quote)}</td>
+    </>}
+    <td style={style}>{rankedHours(slot)}</td>
   </>;
 }
 
-function TotalCells({label,rows}:{label:string;rows:RegionsLine[]}) {
+function TotalCells({label,rows,orderCount}:{label:string;rows:RegionsLine[];orderCount:number}) {
   const spots=rows.reduce((sum,line)=>sum+(line.quantity??0),0);
   const subtotal=rows.reduce((sum,line)=>sum+(line.total??0),0);
   return <>
     <th colSpan={6} scope="row">{label}</th>
     <td className="regions-numeric">{number.format(spots)}{rows.some(line=>line.quantity==null)?' + TBD':''}</td>
     <td className="regions-numeric">{money(subtotal)}{rows.some(line=>line.total==null)?' + TBD':''}</td>
-    <td colSpan={orderColumns.length-8}/>
+    <td colSpan={orderCount-8}/>
   </>;
 }
 
@@ -90,8 +111,11 @@ function useMarketOffers(market:RegionsMarket,mode:RegionsMode,campaign:string,v
   return {options,error,retry:()=>retry(n=>n+1)};
 }
 
-function MarketSection({market,mode,campaign,selected,scroller}:{market:RegionsMarket;mode:RegionsMode;campaign:string;
-  selected:boolean;scroller:RefObject<HTMLDivElement|null>}) {
+function MarketSection({market,mode,campaign,selected,scroller,mid,orderCount,rankCount,published,loadingPublished,publishedError,onPublished}:{
+  market:RegionsMarket;mode:RegionsMode;campaign:string;selected:boolean;scroller:RefObject<HTMLDivElement|null>;
+  mid:boolean;orderCount:number;rankCount:number;published?:PublishedRationale;loadingPublished:boolean;
+  publishedError?:string;onPublished:()=>void;
+}) {
   const section=useRef<HTMLTableSectionElement>(null);
   const [visible,setVisible]=useState(false);
   const {id,orderId,currentRevision,rationale,proposalRevision}=market;
@@ -106,34 +130,41 @@ function MarketSection({market,mode,campaign,selected,scroller}:{market:RegionsM
     return ()=>observer.disconnect();
   },[scroller,visible]);
   const rows=mode==='current'?market.current:market.proposed;
+  const agreement=rankedAgreements(rows,mode==='current'?options?.orderPricing:options?.proposalPricing);
   const {tv,radio}=rankedPanels(options);
   const rowCount=Math.max(rows.length+1,tv.length,radio.length);
-  const stale=rationale&&(rationale.currentRevision!==currentRevision||rationale.draftRevision!==proposalRevision);
+  const report=published??rationale;
+  const stale=report&&(report.currentRevision!==currentRevision||report.draftRevision!==proposalRevision);
   const currentLines=new Map(market.current.map(line=>[line.id,line]));
   return <tbody ref={section} id={'regions-market-'+id} className={selected?'regions-selected':undefined}>
     {Array.from({length:rowCount},(_,index)=>{
       const line=rows[index];
       const subtotal=rows.length>0&&index===rows.length;
       return <tr key={index} className={(index%2?'regions-striped ':'')+(subtotal?'regions-subtotal':'')}>
-        {line?<OrderCells market={market.title} line={line} options={options} saved={currentLines.get(line.id)} mode={mode}/>:
-          subtotal?<TotalCells label={market.title+' broadcast total'} rows={rows}/>:
-          <><th className="regions-market-col" scope="row">{index===0?market.title:''}</th><td colSpan={orderColumns.length-1}>
+        {line?<OrderCells market={market.title} line={line} options={options} saved={currentLines.get(line.id)} mode={mode} mid={mid}/>:
+          subtotal?<TotalCells label={market.title+' broadcast total'} rows={rows} orderCount={orderCount}/>:
+          <><th className="regions-market-col" scope="row">{index===0?market.title:''}</th><td colSpan={orderCount-1}>
             {index===0&&(mode==='proposed'&&!proposalRevision?'No saved Frankie proposal.':
               !orderId?'No saved market order.':market.digital?'No broadcast placements.':'No saved broadcast placements.')}
           </td></>}
         {([['TV',tv],['Radio',radio]] as const).map(([medium,picks])=>picks[index]?
-          <RankedCells key={medium} slot={picks[index]} useSlotIds={!!options?.slotCatalogRevision}/>:
-          <td key={medium} className="regions-split" colSpan={rankedColumns.length}>
+          <RankedCells key={medium} slot={picks[index]} useSlotIds={!!options?.slotCatalogRevision} mid={mid} agreed={agreement(picks[index])}/>:
+          <td key={medium} className="regions-split" colSpan={rankCount}>
             {index===0&&(error?<>{error} {medium==='TV'&&<button type="button" onClick={retry}>Retry</button>}</>:
               options?options.unavailable.includes(medium)?medium+' research unavailable.':
                 medium==='Radio'&&options.radioSubmissions?.length?'See Radio submissions for quoted rates and dates.':'No ranked '+medium+' slots with estimated impressions.':
                 orderId?'Loading '+medium+' slots…':'No saved market order.')}
           </td>)}
         {index===0&&<td rowSpan={rowCount} className="regions-rationale">
-          {rationale&&orderId?<div className="regions-rationale-scroll" tabIndex={0} role="region" aria-label={market.title+' full Frankie rationale'}>
-            {stale&&<p>This report covers current revision {rationale.currentRevision} and proposal revision {rationale.draftRevision}. The orders have since changed.</p>}
-            <RationaleSheetAction key={rationale.createdAt} reference={{campaign,market:id,order:orderId}} savedAt={rationale.createdAt}/>
-            <ComparisonReport market={market.title} comparison={rationale.comparison} rationale={rationale}/>
+          {report||loadingPublished||publishedError?<div className="regions-rationale-scroll" tabIndex={0} role="region" aria-label={market.title+' full Frankie rationale'}>
+            {loadingPublished&&!published&&<p role="status">Loading the published rationale…</p>}
+            {publishedError&&!published&&<p role="status">{publishedError}{rationale&&' Showing the rationale saved in the app.'}</p>}
+            {published&&!stale&&<p>Published comparison · Current order {published.currentRevision} · Frankie Draft {published.draftRevision}</p>}
+            {stale&&<p>This report covers current revision {report.currentRevision} and proposal revision {report.draftRevision}. The orders have since changed.</p>}
+            {rationale&&orderId&&<RationaleSheetAction key={rationale.createdAt} reference={{campaign,market:id,order:orderId}}
+              savedAt={rationale.createdAt} onPublished={onPublished}/>}
+            {report&&(!loadingPublished||published)&&<ComparisonReport market={market.title} comparison={report.comparison}
+              rationale={rationale} published={published} planned={mid}/>}
           </div>:<span>Frankie hasn’t saved a rationale for this market.</span>}
         </td>}
       </tr>;
@@ -215,20 +246,40 @@ export default function RegionsSheet({campaign,name,year,market,initialTab,onClo
   const [negotiationData,setNegotiationData]=useState<NegotiationSnapshot>();
   const [refreshVersion,setRefreshVersion]=useState(0);
   const markets=data?.markets;
-  const [sheetLinks,setSheetLinks]=useState<Awaited<ReturnType<typeof readOrderGridLinks>>['links']>();
+  const mid=data?.region==='Mid';
+  const orderCount=mid?midOrderWidths.length:orderColumns.length;
+  const rankCount=mid?midRankedWidths[0].length:rankedColumns.length;
+  const headings=mid?[...midOrderHeadings(year),...midRankedHeadings(year,'TV'),...midRankedHeadings(year,'Radio'),columns.at(-1)!]:columns;
+  const gridWidths=mid?[...midOrderWidths,...midRankedWidths.flat(),widths.at(-1)!]:widths;
+  const [sheetLinks,setSheetLinks]=useState<Awaited<ReturnType<typeof readMidSpreadsheet>>['links']>();
+  const [published,setPublished]=useState<Record<string,PublishedRationale>>();
+  const [publishedError,setPublishedError]=useState<string>();
+  const [publicationVersion,setPublicationVersion]=useState(0);
+  const readPublication=useCallback(()=>setPublicationVersion(version=>version+1),[]);
   const [sheetFeedback,setSheetFeedback]=useState('');
   const [refreshing,setRefreshing]=useState(false);
   const [publishing,setPublishing]=useState(false);
   const modeSheet=reviewingRadio?undefined:sheetLinks?.[tab];
   const sheetUrl=modeSheet?.markets[selected.replaceAll('-','_')]??modeSheet?.url;
   useEffect(()=>{
-    if(data?.region!=='Mid')return;
+    if(!mid)return;
     let active=true;
-    readOrderGridLinks(campaign,market).then(result=>{
-      if(active){setSheetLinks(result.links);if(result.error)setSheetFeedback(result.error);}
-    }).catch(()=>{if(active)setSheetFeedback('Unable to verify the Mid Google Sheet tabs.');});
+    readMidSpreadsheet(campaign,market).then(result=>{
+      if(active){
+        setSheetLinks(result.links);
+        setPublished(result.rationales??{});
+        setPublishedError(result.rationaleError??result.error);
+        if(result.error)setSheetFeedback(result.error);
+      }
+    }).catch(()=>{
+      if(active){
+        setPublished({});
+        setPublishedError('Unable to read the published Mid rationales.');
+        setSheetFeedback('Unable to verify the Mid Google Sheet tabs.');
+      }
+    });
     return ()=>{active=false;};
-  },[campaign,data?.region,market]);
+  },[campaign,mid,market,publicationVersion]);
 
   async function refreshSheets(){
     setRefreshing(true);
@@ -249,6 +300,7 @@ export default function RegionsSheet({campaign,name,year,market,initialTab,onClo
     try{
       const result=await publishMidRationales(campaign,selected);
       setSheetFeedback(result.error??`Published ${result.value?.count??0} Mid market rationales and charts.`);
+      if(result.value)readPublication();
     }catch{
       setSheetFeedback('Unable to confirm the Mid rationale publication.');
     }finally{setPublishing(false);}
@@ -299,9 +351,9 @@ export default function RegionsSheet({campaign,name,year,market,initialTab,onClo
         {markets.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}
       </select></label>}
       {!negotiating&&!reviewingRadio&&<><button type="button" onClick={()=>showColumns(0)}>← Order columns</button>
-      <button type="button" onClick={()=>showColumns(orderColumns.length)}>TV slots →</button>
-      <button type="button" onClick={()=>showColumns(orderColumns.length+rankedColumns.length)}>Radio slots →</button>
-      <button type="button" onClick={()=>showColumns(columns.length-1)}>Rationale →</button></>}
+      <button type="button" onClick={()=>showColumns(orderCount)}>TV slots →</button>
+      <button type="button" onClick={()=>showColumns(orderCount+rankCount)}>Radio slots →</button>
+      <button type="button" onClick={()=>showColumns(headings.length-1)}>Rationale →</button></>}
       {negotiating&&<button type="button" onClick={()=>setRefreshVersion(value=>value+1)} disabled={!negotiationData}>Refresh picks</button>}
       {sheetUrl&&<a className="regions-google-sheet" href={sheetUrl} target="_blank" rel="noreferrer">Open Google Sheet</a>}
       {region==='Mid'&&<button type="button" onClick={refreshSheets} disabled={refreshing||publishing}>
@@ -318,18 +370,22 @@ export default function RegionsSheet({campaign,name,year,market,initialTab,onClo
       {negotiating&&(negotiationData&&region?<NegotiationTable region={region} year={year} data={negotiationData}/>:
         <p role="status">Loading negotiation picks…</p>)}
       {reviewingRadio&&selectedMarket&&<RadioSubmissions key={selectedMarket.id} market={selectedMarket} campaign={campaign}/>}
-      {!negotiating&&!reviewingRadio&&markets&&<table className="regions-grid" style={{width:widths.reduce((sum,width)=>sum+width,0)}}>
-        <colgroup>{widths.map((width,index)=><col key={index} style={{width}}/>)}</colgroup>
+      {!negotiating&&!reviewingRadio&&markets&&<table className="regions-grid" style={{width:gridWidths.reduce((sum,width)=>sum+width,0)}}>
+        <colgroup>{gridWidths.map((width,index)=><col key={index} style={{width}}/>)}</colgroup>
         <thead>
-          <tr className="regions-title"><td colSpan={columns.length}><h2>{name} / {region} broadcast rates · {modeLabel[mode]}</h2></td></tr>
-          <tr className="regions-note"><td colSpan={columns.length}><span>Original and negotiated rates come from the rep. Order rates and quantities reflect the saved order shown above.</span></td></tr>
-          <tr className="regions-note"><td colSpan={columns.length}><span>{rankDescription} Use the comparable {year-1} paid rate as the target when the {year} price increased and approval is pending.</span></td></tr>
-          <tr className="regions-columns">{columns.map((column,index)=><th key={index} scope="col"
-            className={index===0?'regions-market-col':index===4?'regions-negotiated':
-              index===orderColumns.length||index===orderColumns.length+rankedColumns.length?'regions-split':''}>{column}</th>)}</tr>
+          <tr className="regions-title"><td colSpan={headings.length}><h2>{name} / {region} broadcast rates · {modeLabel[mode]}</h2></td></tr>
+          <tr className="regions-note"><td colSpan={headings.length}><span>{mid?midOrderPriceNote(year):
+            'Original and negotiated rates come from the rep. Order rates and quantities reflect the saved order shown above.'}</span></td></tr>
+          <tr className="regions-note"><td colSpan={headings.length}><span>{rankDescription}{!mid&&
+            ` Use the comparable ${year-1} paid rate as the target when the ${year} price increased and approval is pending.`}</span></td></tr>
+          <tr className="regions-columns">{headings.map((column,index)=><th key={index} scope="col"
+            className={index===0?'regions-market-col':index===(mid?5:4)?'regions-negotiated':
+              index===orderCount||index===orderCount+rankCount?'regions-split':''}>{column}</th>)}</tr>
         </thead>
-        {markets.map(item=><MarketSection key={item.id} market={item} mode={mode} campaign={campaign} selected={item.id===selected} scroller={scroller}/>)}
-        <tfoot><tr className="regions-subtotal"><TotalCells label="All active buys" rows={totals}/><td colSpan={rankedColumns.length*2+1}/></tr></tfoot>
+        {markets.map(item=><MarketSection key={item.id} market={item} mode={mode} campaign={campaign} selected={item.id===selected} scroller={scroller}
+          mid={mid} orderCount={orderCount} rankCount={rankCount} published={published?.[item.id]} loadingPublished={mid&&!published}
+          publishedError={publishedError} onPublished={readPublication}/>)}
+        <tfoot><tr className="regions-subtotal"><TotalCells label="All active buys" rows={totals} orderCount={orderCount}/><td colSpan={rankCount*2+1}/></tr></tfoot>
       </table>}
     </div>
     <footer className="regions-tabs" role="tablist" aria-label="Spreadsheet tabs" onKeyDown={event=>{

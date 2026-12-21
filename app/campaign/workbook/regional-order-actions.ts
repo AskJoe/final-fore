@@ -3,19 +3,27 @@
 import {check,Conflict,InputError} from '@/lib/domain/types';
 import {StorageError} from '@/lib/store';
 import {regionalSheet,regionalSheetAccess} from '@/lib/order-assistant/regional-sheets';
+import {publishedRationaleReader} from '@/lib/order-assistant/regional-sheet-layout';
 import {readRegions} from './regions-actions';
 import {negotiationGridBatch,regionalOrderGridBatch,regionalOrderGridLinks,verifyOrderGridCharts} from './regional-order-grid';
 import {negotiationPicks} from './regions-data';
 import {readMarketRankedSlots} from './view/read';
 
-export async function readOrderGridLinks(campaign:string,market:string) {
+export async function readMidSpreadsheet(campaign:string,market:string) {
   try {
-    const {region}=await readRegions(campaign,market);
-    if(region!=='Mid')return {};
+    const {region,markets}=await readRegions(campaign,market);
+    if(region!=='Mid'||!markets)return {};
     const id=regionalSheet(campaign,region);
-    if(!id)return {};
+    if(!id)return {rationaleError:'No Google Sheet is configured for Mid.'};
     const sheet=await regionalSheetAccess(id);
-    return {links:regionalOrderGridLinks(await sheet.read(),id)};
+    const metadata=await sheet.read();
+    const links=regionalOrderGridLinks(metadata,id);
+    try {
+      const reader=publishedRationaleReader(metadata,markets.map(item=>item.id));
+      return {links,rationales:reader.read(await sheet.readValues(reader.ranges))};
+    } catch {
+      return {links,rationaleError:'Unable to read the published Mid rationales.'};
+    }
   } catch {
     return {error:'Unable to verify the Mid Google Sheet tabs.'};
   }
