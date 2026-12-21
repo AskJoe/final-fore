@@ -21,18 +21,23 @@ const originalMeta={sheets:[{properties:{sheetId:0,title:'Market rationales',gri
   startRowIndex:2,endRowIndex:35,startColumnIndex:0,endColumnIndex:15}}]};
 type TabUpdate={range:{sheetId:number};rows:{values:{userEnteredValue?:Record<string,unknown>;note?:string}[]}[]};
 test('Mid order tabs export different order revisions and preserve published rationale separately',()=>{
-  const requests=regionalOrderGridBatch(originalMeta,'Weed Man 2027','Mid',2027,[{market,offers:{
+  const current={...market,current:[{...order,rate:12500,total:87500}]};
+  const requests=regionalOrderGridBatch(originalMeta,'Weed Man 2027','Mid',2027,[{market:current,offers:{
     ranked:[quote],quoted:[quote],orderPricing:{[order.id]:placed},proposalPricing:{[draft.id]:{...placed,priorRate:null,slotId:undefined}},
     slotCatalogRevision:1,unavailable:[],
   }}]);
   const updates=requests.flatMap(request=>'updateCells' in request?[request.updateCells as TabUpdate]:[]);
   assert.equal(updates.length,2);
   assert.ok(updates.every(update=>update.range.sheetId!==0));
-  assert.equal(updates[0].rows[3].values[12].userEnteredValue?.stringValue,'Prior year paid');
+  for(const tab of updates)assert.deepEqual(tab.rows[3].values.slice(3,6).map(cell=>cell.userEnteredValue?.stringValue),
+    ['2027 rep quote','2026 paid','2027 negotiated rate']);
+  assert.deepEqual(updates[0].rows[4].values.slice(3,6).map(cell=>cell.userEnteredValue?.numberValue),[150,125,undefined]);
+  assert.equal(updates[0].rows[4].values[4].note,'Signed purchase order · row 59');
+  assert.equal(updates[0].rows[4].values[7].userEnteredValue?.numberValue,875);
   assert.equal(updates[0].rows[4].values[12].userEnteredValue?.numberValue,125);
-  assert.equal(updates[0].rows[4].values[12].note,'Signed purchase order · row 59');
-  assert.equal(updates[1].rows[4].values[12].userEnteredValue?.stringValue,'Review slot link');
-  assert.equal(updates[1].rows[4].values[18].userEnteredValue?.numberValue,125);
+  assert.equal(updates[1].rows[4].values[4].userEnteredValue,undefined);
+  assert.match(updates[1].rows[4].values[4].note??'',/no verified paid-rate link/);
+  assert.equal(updates[1].rows[4].values[19].userEnteredValue?.numberValue,125);
   const rationale=updates[1].rows[3].values.findIndex(cell=>cell.userEnteredValue?.stringValue==='Frankie’s rationale');
   assert.match(String(updates[1].rows[4].values[rationale].userEnteredValue?.formulaValue),/Market rationales'!B4/);
   assert.match(String(updates[1].rows[7].values[rationale+1].userEnteredValue?.formulaValue),/Market rationales'!B8/);

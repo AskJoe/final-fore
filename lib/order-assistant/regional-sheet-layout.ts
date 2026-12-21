@@ -105,7 +105,7 @@ const decisionsId=202702704;
 const decisionsTitle='Spot decisions';
 const decisionRows=426;
 const decisionHeadings=['Market','Media','Station','Program / daypart','Schedule','Decision','Basis','Why',
-  'Imps / spot','2027 price','2026 paid','2027 CPM','Offer / placement ID','Quote ID','Source'];
+  'Imps / spot','2027 rate in this decision','2026 paid','2027 CPM','Offer / placement ID','Quote ID','Source'];
 const decisionWidths=[175,65,100,220,170,95,170,550,95,100,100,100,200,200,360];
 
 export function prepareRationaleSections(raw:unknown,markets:{id:string;title:string}[]) {
@@ -227,7 +227,7 @@ function reportData(rationale:SavedRationale,stale:boolean) {
   rows[3]=['Metric','Current order','Frankie’s proposed order'];
   rationaleMetricOrder.forEach((key,index)=>{
     const metric=metrics.get(key);
-    rows[4+index]=[rationaleMetricLabels[key],display(key,metric?.current,metrics.get('spots')?.current),
+    rows[4+index]=[key==='cost'?'Planned cost':rationaleMetricLabels[key],display(key,metric?.current,metrics.get('spots')?.current),
       display(key,metric?.proposed,metrics.get('spots')?.proposed)];
   });
   rows[9]=['Impressions change',delta('impressions'),'CPM change',delta('cpm')];
@@ -245,7 +245,7 @@ export function rationaleSheetBatch(raw:unknown,marketId:string,title:string,rat
   const rows=reportData(rationale,stale);
   const indexed:Value[][]=[['Metric','Current order','Frankie’s proposed order'],
     ...rationale.comparison.metrics.filter(metric=>metric.key!=='weeklySpots').map(metric=>[
-      rationaleMetricLabels[metric.key],metric.index===null?null:100,metric.index,
+      metric.key==='cost'?'Planned cost':rationaleMetricLabels[metric.key],metric.index===null?null:100,metric.index,
     ])];
   const placements:Value[][]=[['Station and program','Current order','Frankie’s proposed order'],
     ...(rationale.comparison.changes.length?rationale.comparison.changes.map(change=>[

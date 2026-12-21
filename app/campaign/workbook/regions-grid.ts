@@ -84,7 +84,7 @@ export function placementPricing(line:RegionsLine,options:RegionsOffers|undefine
   const radioGenre=line.radioGenre||quote?.radioGenre||options?.radioGenres?.[broadcastCallsign(line.station)];
   const source=quote?.sourceName??line.source;
   const locator=quote?.locator??line.locator;
-  return {original:line.rateApproval?.originalRate??quote?.quote,negotiated,prior,target,
+  return {original:line.rateApproval?.originalRate??quote?.quote,repQuote:quote?.rate??quote?.quote,negotiated,prior,target,
     program:isRadio?radioProgramLabel(line.program,line.radioRotation,radioGenre,line.radioTitle):line.program,
     quotedHours:isRadio?hoursAndFlight(quotedHours,quote?.quoteStart,quote?.quoteEnd):quotedHours,
     agreedHours:isRadio?hoursAndFlight(usedHours,line.start,line.end):usedHours,

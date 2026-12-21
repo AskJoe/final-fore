@@ -35,12 +35,12 @@ test('both media put news and sports first, then fill to 15 TV and 10 radio',()=
   assert.ok(!result.tv.some(spot=>spot.id==='invalid'));
 });
 
-test('both Mid tabs align TV and radio in one row, leave side targets blank and highlight the full shortlist entries',()=>{
+test('both Mid tabs align TV and radio in one row, keep undocumented negotiated rates blank and highlight the full shortlist entries',()=>{
   function slot(id:string,medium:'TV'|'Radio',priorRate:number|null,rate:number,needsNegotiation:boolean):RankedSlot {
     return {id,rank:1,medium,program:'Program '+id,station:'Station '+id,slot:'M–F',audience:4200,rate,quote:rate,
       source:'rep',priorRate,negotiated:null,negotiationTarget:12500,needsNegotiation};
   }
-  const tv=slot('tv','TV',20000,17500,true);
+  const tv={...slot('tv','TV',20000,17500,true),quote:20000,negotiated:17500};
   const radio=slot('radio','Radio',null,3000,true);
   const filler={...slot('other','TV',12000,17000,false),rank:2};
   const market:RegionsMarket={id:'epic3-boise',region:'Mid',title:'Boise',orderId:'order',currentRevision:5,proposalRevision:2,
@@ -60,7 +60,13 @@ test('both Mid tabs align TV and radio in one row, leave side targets blank and 
     assert.ok(!headings.some(cell=>cell.userEnteredValue?.stringValue==='Source / row'));
     assert.equal(first[15].userEnteredValue?.stringValue,'Station tv');
     assert.equal(first[24].userEnteredValue?.stringValue,'Station radio');
-    assert.equal(first[18].userEnteredValue?.numberValue,200);
+    assert.deepEqual(headings.slice(18,21).map(cell=>cell.userEnteredValue?.stringValue),
+      ['2027 rep quote','2026 paid','2027 negotiated rate']);
+    assert.deepEqual(headings.slice(27,30).map(cell=>cell.userEnteredValue?.stringValue),
+      ['2027 rep quote','2026 paid','2027 negotiated rate']);
+    assert.equal(first[18].userEnteredValue?.numberValue,175);
+    assert.equal(first[19].userEnteredValue?.numberValue,200);
+    assert.equal(first[27].userEnteredValue?.numberValue,30);
     assert.equal(first[20].userEnteredValue,undefined);
     assert.equal(first[29].userEnteredValue,undefined);
   }
