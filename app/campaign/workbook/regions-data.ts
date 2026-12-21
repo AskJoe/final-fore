@@ -37,7 +37,10 @@ export type RegionsMarket = {
 export type RegionalMarketOffers={market:RegionsMarket;offers?:RegionsOffers};
 
 export function negotiationPicks(offers?:RegionsOffers) {
-  return offers?.ranked.filter(slot=>slot.needsNegotiation)??[];
+  if(!offers)return [];
+  const orderedSlots=new Set(Object.values(offers.orderPricing).map(slot=>slot.slotId));
+  return offers.ranked.filter(slot=>slot.needsNegotiation||
+    (!!slot.slotId&&orderedSlots.has(slot.slotId)&&!!slot.priorRateId&&rateIncrease(slot)!==null));
 }
 
 export function rateIncrease(slot:Pick<RankedSlot,'rate'|'priorRate'>) {

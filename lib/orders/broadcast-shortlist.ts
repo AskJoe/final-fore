@@ -2,7 +2,7 @@ import {validOrderDate} from './dates';
 
 export const tvProgramRule = 'TV: Show up to 15 spots per market. Rank live news and live sports first by estimated impressions per spot. Fill any remaining spots with the highest-impression TV options.';
 export const radioProgramRule = 'Radio: Show up to 10 spots per market. Rank news and sports first by estimated impressions per spot, using the program or documented station format. Fill any remaining spots with the highest-impression radio options.';
-export const negotiationRule = 'Flag every shortlisted news or sports spot for negotiation regardless of its price history. Leave the target blank on the shortlist. On the order, use the verified prior-year paid rate as the target for a selected placement with a price increase until an agreed rate is recorded.';
+export const negotiationRule = 'Flag every shortlisted news or sports spot for negotiation regardless of its price history. In Mid Negotiations, also include a shortlisted spot linked by slot ID to the saved Current Order when its current quote exceeds the verified prior-year paid price. Leave the target blank on the shortlist. On the order, use the verified prior-year paid rate as the target for a selected placement with a price increase until an agreed rate is recorded.';
 export const tvShortlistLimit=15;
 export const radioShortlistLimit=10;
 

@@ -13,8 +13,9 @@ const fileId=/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
 export function attachQuoteRepContacts(offers:RegionsOffers,quotes:QuoteRows,files:QuoteFile[],directory:Directory):RegionsOffers {
  const byFile=new Map(files.map(file=>[file.id,file]));
  const reps=new Map(directory.reps.map(rep=>[rep.id,rep]));
+ const negotiationIds=new Set(negotiationPicks(offers).map(slot=>slot.id));
  const ranked=offers.ranked.map(slot=>{
-  if(!slot.needsNegotiation||!slot.researchRowId)return slot;
+  if(!negotiationIds.has(slot.id)||!slot.researchRowId)return slot;
   const quote=quotes[slot.medium]?.find(row=>row.id===slot.researchRowId&&row.source?.id===slot.source);
   if(!quote)return slot;
   const file=byFile.get(slot.source);
