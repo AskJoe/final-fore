@@ -18,7 +18,8 @@ export function ComparisonReport({market,comparison,rationale}:{
   const chartMax=Math.max(100,...chart.map(metric=>metric.index??0));
   const callouts=comparison.metrics.filter(metric=>metric.index!==null&&['impressions','cpm'].includes(metric.key));
   const programMax=Math.max(1,...comparison.changes.flatMap(row=>[row.current??0,row.proposed??0]));
-  const display=(key:keyof typeof labels,value:number|null)=>value===null?'Unavailable':
+  const display=(key:keyof typeof labels,value:number|null,spots?:number|null)=>value===null?
+    key==='cpm'&&spots===0?'No placements':'—':
     key==='cost'||key==='cpm'?money(value):values.format(value);
   return <div className="wb-rationale-content">
     <h3>{market} · Current order vs. Frankie’s proposed order</h3>
@@ -28,7 +29,8 @@ export function ComparisonReport({market,comparison,rationale}:{
       <div className="wb-chart-key"><span>Current order</span><span>Frankie’s proposed order</span></div>
       {chart.map(metric=><div key={metric.key} className="wb-chart-row">
         <strong>{labels[metric.key]}</strong>
-        {metric.index===null?<small>Percentage comparison unavailable</small>:<>
+        {metric.index===null?<small>{metric.current===0&&metric.proposed!==null?
+          display(metric.key,0)+' → '+display(metric.key,metric.proposed):'—'}</small>:<>
           <Bar side="Current" text="100%" size={100/chartMax}/>
           <Bar side="Proposed" text={percents.format(metric.index)+'%'} size={metric.index/chartMax}/>
         </>}
@@ -43,8 +45,9 @@ export function ComparisonReport({market,comparison,rationale}:{
       <thead><tr><th scope="col">Metric</th><th scope="col">Current order</th><th scope="col">Frankie’s proposed order</th></tr></thead>
       <tbody>{tableOrder.map(key=>{
         const metric=comparison.metrics.find(item=>item.key===key)!;
+        const spots=comparison.metrics.find(item=>item.key==='spots');
         return <tr key={key}><th scope="row">{labels[key]}</th>
-          <td>{display(key,metric.current)}</td><td>{display(key,metric.proposed)}</td></tr>;
+          <td>{display(key,metric.current,spots?.current)}</td><td>{display(key,metric.proposed,spots?.proposed)}</td></tr>;
       })}</tbody>
     </table>
     <h4>Where I would move the money</h4>

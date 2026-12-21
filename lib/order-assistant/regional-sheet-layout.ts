@@ -104,7 +104,7 @@ const spreadsheetSchema=z.object({
 const decisionsId=202702704;
 const decisionsTitle='Spot decisions';
 const decisionRows=426;
-const decisionHeadings=['Market','Media','Station','Program / daypart','Schedule','Decision','Evidence status','Why / what to confirm',
+const decisionHeadings=['Market','Media','Station','Program / daypart','Schedule','Decision','Basis','Why',
   'Imps / spot','2027 price','2026 paid','2027 CPM','Offer / placement ID','Quote ID','Source'];
 const decisionWidths=[175,65,100,220,170,95,170,550,95,100,100,100,200,200,360];
 
@@ -210,11 +210,15 @@ const values = new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
 function reportData(rationale:SavedRationale,stale:boolean) {
   const {comparison}=rationale;
   const metrics=new Map(comparison.metrics.map(metric=>[metric.key,metric]));
-  const display=(key:keyof typeof rationaleMetricLabels,value:number|null|undefined)=>value==null?'Unavailable':
+  const display=(key:keyof typeof rationaleMetricLabels,value:number|null|undefined,spots?:number|null)=>value==null?
+    key==='cpm'&&spots===0?'No placements':'—':
     key==='cost'||key==='cpm'?dollars.format(value/100):values.format(value);
   const delta=(key:'impressions'|'cpm')=>{
-    const index=metrics.get(key)?.index;
-    return index==null?'Unavailable':percents.format(index-100)+'%';
+    const metric=metrics.get(key);
+    if(metric?.index!=null)return percents.format(metric.index-100)+'%';
+    if(key==='impressions'&&metric?.current===0&&metric.proposed!=null)
+      return (metric.proposed>0?'+':'')+values.format(metric.proposed);
+    return '—';
   };
   const rows:Value[][]=Array.from({length:sectionRows-1},()=>[]);
   rows[0]=[rationaleScopeNames[comparison.scope],rationale.summary];
@@ -223,7 +227,8 @@ function reportData(rationale:SavedRationale,stale:boolean) {
   rows[3]=['Metric','Current order','Frankie’s proposed order'];
   rationaleMetricOrder.forEach((key,index)=>{
     const metric=metrics.get(key);
-    rows[4+index]=[rationaleMetricLabels[key],display(key,metric?.current),display(key,metric?.proposed)];
+    rows[4+index]=[rationaleMetricLabels[key],display(key,metric?.current,metrics.get('spots')?.current),
+      display(key,metric?.proposed,metrics.get('spots')?.proposed)];
   });
   rows[9]=['Impressions change',delta('impressions'),'CPM change',delta('cpm')];
   rows[10]=['Where I would move the money',comparison.changes.length?'See the spots-by-program chart.':'No changes in spots by program.'];

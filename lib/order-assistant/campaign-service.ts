@@ -55,6 +55,23 @@ function budgetedMedia(channels: Record<string,unknown> | undefined, media: 'bro
 const empty: OrderDocument = { number:'', date:'', clientName:'', vendor:'', rep:'', buyer:'', buyerEmail:'', billing:'', terms:'', start:'', end:'', notes:'', lines:[] };
 const ratingDemo = (value:string) => value.toLowerCase().replace(/[^a-z0-9]/g,'').replace(/^(?:cs)?(?:adults|a)?(?=\d)/,'');
 
+export function matchesPriorMarchTvEvidence(demo:string|undefined,book:string,policyAudience:string|undefined,year:number) {
+  if(!demo||!policyAudience)return false;
+  const expected=ratingDemo(policyAudience.split('(')[0]);
+  const shortYear=String(year-1).slice(-2);
+  const standard=new RegExp('^(?:CS|Comscore|Nielsen)[ -]Mar[ /-]'+(year-1)+'$','i');
+  const comscore=new RegExp('^(?:(?:CS|Comscore)[ -]Mar[ /-]'+(year-1)+'|Mar'+shortYear+' Comscore Live)$','i');
+  const sourceBook=book.trim();
+  // Some submitted Comscore sheets explicitly spell out Persons for the age band.
+  const persons=demo.trim().match(/^CS[- ]Persons\s+(\d+)[–—-](\d+)$/i);
+  if(persons)return comscore.test(sourceBook)&&persons[1]+persons[2]===expected;
+  // These indexed Nielsen submissions name the provider in the audience column.
+  const nielsenPersons=demo.trim().match(/^DMA P(\d+)[–—-](\d+) - Nielsen$/i);
+  if(nielsenPersons)
+    return sourceBook.toLowerCase()==='mar/'+(year-1)+'ls (pav)'&&nielsenPersons[1]+nielsenPersons[2]===expected;
+  return ratingDemo(demo)===expected&&(standard.test(sourceBook)||comscore.test(sourceBook));
+}
+
 function flightDates(start: unknown, end: unknown): Flight | null {
   return typeof start === 'string' && typeof end === 'string' && validOrderDate(start) && validOrderDate(end) && start <= end ? { start, end } : null;
 }
@@ -220,13 +237,10 @@ export class CampaignPlanner {
       })?.rateApproval;
       const priorCpm = card.priorCpm ?? null;
       const rate = rateApproval?.rate ?? card.rate;
-      const matchingAudience = Boolean(policy.effective.audience && card.ratingDemo &&
-        ratingDemo(policy.effective.audience.split('(')[0])===ratingDemo(card.ratingDemo));
       const station=callsign(card.station);
       const book=radioBooks.get(station)??[];
       const radio=card.medium==='Radio'?matchedRadioWindow(radioBooks,scope.year,{...card,rate}):null;
-      const tvBook = matchingAudience && priorMarch &&
-        new RegExp('^(?:CS|Comscore|Nielsen)[ -]Mar[ /-]'+(scope.year-1)+'$','i').test(card.book);
+      const tvBook = priorMarch&&matchesPriorMarchTvEvidence(card.ratingDemo,card.book,policy.effective.audience,scope.year);
       const ratingVerified = card.medium==='TV' ? tvBook : Boolean(radio && radio.imps);
       const audience = radio && radio.imps ? radio.imps : card.audience;
       if(!audience)return [];
