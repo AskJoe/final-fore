@@ -5,9 +5,15 @@ import type {RankedSlot,RegionsLine,RegionsOffers} from './regions-data';
 
 export type RegionsMode='current'|'proposed';
 export type RegionsTab=RegionsMode|'negotiations'|'radio-submissions';
-export const negotiationColumns=(year:number)=>['Market','Media','Rank','Station','Program / daypart','Quoted hours','Imps / spot',
-  (year-1)+' paid',year+' price','Increase / spot','Rep firm','Rep name','Rep email'];
-export const negotiationWidths=[138,63,50,84,180,116,73,84,84,92,154,154,244];
+export const negotiationColumns=(year:number,showCpms:boolean)=>['Market','Media','Rank','Station','Program / daypart',
+  'Quoted hours',showCpms?'Ranking imps / spot':'Imps / spot',(year-1)+' paid',year+' price','Increase / spot',
+  ...(showCpms?[year+' submitted CPM',(year-1)+' paid CPM']:[]),'Rep firm','Rep name','Rep email'];
+export const negotiationWidths=(showCpms:boolean)=>[
+  138,63,50,84,180,116,90,84,84,92,...(showCpms?[112,105]:[]),154,154,244,
+];
+export const newsSportsNegotiationReason='Shortlisted news or sports is flagged even when the prior-year paid rate is blank.';
+export const negotiationReason=(slot:RankedSlot)=>slot.needsNegotiation?newsSportsNegotiationReason:
+  'This shortlisted placement is on the Current Order and the quote exceeds its verified prior-year paid rate.';
 export const orderColumns=['Market','Station','Program / daypart','Original','Negotiated','Order','Spots','Order total',
   'Quoted hours','Agreed / used hours','Rate source','File ID / row','Prior year paid','Negotiate to'];
 export const rankedColumns=['Rank','Station','Program / daypart','Imps / spot','Prior year paid','This year’s price',
@@ -18,7 +24,7 @@ const orderWidths=[145,111,208,94,106,98,65,108,163,167,180,119,112,112];
 const rankedWidths=[64,88,177,77,86,86,84,83,115];
 export const widths=[...orderWidths,...rankedWidths,...rankedWidths,600];
 export const midOrderPriceNote=(year:number)=>
-  'Rates are per spot. CPM uses each year’s own impressions. The '+year+' negotiated rate is blank until there’s a documented agreement. Planned totals and rationale use the rates in each plan.';
+  'Rates are per spot. Radio submitted CPM uses the rep’s audience estimate. Radio rankings may use an indexed ratings book. The '+year+' negotiated rate is blank until there’s a documented agreement. Planned totals and rationale use the rates in each plan.';
 export const midPriceHeadings=(year:number)=>[year+' rep quote',(year-1)+' paid',year+' negotiated rate'];
 export const midOrderHeadings=(year:number)=>[
   ...orderColumns.slice(0,3),...midPriceHeadings(year),'Spots','Planned total','Quoted hours / dates','Agreed / used hours / flight',
@@ -26,19 +32,20 @@ export const midOrderHeadings=(year:number)=>[
 ];
 export const midRankedHeadings=(year:number,medium:'TV'|'Radio')=>{
   const [quote,prior,negotiated]=midPriceHeadings(year);
-  const pricing=medium==='TV'?[quote,year+' submitted CPM',prior,(year-1)+' paid CPM',negotiated]:[quote,prior,negotiated];
-  return [medium+' rank',...rankedColumns.slice(1,4),...pricing,medium==='Radio'?'Quoted hours / dates':'Quoted hours'];
+  const pricing=[quote,year+' submitted CPM',prior,(year-1)+' paid CPM',negotiated];
+  return [medium+' rank',...rankedColumns.slice(1,3),medium==='Radio'?'Ranking imps / spot':rankedColumns[3],
+    ...pricing,medium==='Radio'?'Quoted hours / dates':'Quoted hours'];
 };
 export const midOrderWidths=[145,111,208,94,106,125,65,108,163,167,210,250];
 export const midRankedWidths=[
   [64,88,177,77,86,110,86,104,125,115],
-  [64,88,205,77,86,86,125,188],
+  [64,88,205,77,86,110,86,104,125,188],
 ];
 export const missingPaidRate='The prior-year paid rate is blank because this placement has no verified paid-rate link.';
 export const paidRateNote=(value:number|null|undefined,source:string|undefined,unlinked:boolean)=>
   value!=null?source:unlinked?missingPaidRate:undefined;
 export const modeLabel={current:'Current order',proposed:'Frankie’s Proposed Order'};
-export const rankDescription='Up to 15 TV and 10 radio spots per market. Orange marks news and sports to negotiate. Each list starts with those picks, then fills the remaining spots by impressions per spot.';
+export const rankDescription='Up to 15 TV and 10 radio spots per market. Orange marks news and sports to negotiate, even when the prior-year paid rate is blank. Each list starts with those picks, then fills the remaining spots by impressions per spot.';
 export const negotiationOrange='#ffd8aa';
 export const rankLabel=(slot:RankedSlot)=>slot.medium+' '+slot.rank;
 export const rankedPanels=(options?:RegionsOffers)=>({
@@ -73,14 +80,16 @@ export function rankedQuote(slot:RankedSlot) {
 const impressionsFormat=new Intl.NumberFormat('en-US',{maximumFractionDigits:3});
 const spotCpm=(rate:number|null|undefined,impressions:number|null|undefined)=>
   rate!=null&&impressions!=null&&impressions>0?Math.round(rate*1000/impressions):null;
-export function rankedTvCpms(slot:RankedSlot) {
+export function rankedCpms(slot:RankedSlot) {
   const quote=rankedQuote(slot);
-  const submitted=spotCpm(quote.rate,slot.audience);
+  const submittedAudience=slot.medium==='Radio'?slot.radioSubmittedAudience:slot.audience;
+  const submitted=spotCpm(quote.rate,submittedAudience);
   const prior=slot.priorRateId?spotCpm(slot.priorRate,slot.priorImpressionsPerSpot):null;
   return {
     submitted,prior,
     submittedNote:submitted===null?undefined:
-      ['Submitted impressions per spot: '+impressionsFormat.format(slot.audience!),quote.note].filter(Boolean).join(' · '),
+      [(slot.medium==='Radio'?'Rep-submitted impressions per spot: ':'Submitted impressions per spot: ')+impressionsFormat.format(submittedAudience!),
+        slot.radioAudienceBasis,quote.note].filter(Boolean).join(' · '),
     priorNote:prior===null?undefined:
       ['Paid-order impressions per spot: '+impressionsFormat.format(slot.priorImpressionsPerSpot!),slot.priorRateSource].filter(Boolean).join(' · '),
   };

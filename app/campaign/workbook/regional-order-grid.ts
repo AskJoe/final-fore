@@ -3,8 +3,8 @@ import {z} from 'zod/v4';
 import {InputError} from '@/lib/domain/types';
 import {rationaleMetricOrder} from '@/lib/order-assistant/order-rationale';
 import {columns,documentedNegotiatedRate,midOrderHeadings,midOrderPriceNote,midOrderWidths,midRankedHeadings,midRankedWidths,modeLabel,negotiationColumns,
-  negotiationOrange,negotiationWidths,orderColumns,paidRateNote,placementPricing,rankDescription,rankLabel,rankedAgreements,
-  rankedHours,rankedPanels,rankedProgram,rankedQuote,rankedTvCpms,type RegionsMode,type RegionsTab} from './regions-grid';
+  negotiationOrange,negotiationReason,negotiationWidths,orderColumns,paidRateNote,placementPricing,rankDescription,rankLabel,rankedAgreements,
+  rankedHours,rankedPanels,rankedProgram,rankedQuote,rankedCpms,type RegionsMode,type RegionsTab} from './regions-grid';
 import {negotiationPicks,rateIncrease,type RegionalMarketOffers,type RegionsLine,type RegionsMarket,type RegionsOffers} from './regions-data';
 
 const orderTabs={current:{id:202702701,title:'Current Order'},proposed:{id:202702702,title:'Frankie Draft'}} as const;
@@ -26,7 +26,9 @@ const radioStart=tvStart+tvColumnCount;
 const rationaleStart=radioStart+radioColumnCount;
 const chartColumn=rationaleStart+rationaleWidth;
 const totalColumns=chartColumn+2;
-const previousColumnCount=totalColumns-2;
+const firstChartLayoutColumns=38;
+const tvCpmLayoutColumns=40;
+const rankedPriceOffsets=[4,5,6,7,8,9];
 const chartWidth=650;
 const sheetWidths=[...midOrderWidths,112,112,...midRankedWidths.flatMap(panel=>[
   ...panel.slice(0,-1),83,panel.at(-1)!,
@@ -117,10 +119,10 @@ function orderRow(market:RegionsMarket,line:RegionsLine,mode:RegionsMode,offers?
 type RankedSlot=RegionsOffers['ranked'][number];
 function rankedRow(slot:RankedSlot,useSlotIds:boolean,negotiatedRate?:number):Cell[] {
   const submitted=rankedQuote(slot);
-  const cpms=slot.medium==='TV'?rankedTvCpms(slot):undefined;
-  return [cell(rankLabel(slot)+(slot.needsNegotiation?'\nNeeds negotiation':'')),cell(slot.station),cell(rankedProgram(slot)),cell(slot.audience??'—'),
-    price(submitted.rate,'',submitted.note),...(cpms?[price(cpms.submitted,'',cpms.submittedNote)]:[]),
-    paidRate(slot.priorRate,slot.priorRateSource,!slot.slotId&&useSlotIds),...(cpms?[price(cpms.prior,'',cpms.priorNote)]:[]),
+  const cpms=rankedCpms(slot);
+  return [cell(rankLabel(slot)+(slot.needsNegotiation?'\nNeeds negotiation':''),slot.needsNegotiation?negotiationReason(slot):undefined),cell(slot.station),cell(rankedProgram(slot)),cell(slot.audience??'—'),
+    price(submitted.rate,'',submitted.note),price(cpms.submitted,'',cpms.submittedNote),
+    paidRate(slot.priorRate,slot.priorRateSource,!slot.slotId&&useSlotIds),price(cpms.prior,'',cpms.priorNote),
     price(negotiatedRate),
     price(slot.quote),cell(rankedHours(slot))];
 }
@@ -158,7 +160,7 @@ function publishedRationaleRows(metadata:Metadata,market:string):RationaleRow[] 
   ];
 }
 
-const hasDedicatedChartColumn=(area:GridRange)=>[previousColumnCount,totalColumns].includes(area.endColumnIndex);
+const hasDedicatedChartColumn=(area:GridRange)=>[firstChartLayoutColumns,tvCpmLayoutColumns,totalColumns].includes(area.endColumnIndex);
 
 function chartPlacement(area:GridRange,type:'performance'|'spots') {
   const offset=type==='spots'?(hasDedicatedChartColumn(area)?7:11):0;
@@ -283,7 +285,7 @@ export function regionalOrderGridBatch(raw:unknown,name:string,region:string,yea
         {addSheet:{properties:{sheetId:id,title,gridProperties}}},
       ...(tab?[
         {unmergeCells:{range:range(id,0,3,1,totalColumns)}},
-        {unmergeCells:{range:range(id,4,dataRows,rationaleStart-(totalColumns-previousColumnCount),chartColumn)}},
+        {unmergeCells:{range:range(id,4,dataRows,firstChartLayoutColumns-rationaleWidth-2,chartColumn)}},
       ]:[]),
       ...(tab?[{updateDimensionProperties:{range:{sheetId:id,dimension:'ROWS',startIndex:4,endIndex:rows.length},
         properties:{hiddenByUser:false},fields:'hiddenByUser'}}]:[]),
@@ -294,12 +296,12 @@ export function regionalOrderGridBatch(raw:unknown,name:string,region:string,yea
       size(id,'ROWS',4,rows.length,orderRowHeight),
       ...sheetWidths.map((width,index)=>size(id,'COLUMNS',index,index+1,width)),
       ...[[12,14,true],[tvStart+5,tvStart+9,false],[tvStart+9,tvStart+10,true],
-        [radioStart+5,radioStart+6,false],[radioStart+7,radioStart+8,true]].map(([startIndex,endIndex,hiddenByUser])=>({updateDimensionProperties:{
+        [radioStart+5,radioStart+9,false],[radioStart+9,radioStart+10,true]].map(([startIndex,endIndex,hiddenByUser])=>({updateDimensionProperties:{
         range:{sheetId:id,dimension:'COLUMNS',startIndex,endIndex},properties:{hiddenByUser},fields:'hiddenByUser',
       }})),
       format(range(id,4,rows.length,0,totalColumns),{backgroundColor:white,wrapStrategy:'WRAP',verticalAlignment:'MIDDLE',
         textFormat:{fontFamily:'Arial',fontSize:10,foregroundColor:textColor}}),
-      ...[3,4,5,7,12,13,...[4,5,6,7,8,9].map(index=>tvStart+index),...[4,5,6,7].map(index=>radioStart+index)]
+      ...[3,4,5,7,12,13,...[tvStart,radioStart].flatMap(start=>rankedPriceOffsets.map(index=>start+index))]
         .map(col=>format(range(id,4,rows.length,col,col+1),{numberFormat:currency})),
       format(range(id,0,1,0,totalColumns),{backgroundColor:navy,textFormat:{fontFamily:'Arial',fontSize:14,bold:true,foregroundColor:white}}),
       format(range(id,1,3,0,totalColumns),{backgroundColor:pale,textFormat:{fontFamily:'Arial',fontSize:10,foregroundColor:textColor}}),
@@ -358,13 +360,17 @@ export function negotiationGridBatch(raw:unknown,region:string,year:number,marke
   const tab=metadata.sheets.find(sheet=>sheet.properties.sheetId===id);
   if(metadata.sheets.some(sheet=>sheet.properties.title===title&&sheet.properties.sheetId!==id)||
      tab&&tab.properties.title!==title)throw new InputError('A Google Sheet tab already uses the reserved Negotiations name or ID.');
-  const headers=negotiationColumns(year);
+  const showCpms=region==='Mid';
+  const headers=negotiationColumns(year,showCpms);
   const count=headers.length;
-  const entries=markets.flatMap(({market,offers})=>negotiationPicks(offers).map(slot=>[
-    cell(market.title),cell(slot.medium),cell(slot.rank),cell(slot.station),cell(rankedProgram(slot)),cell(slot.slot),
-    cell(slot.audience),price(slot.priorRate,'',slot.priorRateSource),price(slot.rate),price(rateIncrease(slot)),
-    cell(slot.repContact?.firm),cell(slot.repContact?.name),cell(slot.repContact?.email),
-  ]));
+  const repStart=count-3;
+  const entries=markets.flatMap(({market,offers})=>negotiationPicks(offers).map(slot=>{
+    const cpms=rankedCpms(slot);
+    return [cell(market.title),cell(slot.medium),cell(slot.rank,negotiationReason(slot)),cell(slot.station),cell(rankedProgram(slot)),cell(slot.slot),
+      cell(slot.audience),price(slot.priorRate,'',slot.priorRateSource),price(slot.rate),price(rateIncrease(slot)),
+      ...(showCpms?[price(cpms.submitted,'',cpms.submittedNote),price(cpms.prior,'',cpms.priorNote)]:[]),
+      cell(slot.repContact?.firm),cell(slot.repContact?.name),cell(slot.repContact?.email)];
+  }));
   const rows=[[cell(region+' broadcast negotiations')],headers.map(label=>cell(label)),...entries];
   const rowCount=Math.max(rows.length,tab?.properties.gridProperties.rowCount??0);
   const gridProperties={rowCount,columnCount:Math.max(count,tab?.properties.gridProperties.columnCount??0),frozenRowCount:2,
@@ -375,13 +381,13 @@ export function negotiationGridBatch(raw:unknown,region:string,year:number,marke
       {addSheet:{properties:{sheetId:id,title,gridProperties}}},
     values(id,0,rows,count),
     ...(rowCount>rows.length?[{updateCells:{range:range(id,rows.length,rowCount,0,count),rows:[],fields:'userEnteredValue,note'}}]:[]),
-    ...negotiationWidths.map((width,index)=>size(id,'COLUMNS',index,index+1,width)),
+    ...negotiationWidths(showCpms).map((width,index)=>size(id,'COLUMNS',index,index+1,width)),
     format(range(id,0,2,0,count),{backgroundColor:navy,wrapStrategy:'WRAP',
       textFormat:{fontFamily:'Arial',fontSize:10,bold:true,foregroundColor:white}}),
     ...(rowCount>2?[format(range(id,2,rowCount,0,count),{backgroundColor:white,wrapStrategy:'WRAP',
       textFormat:{fontFamily:'Arial',fontSize:10,foregroundColor:textColor}})]:[]),
     ...(entries.length?[format(range(id,2,rows.length,0,count),{backgroundColor:orange}),
-      format(range(id,2,rows.length,7,10),{numberFormat:currency}),
-      format(range(id,2,rows.length,10,count),{numberFormat:{type:'TEXT'}})]:[]),
+      format(range(id,2,rows.length,7,repStart),{numberFormat:currency}),
+      format(range(id,2,rows.length,repStart,count),{numberFormat:{type:'TEXT'}})]:[]),
   ];
 }

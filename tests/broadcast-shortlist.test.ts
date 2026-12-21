@@ -41,12 +41,14 @@ test('both Mid tabs align TV and radio in one row, keep undocumented negotiated 
       source:'rep',priorRate,negotiated:null,negotiationTarget:12500,needsNegotiation};
   }
   const tv={...slot('tv','TV',20000,17500,true),quote:20000,negotiated:17500,priorRateId:'paid-id',priorImpressionsPerSpot:5000};
-  const radio=slot('radio','Radio',null,3000,true);
+  const radio={...slot('radio','Radio',2560,3000,true),
+    radioSubmittedAudience:2000,priorRateId:'radio-paid-id',priorImpressionsPerSpot:1600};
+  const radioWithoutSubmittedAudience={...slot('radio-ranked-only','Radio',null,3000,false),rank:2};
   const filler={...slot('other','TV',12000,17000,false),rank:2};
   const market:RegionsMarket={id:'epic3-boise',region:'Mid',title:'Boise',orderId:'order',currentRevision:5,proposalRevision:2,
     current:[],proposed:[],digital:false};
   const requests=regionalOrderGridBatch({sheets:[]},'Weed Man 2027','Mid',2027,[{
-    market,offers:{ranked:[tv,filler,radio],quoted:[],orderPricing:{},unavailable:[]},
+    market,offers:{ranked:[tv,filler,radio,radioWithoutSubmittedAudience],quoted:[],orderPricing:{},unavailable:[]},
   }]);
   type Value={userEnteredValue?:{stringValue?:string;numberValue?:number}};
   const tabs=requests.flatMap(r=>'updateCells' in r?[r.updateCells as {rows:{values:Value[]}[]}]:[]);
@@ -56,21 +58,27 @@ test('both Mid tabs align TV and radio in one row, keep undocumented negotiated 
     const first=tab.rows[4].values;
     assert.equal(headings[14].userEnteredValue?.stringValue,'TV rank');
     assert.equal(headings[25].userEnteredValue?.stringValue,'Radio rank');
-    assert.equal(headings[34].userEnteredValue?.stringValue,'Frankie’s rationale');
+    assert.equal(headings[36].userEnteredValue?.stringValue,'Frankie’s rationale');
     assert.ok(!headings.some(cell=>cell.userEnteredValue?.stringValue==='Source / row'));
     assert.equal(first[15].userEnteredValue?.stringValue,'Station tv');
     assert.equal(first[26].userEnteredValue?.stringValue,'Station radio');
     assert.deepEqual(headings.slice(18,23).map(cell=>cell.userEnteredValue?.stringValue),
       ['2027 rep quote','2027 submitted CPM','2026 paid','2026 paid CPM','2027 negotiated rate']);
-    assert.deepEqual(headings.slice(29,32).map(cell=>cell.userEnteredValue?.stringValue),
-      ['2027 rep quote','2026 paid','2027 negotiated rate']);
+    assert.deepEqual(headings.slice(29,34).map(cell=>cell.userEnteredValue?.stringValue),
+      ['2027 rep quote','2027 submitted CPM','2026 paid','2026 paid CPM','2027 negotiated rate']);
     assert.equal(first[18].userEnteredValue?.numberValue,175);
     assert.equal(first[19].userEnteredValue?.numberValue,41.67);
     assert.equal(first[20].userEnteredValue?.numberValue,200);
     assert.equal(first[21].userEnteredValue?.numberValue,40);
     assert.equal(first[22].userEnteredValue,undefined);
+    assert.equal(first[28].userEnteredValue?.numberValue,4200);
     assert.equal(first[29].userEnteredValue?.numberValue,30);
-    assert.equal(first[31].userEnteredValue,undefined);
+    assert.equal(first[30].userEnteredValue?.numberValue,15);
+    assert.equal(first[31].userEnteredValue?.numberValue,25.6);
+    assert.equal(first[32].userEnteredValue?.numberValue,16);
+    assert.equal(first[33].userEnteredValue,undefined);
+    assert.equal(tab.rows[5].values[28].userEnteredValue?.numberValue,4200);
+    assert.equal(tab.rows[5].values[30].userEnteredValue,undefined);
     assert.equal(tab.rows[5].values[20].userEnteredValue?.numberValue,120);
     assert.equal(tab.rows[5].values[21].userEnteredValue,undefined);
   }
@@ -81,7 +89,7 @@ test('both Mid tabs align TV and radio in one row, keep undocumented negotiated 
     return color?.red===1&&color.green===216/255&&color.blue===170/255;
   });
   assert.deepEqual(highlights.map(({range})=>[range.startRowIndex,range.endRowIndex,range.startColumnIndex,range.endColumnIndex]),
-    [[4,5,14,25],[4,5,25,34],[4,5,14,25],[4,5,25,34]]);
+    [[4,5,14,25],[4,5,25,36],[4,5,14,25],[4,5,25,36]]);
 });
 
 test('the Negotiations tab includes each flagged pick and calculates positive per-spot differences only',()=>{

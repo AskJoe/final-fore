@@ -7,8 +7,8 @@ import {ComparisonReport} from './OrderRationale';
 import RationaleSheetAction from './RationaleSheetAction';
 import {publishMidRationales} from './regional-sheet-actions';
 import {columns,documentedNegotiatedRate,midOrderHeadings,midOrderPriceNote,midOrderWidths,midRankedHeadings,midRankedWidths,modeLabel,
-  negotiationColumns,negotiationOrange,negotiationWidths,orderColumns,paidRateNote,placementPricing,rankDescription,
-  rankedAgreements,rankedHours,rankLabel,rankedColumns,rankedPanels,rankedProgram,rankedQuote,rankedTvCpms,widths,type RegionsMode,type RegionsTab} from './regions-grid';
+  negotiationColumns,negotiationOrange,negotiationReason,negotiationWidths,orderColumns,paidRateNote,placementPricing,rankDescription,
+  rankedAgreements,rankedHours,rankLabel,rankedColumns,rankedPanels,rankedProgram,rankedQuote,rankedCpms,widths,type RegionsMode,type RegionsTab} from './regions-grid';
 import {readRegions} from './regions-actions';
 import {readMidSpreadsheet,readRegionalNegotiations,refreshRegionalOrderGrids} from './regional-order-actions';
 import {rateIncrease,type RankedSlot,type RegionsLine,type RegionsMarket,type RegionsOffers} from './regions-data';
@@ -55,18 +55,18 @@ function RankedCells({slot,useSlotIds,mid,agreed}:{slot:RankedSlot;useSlotIds:bo
   const style=slot.needsNegotiation?{backgroundColor:negotiationOrange}:undefined;
   const marker=slot.needsNegotiation?'Needs negotiation':undefined;
   const quote=rankedQuote(slot);
-  const cpms=mid&&slot.medium==='TV'?rankedTvCpms(slot):undefined;
+  const cpms=rankedCpms(slot);
   return <>
-    <td className="regions-split" style={style}><strong>{rankLabel(slot)}</strong>{marker&&<small>{marker}</small>}</td>
+    <td className="regions-split" style={style}><strong>{rankLabel(slot)}</strong>{marker&&<small title={negotiationReason(slot)}>{marker}</small>}</td>
     <td style={style}><strong>{slot.station}</strong></td><td style={style}>{rankedProgram(slot)}</td>
     <td style={style} className="regions-numeric">{slot.audience==null?'—':number.format(slot.audience)}</td>
     {mid?<>
       <td style={style} className="regions-numeric" title={quote.note}>{price(quote.rate)}</td>
-      {cpms&&<td style={style} className="regions-numeric" title={cpms.submittedNote}>{price(cpms.submitted)}</td>}
+      <td style={style} className="regions-numeric" title={cpms.submittedNote}>{price(cpms.submitted)}</td>
       <td style={style} className="regions-numeric" title={paidRateNote(slot.priorRate,slot.priorRateSource,useSlotIds&&!slot.slotId)}>
         {price(slot.priorRate)}
       </td>
-      {cpms&&<td style={style} className="regions-numeric" title={cpms.priorNote}>{price(cpms.prior)}</td>}
+      <td style={style} className="regions-numeric" title={cpms.priorNote}>{price(cpms.prior)}</td>
       <td style={style} className="regions-numeric">{price(agreed)}</td>
     </>:<>
     <td style={style} className="regions-numeric" title={slot.priorRateSource??'Comparable paid rate unavailable'}>
@@ -206,26 +206,35 @@ function RadioSubmissions({market,campaign}:{market:RegionsMarket;campaign:strin
 
 type NegotiationSnapshot=Awaited<ReturnType<typeof readRegionalNegotiations>>;
 function NegotiationTable({region,year,data}:{region:string;year:number;data:NegotiationSnapshot}) {
-  const headings=negotiationColumns(year);
+  const showCpms=region==='Mid';
+  const headings=negotiationColumns(year,showCpms);
+  const widths=negotiationWidths(showCpms);
   if(data.error)return <p role="alert">{data.error}</p>;
-  return <table className="regions-grid" style={{width:negotiationWidths.reduce((sum,width)=>sum+width,0)}}>
-    <colgroup>{negotiationWidths.map((width,index)=><col key={index} style={{width}}/>)}</colgroup>
+  return <table className="regions-grid" style={{width:widths.reduce((sum,width)=>sum+width,0)}}>
+    <colgroup>{widths.map((width,index)=><col key={index} style={{width}}/>)}</colgroup>
     <thead>
       <tr className="regions-title"><td colSpan={headings.length}><h2>{region} broadcast negotiations</h2></td></tr>
       <tr className="regions-columns">{headings.map((heading,index)=><th key={heading} scope="col"
         className={index===0?'regions-market-col':undefined}>{heading}</th>)}</tr>
     </thead>
     {data.markets?.map(market=><tbody key={market.id} id={'regions-market-'+market.id}>
-      {market.picks.map(slot=><tr key={slot.id} className="regions-negotiation-pick" style={{backgroundColor:negotiationOrange}}>
-        <th className="regions-market-col" scope="row">{market.title}</th><td>{slot.medium}</td><td>{slot.rank}</td>
-        <td>{slot.station}</td><td>{rankedProgram(slot)}</td><td>{slot.slot||'—'}</td>
-        <td className="regions-numeric">{slot.audience==null?'—':number.format(slot.audience)}</td>
-        <td className="regions-numeric" title={slot.priorRateSource}>{price(slot.priorRate)||'—'}</td>
-        <td className="regions-numeric">{price(slot.rate)||'—'}</td>
-        <td className="regions-numeric">{price(rateIncrease(slot))}</td>
-        <td>{slot.repContact?.firm}</td><td>{slot.repContact?.name}</td>
-        <td>{slot.repContact?.email&&<a href={'mailto:'+slot.repContact.email}>{slot.repContact.email}</a>}</td>
-      </tr>)}
+      {market.picks.map(slot=>{
+        const cpms=rankedCpms(slot);
+        return <tr key={slot.id} className="regions-negotiation-pick" style={{backgroundColor:negotiationOrange}}>
+          <th className="regions-market-col" scope="row">{market.title}</th><td>{slot.medium}</td><td title={negotiationReason(slot)}>{slot.rank}</td>
+          <td>{slot.station}</td><td>{rankedProgram(slot)}</td><td>{slot.slot||'—'}</td>
+          <td className="regions-numeric">{slot.audience==null?'—':number.format(slot.audience)}</td>
+          <td className="regions-numeric" title={slot.priorRateSource}>{price(slot.priorRate)||'—'}</td>
+          <td className="regions-numeric">{price(slot.rate)||'—'}</td>
+          <td className="regions-numeric">{price(rateIncrease(slot))}</td>
+          {showCpms&&<>
+            <td className="regions-numeric" title={cpms.submittedNote}>{price(cpms.submitted)}</td>
+            <td className="regions-numeric" title={cpms.priorNote}>{price(cpms.prior)}</td>
+          </>}
+          <td>{slot.repContact?.firm}</td><td>{slot.repContact?.name}</td>
+          <td>{slot.repContact?.email&&<a href={'mailto:'+slot.repContact.email}>{slot.repContact.email}</a>}</td>
+        </tr>;
+      })}
       {(!market.picks.length||!!market.unavailable.length||market.error)&&<tr>
         <th className="regions-market-col" scope="row">{market.title}</th>
         <td colSpan={headings.length-1}>{market.error?'Unable to load this market.':market.unavailable.length?

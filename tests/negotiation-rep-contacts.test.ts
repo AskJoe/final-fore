@@ -34,12 +34,12 @@ test('same-station offers keep the rep attached to their own quote and a missing
  const batch=requests.find(r=>'updateCells' in r)?.updateCells as {
   range:{endColumnIndex:number}; rows:{values:{userEnteredValue?:{stringValue?:string;numberValue?:number}}[]}[];
  };
- assert.equal(batch.range.endColumnIndex,13);
+ assert.equal(batch.range.endColumnIndex,15);
  assert.deepEqual(batch.rows[1].values.slice(9).map(c=>c.userEnteredValue?.stringValue),
-  ['Increase / spot','Rep firm','Rep name','Rep email']);
+  ['Increase / spot','2027 submitted CPM','2026 paid CPM','Rep firm','Rep name','Rep email']);
  assert.deepEqual(batch.rows[2].values.slice(9).map(c=>c.userEnteredValue),
-  [{numberValue:10},{stringValue:'A Sales'},{stringValue:'Avery Lane'},{stringValue:'avery@example.com'}]);
- assert.deepEqual(batch.rows[3].values.slice(10).map(c=>c.userEnteredValue),
+  [{numberValue:10},{numberValue:24.44},undefined,{stringValue:'A Sales'},{stringValue:'Avery Lane'},{stringValue:'avery@example.com'}]);
+ assert.deepEqual(batch.rows[3].values.slice(12).map(c=>c.userEnteredValue),
   [{stringValue:'B Sales'},{stringValue:'Blake Cross'},undefined]);
 });
 

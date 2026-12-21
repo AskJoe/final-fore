@@ -10,7 +10,7 @@ import type {HeatMapDataset} from './view/dataset';
 type Card = HeatMapDataset['cards'][number];
 export type RankedSlot = Pick<Card,'id'|'medium'|'station'|'program'|'slot'|'format'|'audience'|'rate'|'quote'|'negotiated'|
   'priorRate'|'priorRateSource'|'priorRateId'|'priorImpressionsPerSpot'|'slotId'|'negotiationTarget'|'source'|'sourceName'|'locator'|'researchRowId'|'quoteStart'|'quoteEnd'> &
-  {rank:number;needsNegotiation?:boolean;radioGenre?:string;repContact?:{firm:string;name:string;email:string}};
+  {rank:number;needsNegotiation?:boolean;radioGenre?:string;radioSubmittedAudience?:number|null;radioAudienceBasis?:string;repContact?:{firm:string;name:string;email:string}};
 export type RegionsOffers = {
   ranked:RankedSlot[];
   quoted:RankedSlot[];
@@ -63,7 +63,11 @@ function projectSlot(card:Card,rank=0):RankedSlot {
     source,sourceName,locator,researchRowId,quoteStart,quoteEnd}=card;
   return {id,medium,station,program,slot,format,audience,rate,quote,negotiated,priorRate,priorRateSource,priorRateId,priorImpressionsPerSpot,slotId,negotiationTarget,
     source,sourceName,locator,researchRowId,quoteStart,quoteEnd,rank,
-    ...(medium==='Radio'&&{radioGenre:card.radioDisplayGenre||card.genre})};
+    ...(medium==='Radio'&&{
+      radioGenre:card.radioDisplayGenre||card.genre,
+      radioSubmittedAudience:card.submitted??card.quotedImpressionsPerSpot,
+      radioAudienceBasis:card.submitted!=null?card.submittedBasis:'Submitted gross impressions divided by quoted spots',
+    })};
 }
 
 function placementPrices(dataset:HeatMapDataset) {

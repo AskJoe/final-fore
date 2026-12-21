@@ -47,7 +47,7 @@ test('a ranked Current Order increase keeps its quote rep and matching price dif
  };
  assert.equal(batch.rows.length,4);
  assert.deepEqual(batch.rows[3].values.slice(7).map(cell=>cell.userEnteredValue),[
-  {numberValue:95},{numberValue:110},{numberValue:15},
+  {numberValue:95},{numberValue:110},{numberValue:15},undefined,undefined,
   {stringValue:'Exact Firm'},{stringValue:'Exact Rep'},{stringValue:'rep@example.com'},
  ]);
 });

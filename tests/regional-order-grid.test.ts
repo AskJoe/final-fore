@@ -74,7 +74,7 @@ test('refresh confirms the actual mirrored chart names and chart column',()=>{
   }]:[]);
   const updated={
     sheets:[...originalMeta.sheets,...[[202702701,'Current Order'],[202702702,'Frankie Draft']].map(([sheetId,title])=>({
-      properties:{sheetId,title,gridProperties:{rowCount:100,columnCount:40}},
+      properties:{sheetId,title,gridProperties:{rowCount:100,columnCount:42}},
       charts:mirrored.filter(chart=>chart.position.overlayPosition.anchorCell.sheetId===sheetId),
     }))],namedRanges:[...originalMeta.namedRanges,...namedRanges],
   };
