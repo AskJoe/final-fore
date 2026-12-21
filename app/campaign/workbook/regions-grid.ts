@@ -2,7 +2,7 @@ import {orderTime} from '@/lib/orders/order-time';
 import type {RankedSlot,RegionsLine,RegionsOffers} from './regions-data';
 
 export type RegionsMode='current'|'proposed';
-export type RegionsTab=RegionsMode|'negotiations';
+export type RegionsTab=RegionsMode|'negotiations'|'radio-submissions';
 export const negotiationColumns=(year:number)=>['Market','Media','Rank','Station','Program / daypart','Quoted hours','Imps / spot',
   (year-1)+' paid',year+' price','Increase / spot'];
 export const negotiationWidths=[138,63,50,84,180,116,73,84,84,92];

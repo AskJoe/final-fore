@@ -11,6 +11,7 @@ import { loadBuyingPolicy } from '../orders/order-policy';
 import type { OrderRuntime } from '../orders/runtime';
 import { broadcastOrderResearch } from '../orders/sources';
 import { stationBooks } from '../orders/station-books';
+import { radioSubmissions } from '../orders/radio-submissions';
 import { spring } from '../../app/campaign/workbook/spring';
 import {broadcastCallsign as callsign,indexRadioBooks,matchedRadioWindow,radioClockHour as wholeHour} from '../orders/broadcast-radio-evidence';
 import { validOrderDate, type OrderDocument } from '../orders/store';
@@ -265,6 +266,7 @@ export class CampaignPlanner {
       market:{...market,flight,orderRevision:saved?.revision??null}, campaign:{id:campaign.id,revision:campaign.revision,name:campaign.name,year:scope.year},
       media:input.media, offers, tvNegotiation, savedLines,
       hourlyRadio,
+      radioSubmissions:flight&&input.media!=='TV'?radioSubmissions(cards,flight,new Set(offers.map(offer=>offer.id))):[],
       previousBuys:priorPlacements.records.filter(row=>input.media==='Both'||row.payload.media===input.media).map(row=>({
         id:row.id,source:row.source_ref,...row.payload,
       })),

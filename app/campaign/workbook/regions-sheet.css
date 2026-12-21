@@ -65,6 +65,8 @@
 .regions-sheet .regions-tabs button {border:0;border-top:2px solid transparent;border-radius:0;padding:6px 14px}
 .regions-sheet .regions-tabs button[aria-selected="true"] {background:var(--regions-blue);border-top-color:var(--regions-navy)}
 .regions-grid .regions-negotiation-pick > .regions-market-col {background:inherit}
+.regions-radio-submissions {width:100%;min-width:950px;table-layout:auto}
+.regions-radio-submissions small {display:block;margin-top:4px}
 @media (max-width:680px) {
   .regions-sheet {width:calc(100vw - 10px);height:calc(100dvh - 10px);padding:6px}
   .regions-toolbar label {margin-left:0}

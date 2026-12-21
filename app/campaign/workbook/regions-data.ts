@@ -1,6 +1,7 @@
 import {orderLineCharges} from '@/lib/orders/metrics';
 import {placementLabel} from '@/lib/orders/placement-label';
 import {broadcastShortlist,isNewsOrSports} from '@/lib/orders/broadcast-shortlist';
+import {radioSubmissions,type RadioSubmission} from '@/lib/orders/radio-submissions';
 import type {OrderLine} from '@/lib/orders/store';
 import type {SavedRationale} from '@/lib/order-assistant/order-rationale';
 import type {HeatMapDataset} from './view/dataset';
@@ -12,6 +13,7 @@ export type RankedSlot = Pick<Card,'id'|'medium'|'station'|'program'|'slot'|'for
 export type RegionsOffers = {
   ranked:RankedSlot[];
   quoted:RankedSlot[];
+  radioSubmissions?:RadioSubmission[];
   orderPricing:Record<string,RankedSlot>;
   proposalPricing?:Record<string,RankedSlot>;
   slotCatalogRevision?:number;
@@ -68,6 +70,7 @@ export function regionsOffers(dataset:HeatMapDataset,proposed?:HeatMapDataset):R
   const {tv,radio}=broadcastShortlist(quoted,flight);
   const rank=(rows:Card[])=>rows.map((card,index)=>({...projectSlot(card,index+1),needsNegotiation:isNewsOrSports(card)}));
   return {ranked:[...rank(tv),...rank(radio)],quoted:quoted.map(card=>projectSlot(card)),orderPricing,
+    radioSubmissions:radioSubmissions(quoted,flight,new Set(radio.map(card=>card.id))),
     proposalPricing:proposed?placementPrices(proposed):undefined,slotCatalogRevision:dataset.slotCatalogRevision,
     unavailable:dataset.research.unavailable};
 }

@@ -54,7 +54,7 @@ function card(input:{id:string;medium:Medium;station:string;program:string;slot:
  flight:string;quoteStart?:string;quoteEnd?:string;tieredQuote?:boolean;reason:string;fixed?:boolean;priorRate?:number|null;
  locator?:string;sourceName?:string;approvedRate?:number;scheduleWindow?:ReturnType<typeof orderTime>;
  format?:string;priorCpm?:number|null;researchRowId?:string;ratingDemo?:string;quotedSpotsPerWeek?:number;onPriorOrder?:boolean;priorRateSource?:string;
- sourceType?:string;
+ sourceType?:string;quotedImpressionsPerSpot?:number;submittedBasis?:string;
  slotId?:string;priorRateId?:string;invalidQuoteDates?:boolean}){
  const {window,quoted,reason,...fields}=input;
  return {...fields,...window,quote:quoted,negotiated:input.approvedRate??(quoted!=null&&input.rate!=null&&input.rate<quoted?input.rate:null),
@@ -112,12 +112,19 @@ export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
     const matched=identities?.prior(identity);
     const prior=identities?matched:priorRate[medium](station,program,line?.days??'',slot,format);
     const statedDates=medium==='TV'?text(value('Effective dates')):'';
+    const quotedWeeks=medium==='Radio'&&line?.start&&line.end
+      ? Math.floor((Date.parse(line.end)-Date.parse(line.start))/week)+1:0;
+    const grossImpressions=quotedWeeks===1?number(measurementValue(value('Gross impressions'))):null;
+    const weeklySpots=number(line?.spotsPerWeek);
     cards.push(card({id:id+':'+index,medium,station,program,slot,window,rate,quoted,audience,
       status:eligible?'Eligible':'Review',fixed:rate==null,
-      source,record:id,sourceName,sourceType:kind,locator:row.source?.locator,book:text(value(medium==='TV'?'Book / service':'Period'))||text(value('Book')),
+      source,record:id,sourceName,sourceType:kind,locator:row.source?.locator,
+      book:text(value(medium==='TV'?'Book / service':'Period'))||text(value('Book')),
       genre:row.stationFormat||text(value('Genre')),flight:line?.start&&line.end?line.start+' – '+line.end:text(value(medium==='TV'?'Effective dates':'Quoted flight')),
       quoteStart:line?.start&&validOrderDate(line.start)?line.start:undefined,
       quoteEnd:line?.end&&validOrderDate(line.end)?line.end:undefined,
+      ...(medium==='Radio'&&{submittedBasis:text(value('Coverage')),
+        ...(grossImpressions&&weeklySpots&&{quotedImpressionsPerSpot:grossImpressions/weeklySpots})}),
       invalidQuoteDates:!!statedDates&&!(line?.start&&line.end),
       tieredQuote:choices.length>1,
       priorRate:prior?.rate??null,priorCpm:prior?.cpm??null,priorRateSource:prior?.source,

@@ -67,26 +67,11 @@ function TotalCells({label,rows}:{label:string;rows:RegionsLine[]}) {
   </>;
 }
 
-function MarketSection({market,mode,campaign,selected,scroller}:{market:RegionsMarket;mode:RegionsMode;campaign:string;
-  selected:boolean;scroller:RefObject<HTMLDivElement|null>}) {
-  const section=useRef<HTMLTableSectionElement>(null);
-  const [visible,setVisible]=useState(false);
+function useMarketOffers(market:RegionsMarket,mode:RegionsMode,campaign:string,visible:boolean) {
   const [options,setOptions]=useState<RegionsOffers>();
   const [error,setError]=useState('');
   const [attempt,retry]=useState(0);
-  const {id,orderId,currentRevision,rationale,proposalRevision}=market;
-  useEffect(()=>{
-    const element=section.current;
-    if(!element||visible) return;
-    const observer=new IntersectionObserver(entries=>{
-      if(entries.some(entry=>entry.isIntersecting)) setVisible(true);
-    },{root:scroller.current});
-    observer.observe(element);
-    return ()=>observer.disconnect();
-  },[scroller,visible]);
-  useEffect(()=>{
-    if(selected) setVisible(true);
-  },[selected]);
+  const {id,orderId,currentRevision,proposalRevision}=market;
   useEffect(()=>{
     if(!visible||!orderId||!currentRevision) return;
     const controller=new AbortController();
@@ -102,6 +87,24 @@ function MarketSection({market,mode,campaign,selected,scroller}:{market:RegionsM
     });
     return ()=>controller.abort();
   },[attempt,campaign,currentRevision,id,mode,orderId,proposalRevision,visible]);
+  return {options,error,retry:()=>retry(n=>n+1)};
+}
+
+function MarketSection({market,mode,campaign,selected,scroller}:{market:RegionsMarket;mode:RegionsMode;campaign:string;
+  selected:boolean;scroller:RefObject<HTMLDivElement|null>}) {
+  const section=useRef<HTMLTableSectionElement>(null);
+  const [visible,setVisible]=useState(false);
+  const {id,orderId,currentRevision,rationale,proposalRevision}=market;
+  const {options,error,retry}=useMarketOffers(market,mode,campaign,visible||selected);
+  useEffect(()=>{
+    const element=section.current;
+    if(!element||visible) return;
+    const observer=new IntersectionObserver(entries=>{
+      if(entries.some(entry=>entry.isIntersecting)) setVisible(true);
+    },{root:scroller.current});
+    observer.observe(element);
+    return ()=>observer.disconnect();
+  },[scroller,visible]);
   const rows=mode==='current'?market.current:market.proposed;
   const {tv,radio}=rankedPanels(options);
   const rowCount=Math.max(rows.length+1,tv.length,radio.length);
@@ -121,8 +124,9 @@ function MarketSection({market,mode,campaign,selected,scroller}:{market:RegionsM
         {([['TV',tv],['Radio',radio]] as const).map(([medium,picks])=>picks[index]?
           <RankedCells key={medium} slot={picks[index]} useSlotIds={!!options?.slotCatalogRevision}/>:
           <td key={medium} className="regions-split" colSpan={rankedColumns.length}>
-            {index===0&&(error?<>{error} {medium==='TV'&&<button type="button" onClick={()=>retry(n=>n+1)}>Retry</button>}</>:
-              options?options.unavailable.includes(medium)?medium+' research unavailable.':'No ranked '+medium+' slots with estimated impressions.':
+            {index===0&&(error?<>{error} {medium==='TV'&&<button type="button" onClick={retry}>Retry</button>}</>:
+              options?options.unavailable.includes(medium)?medium+' research unavailable.':
+                medium==='Radio'&&options.radioSubmissions?.length?'See Radio submissions for quoted rates and dates.':'No ranked '+medium+' slots with estimated impressions.':
                 orderId?'Loading '+medium+' slots…':'No saved market order.')}
           </td>)}
         {index===0&&<td rowSpan={rowCount} className="regions-rationale">
@@ -135,6 +139,35 @@ function MarketSection({market,mode,campaign,selected,scroller}:{market:RegionsM
       </tr>;
     })}
   </tbody>;
+}
+
+function RadioSubmissions({market,campaign}:{market:RegionsMarket;campaign:string}) {
+  const {options,error,retry}=useMarketOffers(market,'current',campaign,true);
+  if(!market.orderId||!market.currentRevision)return <p>The market has no saved broadcast order.</p>;
+  if(error)return <p role="alert">{error} <button type="button" onClick={retry}>Retry</button></p>;
+  if(!options)return <p role="status">Loading {market.title} radio submissions…</p>;
+  if(options.unavailable.includes('Radio'))return <p role="alert">Radio research unavailable.</p>;
+  const submissions=options.radioSubmissions??[];
+  if(!submissions.length)return <p>No priced radio submissions are indexed for {market.title}.</p>;
+  const headings=['Station','Quoted rotation','Quoted dates','Price / spot','Submitted audience','Submission','Review'];
+  return <table className="regions-grid regions-radio-submissions">
+    <thead>
+      <tr className="regions-title"><td colSpan={headings.length}><h2>{market.title} radio submissions</h2></td></tr>
+      <tr className="regions-columns">{headings.map(heading=><th key={heading} scope="col">{heading}</th>)}</tr>
+    </thead>
+    <tbody>{submissions.map((row,index)=><tr key={row.id} className={index%2?'regions-striped':undefined}>
+      <th scope="row">{row.station}</th>
+      <td>{row.daypart}{row.duration&&<small>{row.duration}</small>}</td>
+      <td>{row.quoteStart&&row.quoteEnd?row.quoteStart+' – '+row.quoteEnd:'Dates to confirm'}</td>
+      <td className="regions-numeric">{price(row.rate)}</td>
+      <td>{row.audience==null?'—':number.format(row.audience)+' '+row.audienceMetric}
+        {row.basis&&row.audience!=null&&<small>{row.basis}</small>}</td>
+      <td>{/^[a-f0-9-]{36}$/i.test(row.sourceId)?
+        <a href={'/api/research/files/download?id='+encodeURIComponent(row.sourceId)}>{row.sourceName}</a>:row.sourceName}
+        {row.sourceType&&<small>{row.sourceType}</small>}</td>
+      <td>{row.reasons.length?row.reasons.join(' '):row.ranked?'In ranked radio slots':'Available for review'}</td>
+    </tr>)}</tbody>
+  </table>;
 }
 
 type NegotiationSnapshot=Awaited<ReturnType<typeof readRegionalNegotiations>>;
@@ -174,7 +207,8 @@ export default function RegionsSheet({campaign,name,year,market,initialTab,onClo
   const [selected,setSelected]=useState(market);
   const [tab,setTab]=useState(initialTab);
   const negotiating=tab==='negotiations';
-  const mode=negotiating?'current':tab;
+  const reviewingRadio=tab==='radio-submissions';
+  const mode=tab==='proposed'?'proposed':'current';
   const [data,setData]=useState<Awaited<ReturnType<typeof readRegions>>>();
   const [negotiationData,setNegotiationData]=useState<NegotiationSnapshot>();
   const [refreshVersion,setRefreshVersion]=useState(0);
@@ -183,7 +217,7 @@ export default function RegionsSheet({campaign,name,year,market,initialTab,onClo
   const [sheetFeedback,setSheetFeedback]=useState('');
   const [refreshing,setRefreshing]=useState(false);
   const [publishing,setPublishing]=useState(false);
-  const modeSheet=sheetLinks?.[tab];
+  const modeSheet=reviewingRadio?undefined:sheetLinks?.[tab];
   const sheetUrl=modeSheet?.markets[selected.replaceAll('-','_')]??modeSheet?.url;
   useEffect(()=>{
     if(data?.region!=='Mid')return;
@@ -252,6 +286,7 @@ export default function RegionsSheet({campaign,name,year,market,initialTab,onClo
   }
 
   const region=data?.region;
+  const selectedMarket=markets?.find(item=>item.id===selected);
   const totals=markets?.flatMap(item=>mode==='current'?item.current:item.proposed)??[];
   return createPortal(<dialog ref={dialog} className="regions-sheet" aria-label="Regions spreadsheet" onClose={onClose}>
     <header className="regions-toolbar">
@@ -259,7 +294,7 @@ export default function RegionsSheet({campaign,name,year,market,initialTab,onClo
       {markets&&<label>Jump to market <select value={selected} onChange={event=>setSelected(event.target.value)}>
         {markets.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}
       </select></label>}
-      {!negotiating&&<><button type="button" onClick={()=>showColumns(0)}>← Order columns</button>
+      {!negotiating&&!reviewingRadio&&<><button type="button" onClick={()=>showColumns(0)}>← Order columns</button>
       <button type="button" onClick={()=>showColumns(orderColumns.length)}>TV slots →</button>
       <button type="button" onClick={()=>showColumns(orderColumns.length+rankedColumns.length)}>Radio slots →</button>
       <button type="button" onClick={()=>showColumns(columns.length-1)}>Rationale →</button></>}
@@ -278,7 +313,8 @@ export default function RegionsSheet({campaign,name,year,market,initialTab,onClo
     <div id="regions-tab-panel" className="regions-scroll" ref={scroller} role="tabpanel" aria-labelledby={'regions-tab-'+tab} tabIndex={0}>
       {negotiating&&(negotiationData&&region?<NegotiationTable region={region} year={year} data={negotiationData}/>:
         <p role="status">Loading negotiation picks…</p>)}
-      {!negotiating&&markets&&<table className="regions-grid" style={{width:widths.reduce((sum,width)=>sum+width,0)}}>
+      {reviewingRadio&&selectedMarket&&<RadioSubmissions key={selectedMarket.id} market={selectedMarket} campaign={campaign}/>}
+      {!negotiating&&!reviewingRadio&&markets&&<table className="regions-grid" style={{width:widths.reduce((sum,width)=>sum+width,0)}}>
         <colgroup>{widths.map((width,index)=><col key={index} style={{width}}/>)}</colgroup>
         <thead>
           <tr className="regions-title"><td colSpan={columns.length}><h2>{name} / {region} broadcast rates · {modeLabel[mode]}</h2></td></tr>
@@ -302,7 +338,7 @@ export default function RegionsSheet({campaign,name,year,market,initialTab,onClo
       buttons[next].focus();
       buttons[next].click();
     }}>
-      {([['current','Current Order'],['proposed','Frankie Draft'],['negotiations','Negotiations']] as const).map(([id,label])=>
+      {([['current','Current Order'],['proposed','Frankie Draft'],['negotiations','Negotiations'],['radio-submissions','Radio submissions']] as const).map(([id,label])=>
         <button type="button" key={id} id={'regions-tab-'+id} role="tab" aria-selected={tab===id}
           aria-controls="regions-tab-panel" tabIndex={tab===id?0:-1} onClick={()=>setTab(id)}>{label}</button>)}
     </footer>

@@ -500,6 +500,19 @@ function renderSpots() {
     history.append(element('summary','Prior-year buys ('+data.previousBuys.length+')'),rows);
     root.append(history);
   }
+  if(page==='offers'&&data.radioSubmissions?.length){
+    const submissions=element('details');
+    const rows=element('ul');
+    for(const row of data.radioSubmissions){
+      const dates=row.quoteStart&&row.quoteEnd?dateRange({start:row.quoteStart,end:row.quoteEnd}):'Quote dates to confirm';
+      const audience=row.audience===null?'':count(row.audience)+' '+row.audienceMetric+' · '+row.basis;
+      const item=element('li',[row.station,row.daypart,row.duration,currency(row.rate),dates,audience,row.sourceName].filter(Boolean).join(' · '));
+      if(row.reasons.length)item.append(element('p',row.reasons.join(' '),'muted'));
+      rows.append(item);
+    }
+    submissions.append(element('summary','Radio submissions ('+data.radioSubmissions.length+')'),rows);
+    root.append(submissions);
+  }
   if(data.hourlyRadio?.some(hour=>hour.stations.length)){
     const ranker=element('details');
     const rows=element('ul');
