@@ -11,26 +11,28 @@ const offer=(id:string,slotId:string,options:Partial<RankedSlot>={}):RankedSlot=
  rate:11000,quote:11000,negotiated:null,priorRate:9500,negotiationTarget:null,...options,
 });
 const currentIncrease=offer('current-increase','ordered');
-const unbooked=offer('same-station','unbooked');
-const noIncrease=offer('same-price','same-price',{rate:9500});
-const noPaidPrice=offer('unverified','unverified',{priorRateId:undefined});
+const unbooked=offer('same-station','unbooked',{radioSubmittedAudience:5000,priorImpressionsPerSpot:9500});
+const noIncrease=offer('same-price','same-price',{rate:9500,quote:9500,radioSubmittedAudience:9500,priorImpressionsPerSpot:9500});
+const cpmOnly=offer('cpm-only','cpm-only',{rate:9500,quote:9500,radioSubmittedAudience:5000,priorImpressionsPerSpot:9500});
+const noPaidPrice=offer('unverified','unverified',{priorRateId:undefined,radioSubmittedAudience:5000,priorImpressionsPerSpot:9500});
 const noSlot=offer('unlinked','unlinked',{slotId:undefined});
 const news=offer('news','news',{needsNegotiation:true,priorRate:null,priorRateId:undefined,rate:3500});
 const savedOnly=offer('unranked','saved-only');
-const draftOnly=offer('draft-only','draft-only');
+const draftOnly=offer('draft-only','draft-only',{radioSubmittedAudience:5000,priorImpressionsPerSpot:9500});
 const offers:RegionsOffers={
- ranked:[news,currentIncrease,unbooked,noIncrease,noPaidPrice,noSlot,draftOnly],
- quoted:[news,currentIncrease,unbooked,noIncrease,noPaidPrice,noSlot,savedOnly,draftOnly],
+ ranked:[news,currentIncrease,cpmOnly,unbooked,noIncrease,noPaidPrice,noSlot,draftOnly],
+ quoted:[news,currentIncrease,cpmOnly,unbooked,noIncrease,noPaidPrice,noSlot,savedOnly,draftOnly],
  orderPricing:{
   first:{...currentIncrease,rate:9500},
-  second:noIncrease,third:noPaidPrice,fourth:noSlot,fifth:savedOnly,
+  second:noIncrease,third:noPaidPrice,fourth:noSlot,fifth:savedOnly,sixth:cpmOnly,
  },
  proposalPricing:{first:draftOnly},
  unavailable:[],
 };
 
-test('Mid Negotiations includes news and exact saved Current Order increases from the ranked list',()=>{
- assert.deepEqual(negotiationPicks(offers).map(slot=>slot.id),['news','current-increase']);
+test('Mid Negotiations includes news and exact ranked Current Order rate or CPM increases',()=>{
+ assert.deepEqual(negotiationPicks(offers).map(slot=>slot.id),['news','current-increase','cpm-only']);
+ assert.deepEqual(negotiationPicks(offers,false).map(slot=>slot.id),['news','current-increase']);
 });
 
 test('a ranked Current Order increase keeps its quote rep and matching price difference in Sheets',()=>{
@@ -45,9 +47,13 @@ test('a ranked Current Order increase keeps its quote rep and matching price dif
  const batch=requests.find(request=>'updateCells' in request)?.updateCells as {
   rows:{values:{userEnteredValue?:{stringValue?:string;numberValue?:number}}[]}[];
  };
- assert.equal(batch.rows.length,4);
+ assert.equal(batch.rows.length,5);
  assert.deepEqual(batch.rows[3].values.slice(7).map(cell=>cell.userEnteredValue),[
-  {numberValue:95},{numberValue:110},{numberValue:15},undefined,undefined,
+  {numberValue:95},{numberValue:110},{numberValue:15},undefined,undefined,undefined,
   {stringValue:'Exact Firm'},{stringValue:'Exact Rep'},{stringValue:'rep@example.com'},
+ ]);
+ assert.equal(batch.rows[1].values[12].userEnteredValue?.stringValue,'CPM increase');
+ assert.deepEqual(batch.rows[4].values.slice(7,13).map(cell=>cell.userEnteredValue),[
+  {numberValue:95},{numberValue:95},undefined,{numberValue:19},{numberValue:10},{numberValue:9},
  ]);
 });

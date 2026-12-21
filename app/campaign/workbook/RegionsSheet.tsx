@@ -7,11 +7,11 @@ import {ComparisonReport} from './OrderRationale';
 import RationaleSheetAction from './RationaleSheetAction';
 import {publishMidRationales} from './regional-sheet-actions';
 import {columns,documentedNegotiatedRate,midOrderHeadings,midOrderPriceNote,midOrderWidths,midRankedHeadings,midRankedWidths,modeLabel,
-  negotiationColumns,negotiationOrange,negotiationReason,negotiationWidths,orderColumns,paidRateNote,placementPricing,rankDescription,
+  negotiationColumns,negotiationOrange,negotiationWidths,orderColumns,paidRateNote,placementPricing,rankDescription,
   rankedAgreements,rankedHours,rankLabel,rankedColumns,rankedPanels,rankedProgram,rankedQuote,rankedCpms,widths,type RegionsMode,type RegionsTab} from './regions-grid';
 import {readRegions} from './regions-actions';
 import {readMidSpreadsheet,readRegionalNegotiations,refreshRegionalOrderGrids} from './regional-order-actions';
-import {rateIncrease,type RankedSlot,type RegionsLine,type RegionsMarket,type RegionsOffers} from './regions-data';
+import {negotiationReason,rateIncrease,type RankedSlot,type RegionsLine,type RegionsMarket,type RegionsOffers} from './regions-data';
 import {money} from './model';
 import './regions-sheet.css';
 
@@ -230,6 +230,7 @@ function NegotiationTable({region,year,data}:{region:string;year:number;data:Neg
           {showCpms&&<>
             <td className="regions-numeric" title={cpms.submittedNote}>{price(cpms.submitted)}</td>
             <td className="regions-numeric" title={cpms.priorNote}>{price(cpms.prior)}</td>
+            <td className="regions-numeric">{price(cpms.increase)}</td>
           </>}
           <td>{slot.repContact?.firm}</td><td>{slot.repContact?.name}</td>
           <td>{slot.repContact?.email&&<a href={'mailto:'+slot.repContact.email}>{slot.repContact.email}</a>}</td>

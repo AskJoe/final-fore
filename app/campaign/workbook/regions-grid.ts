@@ -7,13 +7,11 @@ export type RegionsMode='current'|'proposed';
 export type RegionsTab=RegionsMode|'negotiations'|'radio-submissions';
 export const negotiationColumns=(year:number,showCpms:boolean)=>['Market','Media','Rank','Station','Program / daypart',
   'Quoted hours',showCpms?'Ranking imps / spot':'Imps / spot',(year-1)+' paid',year+' price','Increase / spot',
-  ...(showCpms?[year+' submitted CPM',(year-1)+' paid CPM']:[]),'Rep firm','Rep name','Rep email'];
+  ...(showCpms?[year+' submitted CPM',(year-1)+' paid CPM','CPM increase']:[]),'Rep firm','Rep name','Rep email'];
 export const negotiationWidths=(showCpms:boolean)=>[
-  138,63,50,84,180,116,90,84,84,92,...(showCpms?[112,105]:[]),154,154,244,
+  138,63,50,84,180,116,90,84,84,92,...(showCpms?[112,105,99]:[]),154,154,244,
 ];
 export const newsSportsNegotiationReason='Shortlisted news or sports is flagged even when the prior-year paid rate is blank.';
-export const negotiationReason=(slot:RankedSlot)=>slot.needsNegotiation?newsSportsNegotiationReason:
-  'This shortlisted placement is on the Current Order and the quote exceeds its verified prior-year paid rate.';
 export const orderColumns=['Market','Station','Program / daypart','Original','Negotiated','Order','Spots','Order total',
   'Quoted hours','Agreed / used hours','Rate source','File ID / row','Prior year paid','Negotiate to'];
 export const rankedColumns=['Rank','Station','Program / daypart','Imps / spot','Prior year paid','This year’s price',
@@ -87,6 +85,7 @@ export function rankedCpms(slot:RankedSlot) {
   const prior=slot.priorRateId?spotCpm(slot.priorRate,slot.priorImpressionsPerSpot):null;
   return {
     submitted,prior,
+    increase:submitted!==null&&prior!==null&&submitted>prior?submitted-prior:null,
     submittedNote:submitted===null?undefined:
       [(slot.medium==='Radio'?'Rep-submitted impressions per spot: ':'Submitted impressions per spot: ')+impressionsFormat.format(submittedAudience!),
         slot.radioAudienceBasis,quote.note].filter(Boolean).join(' · '),

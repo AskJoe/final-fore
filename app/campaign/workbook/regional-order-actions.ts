@@ -37,7 +37,7 @@ export async function readRegionalNegotiations(campaign:string,market:string) {
     markets.push(...await Promise.all(snapshot.markets.slice(offset,offset+4).map(async market=>{
       try {
         const offers=await readMarketRankedSlots(campaign,market,{includeRepContacts:true});
-        return {id:market.id,title:market.title,picks:negotiationPicks(offers),unavailable:offers?.unavailable??[],error:false};
+        return {id:market.id,title:market.title,picks:negotiationPicks(offers,snapshot.region==='Mid'),unavailable:offers?.unavailable??[],error:false};
       } catch {
         return {id:market.id,title:market.title,picks:[],unavailable:[],error:true};
       }

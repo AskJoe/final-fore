@@ -6,6 +6,7 @@ import {marketRadioGenres,savedRadioDetails} from '@/lib/orders/radio-display';
 import type {OrderLine} from '@/lib/orders/store';
 import type {SavedRationale} from '@/lib/order-assistant/order-rationale';
 import type {HeatMapDataset} from './view/dataset';
+import {newsSportsNegotiationReason,rankedCpms} from './regions-grid';
 
 type Card = HeatMapDataset['cards'][number];
 export type RankedSlot = Pick<Card,'id'|'medium'|'station'|'program'|'slot'|'format'|'audience'|'rate'|'quote'|'negotiated'|
@@ -36,11 +37,19 @@ export type RegionsMarket = {
 };
 export type RegionalMarketOffers={market:RegionsMarket;offers?:RegionsOffers};
 
-export function negotiationPicks(offers?:RegionsOffers) {
+export function negotiationPicks(offers?:RegionsOffers,includeCpmIncreases=true) {
   if(!offers)return [];
   const orderedSlots=new Set(Object.values(offers.orderPricing).map(slot=>slot.slotId));
   return offers.ranked.filter(slot=>slot.needsNegotiation||
-    (!!slot.slotId&&orderedSlots.has(slot.slotId)&&!!slot.priorRateId&&rateIncrease(slot)!==null));
+    (!!slot.slotId&&orderedSlots.has(slot.slotId)&&!!slot.priorRateId&&
+      (rateIncrease(slot)!==null||(includeCpmIncreases&&rankedCpms(slot).increase!==null))));
+}
+
+export function negotiationReason(slot:RankedSlot) {
+  if(slot.needsNegotiation)return newsSportsNegotiationReason;
+  return rateIncrease(slot)!==null
+    ?'This shortlisted placement is on the Current Order and the quote exceeds its verified prior-year paid rate.'
+    :'This shortlisted placement is on the Current Order and its submitted CPM exceeds its verified prior-year paid CPM.';
 }
 
 export function rateIncrease(slot:Pick<RankedSlot,'rate'|'priorRate'>) {

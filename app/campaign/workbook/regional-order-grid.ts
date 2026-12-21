@@ -3,9 +3,9 @@ import {z} from 'zod/v4';
 import {InputError} from '@/lib/domain/types';
 import {rationaleMetricOrder} from '@/lib/order-assistant/order-rationale';
 import {columns,documentedNegotiatedRate,midOrderHeadings,midOrderPriceNote,midOrderWidths,midRankedHeadings,midRankedWidths,modeLabel,negotiationColumns,
-  negotiationOrange,negotiationReason,negotiationWidths,orderColumns,paidRateNote,placementPricing,rankDescription,rankLabel,rankedAgreements,
+  negotiationOrange,negotiationWidths,orderColumns,paidRateNote,placementPricing,rankDescription,rankLabel,rankedAgreements,
   rankedHours,rankedPanels,rankedProgram,rankedQuote,rankedCpms,type RegionsMode,type RegionsTab} from './regions-grid';
-import {negotiationPicks,rateIncrease,type RegionalMarketOffers,type RegionsLine,type RegionsMarket,type RegionsOffers} from './regions-data';
+import {negotiationPicks,negotiationReason,rateIncrease,type RegionalMarketOffers,type RegionsLine,type RegionsMarket,type RegionsOffers} from './regions-data';
 
 const orderTabs={current:{id:202702701,title:'Current Order'},proposed:{id:202702702,title:'Frankie Draft'}} as const;
 const negotiationTab={id:202702703,title:'Negotiations'};
@@ -364,11 +364,11 @@ export function negotiationGridBatch(raw:unknown,region:string,year:number,marke
   const headers=negotiationColumns(year,showCpms);
   const count=headers.length;
   const repStart=count-3;
-  const entries=markets.flatMap(({market,offers})=>negotiationPicks(offers).map(slot=>{
+  const entries=markets.flatMap(({market,offers})=>negotiationPicks(offers,showCpms).map(slot=>{
     const cpms=rankedCpms(slot);
     return [cell(market.title),cell(slot.medium),cell(slot.rank,negotiationReason(slot)),cell(slot.station),cell(rankedProgram(slot)),cell(slot.slot),
       cell(slot.audience),price(slot.priorRate,'',slot.priorRateSource),price(slot.rate),price(rateIncrease(slot)),
-      ...(showCpms?[price(cpms.submitted,'',cpms.submittedNote),price(cpms.prior,'',cpms.priorNote)]:[]),
+      ...(showCpms?[price(cpms.submitted,'',cpms.submittedNote),price(cpms.prior,'',cpms.priorNote),price(cpms.increase)]:[]),
       cell(slot.repContact?.firm),cell(slot.repContact?.name),cell(slot.repContact?.email)];
   }));
   const rows=[[cell(region+' broadcast negotiations')],headers.map(label=>cell(label)),...entries];
