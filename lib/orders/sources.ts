@@ -11,6 +11,7 @@ import { type ArchiveFile, type ArchiveLine, type ArchiveRecord, type ArchiveRef
 import { marketOrderKey } from './market-order';
 import { orderLineCharges, calculatedOrderCpm } from './metrics';
 import { quotedOrderFlight, radioQuoteFlight, validOrderDate } from './dates';
+import { submittedRadioGenre } from './radio-display';
 import { isResearchSelected, type ResearchSelection } from './research-selection';
 import type {VerifiedInput} from './verified-inputs';
 import type { OrderDocument, OrderLine, OrderSource, OrderSourceFact, OrderWorkflow } from './store';
@@ -38,6 +39,7 @@ export type ResearchRow = {
   id: string; marketId: string; market: string; program: string; firm: string; rep: string;
   cells: CellValue[]; source: SourceRef | null; line: OrderLine | null;
   stationFormat?: string;
+  radioDisplayGenre?: string;
   digitalDraftValues?: DigitalDraftValues;
   periods?: { label: string; line: OrderLine; source: SourceRef }[];
 };
@@ -1021,7 +1023,8 @@ function broadcastResearchRows(view: ResearchPage, reviews: Awaited<ReturnType<W
     if (contains([title, entry.rep, entry.firm, source?.title, ...cells.map(cellText)], query.q)) {
       rows.push({ id: row.id, marketId: query.marketId, market,
       program: title, firm: file?.firm || entry.firm, rep: file?.rep || entry.rep, cells, source, line,
-      ...(radio&&{stationFormat:cellText(cell('Station format')??'')||cellText(cell('Genre')??'')}),
+      ...(radio&&{stationFormat:cellText(cell('Station format')??'')||cellText(cell('Genre')??''),
+        radioDisplayGenre:submittedRadioGenre(row.sourceKeys,station)}),
       ...(periods?.length && {periods}) });
     }
   }

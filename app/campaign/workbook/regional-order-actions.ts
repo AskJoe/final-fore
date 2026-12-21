@@ -38,7 +38,7 @@ export async function readRegionalNegotiations(campaign:string,market:string) {
   return {markets};
 }
 
-export async function refreshRegionalOrderGrids(campaign:string,market:string) {
+export async function refreshRegionalOrderGrids(campaign:string,market:string,includeNegotiations=true) {
   try {
     const snapshot=await readRegions(campaign,market);
     check(snapshot.region==='Mid'&&snapshot.markets,'Choose a market in the Mid region.');
@@ -59,7 +59,7 @@ export async function refreshRegionalOrderGrids(campaign:string,market:string) {
     const metadata=await sheet.read(true);
     await sheet.write([
       ...regionalOrderGridBatch(metadata,'Weed Man 2027',snapshot.region,2027,marketRows),
-      ...negotiationGridBatch(metadata,snapshot.region,2027,marketRows),
+      ...(includeNegotiations?negotiationGridBatch(metadata,snapshot.region,2027,marketRows):[]),
     ]);
     const updated=await sheet.read();
     verifyOrderGridCharts(updated);

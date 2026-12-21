@@ -227,11 +227,10 @@ function reportData(rationale:SavedRationale,stale:boolean) {
   });
   rows[9]=['Impressions change',delta('impressions'),'CPM change',delta('cpm')];
   rows[10]=['Where I would move the money',comparison.changes.length?'See the spots-by-program chart.':'No changes in spots by program.'];
-  rows[11]=['Rationale'];
+  rows[11]=['What changed and why'];
   rationale.reasons.forEach((reason,index)=>{rows[12+index]=[String(index+1),reason.title+' '+reason.detail];});
-  if(rationale.verification.length)rows[20]=['Still to verify'];
+  if(rationale.verification.length)rows[20]=['Buying decisions'];
   rationale.verification.forEach((item,index)=>{rows[21+index]=['•',item];});
-  rows[31]=['Estimated gross impressions','Repeat views by the same person can count more than once.'];
   return rows;
 }
 

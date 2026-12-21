@@ -54,7 +54,7 @@ function card(input:{id:string;medium:Medium;station:string;program:string;slot:
  flight:string;quoteStart?:string;quoteEnd?:string;tieredQuote?:boolean;reason:string;fixed?:boolean;priorRate?:number|null;
  locator?:string;sourceName?:string;approvedRate?:number;scheduleWindow?:ReturnType<typeof orderTime>;
  format?:string;priorCpm?:number|null;researchRowId?:string;ratingDemo?:string;quotedSpotsPerWeek?:number;onPriorOrder?:boolean;priorRateSource?:string;
- sourceType?:string;quotedImpressionsPerSpot?:number;submittedBasis?:string;
+ sourceType?:string;quotedImpressionsPerSpot?:number;submittedBasis?:string;radioDisplayGenre?:string;
  slotId?:string;priorRateId?:string;invalidQuoteDates?:boolean}){
  const {window,quoted,reason,...fields}=input;
  return {...fields,...window,quote:quoted,negotiated:input.approvedRate??(quoted!=null&&input.rate!=null&&input.rate<quoted?input.rate:null),
@@ -123,7 +123,7 @@ export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
       genre:row.stationFormat||text(value('Genre')),flight:line?.start&&line.end?line.start+' – '+line.end:text(value(medium==='TV'?'Effective dates':'Quoted flight')),
       quoteStart:line?.start&&validOrderDate(line.start)?line.start:undefined,
       quoteEnd:line?.end&&validOrderDate(line.end)?line.end:undefined,
-      ...(medium==='Radio'&&{submittedBasis:text(value('Coverage')),
+      ...(medium==='Radio'&&{submittedBasis:text(value('Coverage')),radioDisplayGenre:row.radioDisplayGenre,
         ...(grossImpressions&&weeklySpots&&{quotedImpressionsPerSpot:grossImpressions/weeklySpots})}),
       invalidQuoteDates:!!statedDates&&!(line?.start&&line.end),
       tieredQuote:choices.length>1,

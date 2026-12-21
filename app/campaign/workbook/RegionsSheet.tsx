@@ -6,7 +6,7 @@ import {ComparisonReport} from './OrderRationale';
 import RationaleSheetAction from './RationaleSheetAction';
 import {publishMidRationales} from './regional-sheet-actions';
 import {columns,modeLabel,negotiationColumns,negotiationOrange,negotiationWidths,orderColumns,placementPricing,rankDescription,
-  rankLabel,rankedColumns,rankedPanels,widths,type RegionsMode,type RegionsTab} from './regions-grid';
+  rankedHours,rankLabel,rankedColumns,rankedPanels,rankedProgram,widths,type RegionsMode,type RegionsTab} from './regions-grid';
 import {readRegions} from './regions-actions';
 import {readOrderGridLinks,readRegionalNegotiations,refreshRegionalOrderGrids} from './regional-order-actions';
 import {rateIncrease,type RankedSlot,type RegionsLine,type RegionsMarket,type RegionsOffers} from './regions-data';
@@ -22,7 +22,7 @@ function OrderCells({market,line,options,saved,mode}:{market:string;line:Regions
   const {original,negotiated,prior,target}=details;
   return <>
     <th className="regions-market-col" scope="row">{market}</th>
-    <td><strong>{line.station}</strong></td><td>{line.program}</td>
+    <td><strong>{line.station}</strong></td><td>{details.program}</td>
     <td className="regions-numeric">{price(original)}</td>
     <td className={negotiated==null?'regions-numeric':'regions-numeric regions-negotiated'}>{price(negotiated)}</td>
     <td className="regions-numeric regions-order-rate">{price(line.rate)}</td>
@@ -45,14 +45,14 @@ function RankedCells({slot,useSlotIds}:{slot:RankedSlot;useSlotIds:boolean}) {
   const marker=slot.needsNegotiation?'Needs negotiation':undefined;
   return <>
     <td className="regions-split" style={style}><strong>{rankLabel(slot)}</strong>{marker&&<small>{marker}</small>}</td>
-    <td style={style}><strong>{slot.station}</strong></td><td style={style}>{slot.program||slot.slot}</td>
+    <td style={style}><strong>{slot.station}</strong></td><td style={style}>{rankedProgram(slot)}</td>
     <td style={style} className="regions-numeric">{slot.audience==null?'—':number.format(slot.audience)}</td>
     <td style={style} className="regions-numeric" title={slot.priorRateSource??'Comparable paid rate unavailable'}>
       {price(slot.priorRate)||(!slot.slotId&&useSlotIds?'Review slot link':'')}
     </td>
     <td style={style} className="regions-numeric">{price(slot.rate)}</td>
     <td style={style}/>
-    <td style={style} className="regions-numeric">{price(slot.quote)}</td><td style={style}>{slot.slot||'—'}</td>
+    <td style={style} className="regions-numeric">{price(slot.quote)}</td><td style={style}>{rankedHours(slot)}</td>
   </>;
 }
 
@@ -232,9 +232,11 @@ export default function RegionsSheet({campaign,name,year,market,initialTab,onClo
     setRefreshing(true);
     setSheetFeedback('');
     try{
-      const result=await refreshRegionalOrderGrids(campaign,selected);
+      const includeNegotiations=negotiating||reviewingRadio;
+      const result=await refreshRegionalOrderGrids(campaign,selected,includeNegotiations);
       if(result.error)setSheetFeedback(result.error);
-      else {setSheetLinks(result.value);setSheetFeedback('Mid order and negotiation tabs updated.');}
+      else {setSheetLinks(result.value);setSheetFeedback(includeNegotiations?
+        'Mid order and negotiation tabs updated.':'Mid order tabs updated.');}
     }catch{
       setSheetFeedback('Unable to confirm the Mid Google Sheet refresh.');
     }finally{setRefreshing(false);}

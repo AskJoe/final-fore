@@ -2,6 +2,7 @@ import {orderLineCharges} from '@/lib/orders/metrics';
 import {placementLabel} from '@/lib/orders/placement-label';
 import {broadcastShortlist,isNewsOrSports} from '@/lib/orders/broadcast-shortlist';
 import {radioSubmissions,type RadioSubmission} from '@/lib/orders/radio-submissions';
+import {marketRadioGenres,savedRadioDetails} from '@/lib/orders/radio-display';
 import type {OrderLine} from '@/lib/orders/store';
 import type {SavedRationale} from '@/lib/order-assistant/order-rationale';
 import type {HeatMapDataset} from './view/dataset';
@@ -9,11 +10,12 @@ import type {HeatMapDataset} from './view/dataset';
 type Card = HeatMapDataset['cards'][number];
 export type RankedSlot = Pick<Card,'id'|'medium'|'station'|'program'|'slot'|'format'|'audience'|'rate'|'quote'|'negotiated'|
   'priorRate'|'priorRateSource'|'priorRateId'|'slotId'|'negotiationTarget'|'source'|'sourceName'|'locator'|'researchRowId'|'quoteStart'|'quoteEnd'> &
-  {rank:number;needsNegotiation?:boolean};
+  {rank:number;needsNegotiation?:boolean;radioGenre?:string};
 export type RegionsOffers = {
   ranked:RankedSlot[];
   quoted:RankedSlot[];
   radioSubmissions?:RadioSubmission[];
+  radioGenres?:Record<string,string>;
   orderPricing:Record<string,RankedSlot>;
   proposalPricing?:Record<string,RankedSlot>;
   slotCatalogRevision?:number;
@@ -45,6 +47,7 @@ export function rateIncrease(slot:Pick<RankedSlot,'rate'|'priorRate'>) {
 export function regionsLine(line:OrderLine,year:number) {
   const {id,station,media,days,start,end,format,rate,quantity,rateApproval,source}=line;
   return {id,station,program:placementLabel(line,year),media,days,start,end,format,rate,quantity,rateApproval,
+    ...savedRadioDetails(line),
     total:orderLineCharges(line).due,
     researchRowId:source?.researchRowId,
     quotedHours:String(source?.facts?.find(fact=>fact.label==='Schedule'||fact.label==='Daypart')?.value??''),
@@ -56,7 +59,8 @@ function projectSlot(card:Card,rank=0):RankedSlot {
   const {id,medium,station,program,slot,format,audience,rate,quote,negotiated,priorRate,priorRateSource,priorRateId,slotId,negotiationTarget,
     source,sourceName,locator,researchRowId,quoteStart,quoteEnd}=card;
   return {id,medium,station,program,slot,format,audience,rate,quote,negotiated,priorRate,priorRateSource,priorRateId,slotId,negotiationTarget,
-    source,sourceName,locator,researchRowId,quoteStart,quoteEnd,rank};
+    source,sourceName,locator,researchRowId,quoteStart,quoteEnd,rank,
+    ...(medium==='Radio'&&{radioGenre:card.radioDisplayGenre||card.genre})};
 }
 
 function placementPrices(dataset:HeatMapDataset) {
@@ -71,6 +75,9 @@ export function regionsOffers(dataset:HeatMapDataset,proposed?:HeatMapDataset):R
   const rank=(rows:Card[])=>rows.map((card,index)=>({...projectSlot(card,index+1),needsNegotiation:isNewsOrSports(card)}));
   return {ranked:[...rank(tv),...rank(radio)],quoted:quoted.map(card=>projectSlot(card)),orderPricing,
     radioSubmissions:radioSubmissions(quoted,flight,new Set(radio.map(card=>card.id))),
+    radioGenres:marketRadioGenres(quoted.filter(card=>card.medium==='Radio').map(card=>({
+      station:card.station,genre:card.radioDisplayGenre||card.genre,
+    }))),
     proposalPricing:proposed?placementPrices(proposed):undefined,slotCatalogRevision:dataset.slotCatalogRevision,
     unavailable:dataset.research.unavailable};
 }

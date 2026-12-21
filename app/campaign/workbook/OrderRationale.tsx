@@ -56,10 +56,10 @@ export function ComparisonReport({market,comparison,rationale}:{
         <Bar side="Proposed" size={(row.proposed??0)/programMax} text={display('spots',row.proposed)}/>
       </div>)}
     </figure>:<p>No changes in spots by program.</p>}
-    <h4>Rationale</h4>
+    <h4>What changed and why</h4>
     {rationale?<ol>{rationale.reasons.map((reason,index)=><li key={index}><strong>{reason.title}</strong> {reason.detail}</li>)}</ol>:
       <p>Frankie hasn’t saved a rationale for this draft.</p>}
-    {!!rationale?.verification.length&&<><h4>Still to verify</h4>
+    {!!rationale?.verification.length&&<><h4>Buying decisions</h4>
       <ul>{rationale.verification.map((item,index)=><li key={index}>{item}</li>)}</ul></>}
     {!!rationale?.decisions?.length&&<details>
       <summary>Placement decisions ({rationale.decisions.length})</summary>
@@ -71,7 +71,6 @@ export function ComparisonReport({market,comparison,rationale}:{
         </tr>)}</tbody>
       </table>
     </details>}
-    <p><small>Estimated gross impressions can include repeat views by the same person.</small></p>
   </div>;
 }
 

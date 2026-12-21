@@ -3,7 +3,7 @@ import {z} from 'zod/v4';
 import {InputError} from '@/lib/domain/types';
 import {rationaleMetricOrder} from '@/lib/order-assistant/order-rationale';
 import {columns,modeLabel,negotiationColumns,negotiationOrange,negotiationWidths,orderColumns,placementPricing,rankDescription,rankLabel,
-  rankedColumns,rankedPanels,widths,type RegionsMode,type RegionsTab} from './regions-grid';
+  rankedColumns,rankedHours,rankedPanels,rankedProgram,widths,type RegionsMode,type RegionsTab} from './regions-grid';
 import {negotiationPicks,rateIncrease,type RegionalMarketOffers,type RegionsLine,type RegionsMarket,type RegionsOffers} from './regions-data';
 
 const orderTabs={current:{id:202702701,title:'Current Order'},proposed:{id:202702702,title:'Frankie Draft'}} as const;
@@ -96,15 +96,15 @@ function values(id:number,start:number,rows:Cell[][],columnCount=totalColumns):R
 }
 function orderRow(market:RegionsMarket,line:RegionsLine,mode:RegionsMode,offers?:RegionsOffers):Cell[] {
   const p=placementPricing(line,offers,market.current.find(saved=>saved.id===line.id),mode);
-  return [cell(market.title),cell(line.station),cell(line.program),price(p.original),price(p.negotiated),price(line.rate),
+  return [cell(market.title),cell(line.station),cell(p.program),price(p.original),price(p.negotiated),price(line.rate),
     cell(line.quantity),price(line.total),cell(p.quotedHours),cell(p.agreedHours),cell(p.sourceLabel,p.source),
     cell(p.file,p.locator),price(p.prior,p.priorLabel,p.priorSource),price(p.target,p.targetLabel)];
 }
 function rankedRow(slot:RegionsOffers['ranked'][number],useSlotIds:boolean):Cell[] {
-  return [cell(rankLabel(slot)+(slot.needsNegotiation?'\nNeeds negotiation':'')),cell(slot.station),cell(slot.program||slot.slot),cell(slot.audience??'—'),
+  return [cell(rankLabel(slot)+(slot.needsNegotiation?'\nNeeds negotiation':'')),cell(slot.station),cell(rankedProgram(slot)),cell(slot.audience??'—'),
     price(slot.priorRate,!slot.slotId&&useSlotIds?'Review slot link':'',slot.priorRateSource),price(slot.rate),
     {},
-    price(slot.quote),cell(slot.slot||'—')];
+    price(slot.quote),cell(rankedHours(slot))];
 }
 function totals(label:string,rows:RegionsLine[]):Cell[] {
   const spots=rows.reduce((sum,line)=>sum+(line.quantity??0),0);

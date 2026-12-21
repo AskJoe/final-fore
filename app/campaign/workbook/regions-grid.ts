@@ -1,4 +1,6 @@
 import {orderTime} from '@/lib/orders/order-time';
+import {broadcastCallsign} from '@/lib/orders/broadcast-radio-evidence';
+import {radioProgramLabel} from '@/lib/orders/radio-display';
 import type {RankedSlot,RegionsLine,RegionsOffers} from './regions-data';
 
 export type RegionsMode='current'|'proposed';
@@ -27,6 +29,20 @@ const time=(minute:number)=> {
   const hour=Math.floor(minute/60)%24;
   return (hour%12||12)+':'+String(minute%60).padStart(2,'0')+(hour<12?'a':'p');
 };
+
+function hoursAndFlight(hours:string,start?:string,end?:string) {
+  return [hours,start&&end?start+' – '+end:''].filter(Boolean).join(' · ');
+}
+
+export function rankedProgram(slot:RankedSlot) {
+  return slot.medium==='Radio'
+    ? radioProgramLabel(slot.slot||slot.program,slot.slot,slot.radioGenre,slot.program)
+    : slot.program||slot.slot;
+}
+
+export function rankedHours(slot:RankedSlot) {
+  return (slot.medium==='Radio'?hoursAndFlight(slot.slot,slot.quoteStart,slot.quoteEnd):slot.slot)||'—';
+}
 
 function sourceQuote(line:RegionsLine,options:RegionsOffers|undefined,slotId?:string) {
   if(!line.start||!line.end) return undefined;
@@ -62,10 +78,16 @@ export function placementPricing(line:RegionsLine,options:RegionsOffers|undefine
   const negotiated=line.rateApproval?.rate??quote?.negotiated;
   const schedule=orderTime(line.days,line.program,line.days);
   const agreedHours=schedule.start===null?'':time(schedule.start)+(schedule.end===null?'':'-'+time(schedule.end));
+  const usedHours=[line.days,agreedHours].filter(Boolean).join(' ');
+  const quotedHours=quote?.slot||line.quotedHours;
+  const isRadio=line.media==='Radio';
+  const radioGenre=line.radioGenre||quote?.radioGenre||options?.radioGenres?.[broadcastCallsign(line.station)];
   const source=quote?.sourceName??line.source;
   const locator=quote?.locator??line.locator;
   return {original:line.rateApproval?.originalRate??quote?.quote,negotiated,prior,target,
-    quotedHours:quote?.slot||line.quotedHours,agreedHours:[line.days,agreedHours].filter(Boolean).join(' '),
+    program:isRadio?radioProgramLabel(line.program,line.radioRotation,radioGenre,line.radioTitle):line.program,
+    quotedHours:isRadio?hoursAndFlight(quotedHours,quote?.quoteStart,quote?.quoteEnd):quotedHours,
+    agreedHours:isRadio?hoursAndFlight(usedHours,line.start,line.end):usedHours,
     source,sourceLabel:!quote&&line.sourceYear?line.sourceYear+' '+(locator?.split(' · ')[0]||'order source'):source,
     locator,file:fileRow(quote?.source??line.sourceId,locator),
     priorLabel:!historical?.slotId&&options?.slotCatalogRevision?'Review slot link':'',
