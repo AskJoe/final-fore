@@ -54,10 +54,8 @@ function buttons(){
   $('campaign-calendar').href=calendarUrl();
   $('campaign-checklist').hidden=!draft.id;
   $('campaign-checklist').href=checklistUrl();
-  for(const [id,path] of [['campaign-negotiations','negotiations'],['campaign-frankie','ask-frankie']]){
-   const link=$(id);link.hidden=!draft.id;
-   link.href=campaignToolUrl(path);
-  }
+  $('campaign-frankie').hidden=!draft.id;
+  $('campaign-frankie').href=campaignToolUrl('ask-frankie');
   regionalActions();
   $('order-list').href=ordersUrl();$('order-history').href=ordersUrl(null,'historical');
   document.querySelectorAll('a.market-order').forEach(link=>{link.href=ordersUrl(link.closest('[data-market]').dataset.market);});
@@ -79,8 +77,6 @@ function regionalActions(){
  $('regional-actions').hidden=!visible;
  if(visible){
   const label=region==='unassigned'?'Unassigned':region;
-  $('region-negotiations').href=campaignToolUrl('negotiations',region);
-  $('region-negotiations').textContent=label+' negotiations';
   $('region-frankie').href=campaignToolUrl('ask-frankie',region);
   $('region-frankie').textContent='Ask Frankie about '+label;
  }
