@@ -129,13 +129,15 @@ function orderRenewals(dataset:HeatMapDataset,orderPricing:RegionsOffers['orderP
     const quote=matching&&linked.every(row=>row.rate===matching.rate&&row.slot===matching.slot&&
       row.quoteStart===matching.quoteStart&&row.quoteEnd===matching.quoteEnd)
       ?matching:!linked.length?quotes.find(row=>row.id===reviewedRenewalQuotes[priorRateId]):undefined;
+    const submitted=quote?.radioSubmittedAudience;
+    const placeholderAudience=submitted===1&&(quote?.audience??0)>1;
     return [{...(quote??saved),id:'renewal:'+slotId,slotId,station:saved.station,program:saved.program,
       slot:quote?.slot??saved.slot,rank:0,renewal:true,priorRateId,priorRate,priorRateSource,priorImpressionsPerSpot,
       renewalQuoteId:quote?.id,
       rate:quote?.rate??null,quote:quote?.quote??null,audience:quote?.audience??null,
-      radioSubmittedAudience:quote?.radioSubmittedAudience,
+      radioSubmittedAudience:placeholderAudience?undefined:submitted,
       radioGenre:quote?.radioGenre||saved.radioGenre,
-      radioQuoteStatus:saved.medium==='Radio'?(quote?quote.radioQuoteStatus:'No matching 2027 quote'):undefined}];
+      radioQuoteStatus:saved.medium==='Radio'?(quote?[quote.radioQuoteStatus,placeholderAudience?'No comparable submitted audience':''].filter(Boolean).join(' · '):'No matching 2027 quote'):undefined}];
   });
 }
 
