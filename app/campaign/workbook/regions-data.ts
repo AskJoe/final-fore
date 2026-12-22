@@ -17,6 +17,13 @@ const midRadioFlightReviewMarkets=new Set([
   'epic3-hill-knoxville',
 ]);
 
+// Keep the previously bought KKFM and KCCY dayparts with the Colorado Springs radio picks.
+const coloradoSpringsRadioRenewalSlots=new Set([
+  '17ae3d6f-a4a3-4733-ada9-2afbd891e7bb',
+  '68b2bf4c-1801-4241-997f-e25b38793962',
+  '2ed5c94d-a78a-4779-a3e2-b94ee61051a7',
+]);
+
 export type RankedSlot = Pick<Card,'id'|'medium'|'station'|'program'|'slot'|'format'|'audience'|'rate'|'quote'|'negotiated'|
   'priorRate'|'priorRateSource'|'priorRateId'|'priorImpressionsPerSpot'|'slotId'|'negotiationTarget'|'source'|'sourceName'|'locator'|'researchRowId'|'quoteStart'|'quoteEnd'> &
   {rank:number;needsNegotiation?:boolean;radioGenre?:string;radioSubmittedAudience?:number|null;radioAudienceBasis?:string;
@@ -71,7 +78,11 @@ export function negotiationRows(offers?:RegionsOffers,mid=true) {
     merged.add(id);
     return {...review,priorRateId,priorRate,priorRateSource,priorImpressionsPerSpot};
   });
-  return [...picks,...reviews,...renewals.filter(slot=>!merged.has(slot.id))];
+  const additional=renewals.filter(slot=>!merged.has(slot.id));
+  const preferredRadio=additional.filter(slot=>slot.slotId&&coloradoSpringsRadioRenewalSlots.has(slot.slotId));
+  if(!preferredRadio.length)return [...picks,...reviews,...additional];
+  const remainingRadio=additional.filter(slot=>slot.medium==='Radio'&&!preferredRadio.includes(slot));
+  return [...picks,...reviews,...preferredRadio,...remainingRadio,...additional.filter(slot=>slot.medium==='TV')];
 }
 
 export const negotiationLabel=(slot:RankedSlot)=>slot.renewal?'Renewal':slot.reviewOnly?'Review':slot.rank;
