@@ -129,6 +129,7 @@ function omahaRenewals(orderPricing:RegionsOffers['orderPricing'],quotes:RankedS
     return [{...(quote??saved),id:'renewal:'+slotId,slotId,station:saved.station,program:saved.program,
       slot:quote?.slot??saved.slot,rank:0,renewal:true,priorRateId,priorRate,priorRateSource,priorImpressionsPerSpot,
       rate:quote?.rate??null,quote:quote?.quote??null,audience:quote?.audience??null,
+      radioSubmittedAudience:quote?.radioSubmittedAudience,
       radioGenre:quote?.radioGenre||saved.radioGenre,
       radioQuoteStatus:saved.medium==='Radio'?(quote?quote.radioQuoteStatus:'No matching 2027 quote'):undefined}];
   });
