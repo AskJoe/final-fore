@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {planMix,type Spot} from '../lib/order-assistant/campaign-planning';
 import {heatMapDataset} from '../lib/orders/heat-map-dataset';
-import {negotiationPicks,regionsOffers} from '../app/campaign/workbook/regions-data';
+import {negotiationPicks,negotiationRows,regionsOffers} from '../app/campaign/workbook/regions-data';
+import {negotiationGridBatch} from '../app/campaign/workbook/regional-order-grid';
 
 const flight={start:'2027-03-08',end:'2027-03-14'};
 const weekdays=[0,1,2,3,4];
@@ -60,4 +61,40 @@ test('a quote’s recovered News/Talk format drives its rank and negotiations fl
     ['WTAM-AM',1,true],['WMJI-FM',2,false],
   ]);
   assert.equal(negotiationPicks(offers)[0]?.radioGenre,'Talk - News/Talk');
+});
+
+test('Kansas City submitted news and sports rates with insufficient flight coverage stay visible for review',()=>{
+  const marketId='epic3-kansas-city';
+  const expired={start:'2027-03-01',end:'2027-03-07'};
+  const columns=['Station','Daypart','Program','AQH (people)','Spot rate','Source type'].map(label=>({label,width:100}));
+  const rows=[
+    {id:'news',station:'KMBZ-FM',genre:'News/Talk',period:expired,price:55,audience:4400,kind:'Katz market proposal'},
+    {id:'rate-card',station:'WHB-AM',genre:'Sports',period:{start:'2027-01-04',end:'2027-12-26'},price:80,audience:null,kind:'Radio rate card'},
+    {id:'music',station:'KCMO-FM',genre:'Classic Hits',period:expired,price:100,audience:6500,kind:'Katz market proposal'},
+  ].map(({id,station,genre,period,price,audience,kind})=>({
+    id,marketId,market:'Kansas City',program:'M-F 7a-10a',rep:'',firm:'',source:null,radioDisplayGenre:genre,
+    cells:[station,'M-F 7a-10a','M-F 7a-10a',audience,{value:price,unit:'USD',raw:String(price),locator:'E10'},kind],
+    line:{id,marketId,media:'Radio' as const,station,program:'M-F 7a-10a',days:'M-F',format:':30',...period,
+      rate:price*100,quantity:null,amount:null,impressions:null,noCharge:false,notes:''},
+  }));
+  const data=heatMapDataset({number:'',date:'',clientName:'Weed Man',vendor:'',rep:'',buyer:'',buyerEmail:'',billing:'',terms:'',...flight,notes:'',lines:[]},
+    {market:'Kansas City',marketId,orderId:'draft',campaign:'campaign',revision:1,year:2027,budget:0,
+      sheets:{TV:null,Radio:{columns,rows,total:3,page:1,pageCount:1,groupOptions:[],filterOptions:{market:[],client:[],rep:[],firm:[]},
+        marketCoverage:undefined,quoteFacets:undefined,availability:'available'}}});
+  const offers=regionsOffers(data);
+  assert.deepEqual(negotiationPicks(offers),[]);
+  assert.deepEqual(negotiationRows(offers).map(slot=>[slot.station,slot.rate,slot.radioQuoteDates,slot.radioQuoteStatus,slot.reviewOnly]),[
+    ['KMBZ-FM',5500,'2027-03-01 – 2027-03-07','Needs new flight dates',true],
+    ['WHB-AM',8000,'2027-01-04 – 2027-12-26','Rate card · confirm inventory · No matching audience estimate',true],
+  ]);
+  const market={id:marketId,title:'Kansas City',region:'Mid',current:[],proposed:[],digital:false};
+  const requests=negotiationGridBatch({sheets:[]},'Mid',2027,[{market,offers}]);
+  const update=requests.find(request=>request.updateCells)?.updateCells as {
+    rows:{values:{userEnteredValue?:{stringValue?:string;numberValue?:number}}[]}[];
+  };
+  const [news,sports]=update.rows.slice(2);
+  assert.equal(news.values[8].userEnteredValue?.numberValue,55);
+  assert.equal(news.values[18].userEnteredValue?.stringValue,'2027-03-01 – 2027-03-07');
+  assert.equal(news.values[19].userEnteredValue?.stringValue,'Needs new flight dates');
+  assert.equal(sports.values[11].userEnteredValue,undefined);
 });

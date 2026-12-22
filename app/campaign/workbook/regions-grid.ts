@@ -6,12 +6,13 @@ import type {RankedSlot,RegionsLine,RegionsOffers} from './regions-data';
 export type RegionsMode='current'|'proposed';
 export type RegionsTab=RegionsMode|'negotiations'|'radio-submissions';
 export const negotiationImpressionColumns=[10,12] as const;
+export const negotiationRadioHeadings=['Radio quote dates','Radio quote status'] as const;
 export const negotiationColumns=(year:number,showCpms:boolean)=>['Market','Media','Rank','Station','Program / daypart',
   'Quoted hours',showCpms?'Ranking imps / spot':'Imps / spot',(year-1)+' paid',year+' price','Increase / spot',
   ...(showCpms?[year+' submitted imps / spot',year+' submitted CPM',(year-1)+' paid imps / spot',(year-1)+' paid CPM','CPM increase']:[]),
-  'Rep firm','Rep name','Rep email'];
+  'Rep firm','Rep name','Rep email',...(showCpms?negotiationRadioHeadings:[])];
 export const negotiationWidths=(showCpms:boolean)=>[
-  138,63,50,84,180,116,90,84,84,92,...(showCpms?[130,112,112,105,99]:[]),154,154,244,
+  138,63,50,84,180,116,90,84,84,92,...(showCpms?[130,112,112,105,99]:[]),154,154,244,...(showCpms?[155,230]:[]),
 ];
 export const newsSportsNegotiationReason='Shortlisted news or sports is flagged even when the prior-year paid rate is blank.';
 export const orderColumns=['Market','Station','Program / daypart','Original','Negotiated','Order','Spots','Order total',

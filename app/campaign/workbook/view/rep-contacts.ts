@@ -3,7 +3,7 @@ import type {ordersAdmin} from '@/lib/orders/runtime';
 import type {ResearchRow} from '@/lib/orders/sources';
 import {emailAddress} from '@/lib/research/relay';
 import {StorageError} from '@/lib/store';
-import {negotiationPicks,type RegionsOffers} from '../regions-data';
+import {negotiationRows,type RankedSlot,type RegionsOffers} from '../regions-data';
 
 type Recipient=Partial<{repId:string;firmId:string;name:string;firmName:string;to:string}>;
 type QuoteFile={id:string;source:string;uploader:string|null;conversation:{recipient:Recipient|null}};
@@ -13,8 +13,8 @@ const fileId=/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
 export function attachQuoteRepContacts(offers:RegionsOffers,quotes:QuoteRows,files:QuoteFile[],directory:Directory):RegionsOffers {
  const byFile=new Map(files.map(file=>[file.id,file]));
  const reps=new Map(directory.reps.map(rep=>[rep.id,rep]));
- const negotiationIds=new Set(negotiationPicks(offers).map(slot=>slot.id));
- const ranked=offers.ranked.map(slot=>{
+ const negotiationIds=new Set(negotiationRows(offers).map(slot=>slot.id));
+ const attach=(slot:RankedSlot)=>{
   if(!negotiationIds.has(slot.id)||!slot.researchRowId)return slot;
   const quote=quotes[slot.medium]?.find(row=>row.id===slot.researchRowId&&row.source?.id===slot.source);
   if(!quote)return slot;
@@ -30,13 +30,13 @@ export function attachQuoteRepContacts(offers:RegionsOffers,quotes:QuoteRows,fil
    name:recipient?.name?.trim()||quote.rep.trim(),
    email:fromRecipient?directoryEmail||originalEmail:'',
   }};
- });
- return {...offers,ranked};
+ };
+ return {...offers,ranked:offers.ranked.map(attach),radioNegotiationReview:offers.radioNegotiationReview?.map(attach)};
 }
 
 export async function readQuoteRepContacts(db:ReturnType<typeof ordersAdmin>,clientId:string,offers:RegionsOffers,
  quotes:QuoteRows,directory:Directory,signal:AbortSignal) {
- const ids=[...new Set(negotiationPicks(offers).filter(slot=>slot.researchRowId&&fileId.test(slot.source)).map(slot=>slot.source))];
+ const ids=[...new Set(negotiationRows(offers).filter(slot=>slot.researchRowId&&fileId.test(slot.source)).map(slot=>slot.source))];
  if(!ids.length)return attachQuoteRepContacts(offers,quotes,[],directory);
  const {data,error}=await db.from('ff_research_files')
   .select('id,source,uploader,conversation:ff_research_conversations!inner(recipient)')

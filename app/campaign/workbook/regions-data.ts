@@ -11,11 +11,13 @@ import {newsSportsNegotiationReason,rankedCpms} from './regions-grid';
 type Card = HeatMapDataset['cards'][number];
 export type RankedSlot = Pick<Card,'id'|'medium'|'station'|'program'|'slot'|'format'|'audience'|'rate'|'quote'|'negotiated'|
   'priorRate'|'priorRateSource'|'priorRateId'|'priorImpressionsPerSpot'|'slotId'|'negotiationTarget'|'source'|'sourceName'|'locator'|'researchRowId'|'quoteStart'|'quoteEnd'> &
-  {rank:number;needsNegotiation?:boolean;radioGenre?:string;radioSubmittedAudience?:number|null;radioAudienceBasis?:string;repContact?:{firm:string;name:string;email:string}};
+  {rank:number;needsNegotiation?:boolean;radioGenre?:string;radioSubmittedAudience?:number|null;radioAudienceBasis?:string;
+    radioRankingBasis?:string;radioQuoteDates?:string;radioQuoteStatus?:string;reviewOnly?:boolean;repContact?:{firm:string;name:string;email:string}};
 export type RegionsOffers = {
   ranked:RankedSlot[];
   quoted:RankedSlot[];
   radioSubmissions?:RadioSubmission[];
+  radioNegotiationReview?:RankedSlot[];
   radioGenres?:Record<string,string>;
   orderPricing:Record<string,RankedSlot>;
   proposalPricing?:Record<string,RankedSlot>;
@@ -45,7 +47,12 @@ export function negotiationPicks(offers?:RegionsOffers,includeCpmIncreases=true)
       (rateIncrease(slot)!==null||(includeCpmIncreases&&rankedCpms(slot).increase!==null))));
 }
 
+export function negotiationRows(offers?:RegionsOffers,mid=true) {
+  return [...negotiationPicks(offers,mid),...(mid?offers?.radioNegotiationReview??[]:[])];
+}
+
 export function negotiationReason(slot:RankedSlot) {
+  if(slot.reviewOnly)return slot.radioQuoteStatus??'Submitted radio quote for review.';
   if(slot.needsNegotiation)return newsSportsNegotiationReason;
   return rateIncrease(slot)!==null
     ?'This shortlisted placement is on the Current Order and the quote exceeds its verified prior-year paid rate.'
@@ -76,6 +83,7 @@ function projectSlot(card:Card,rank=0):RankedSlot {
       radioGenre:card.radioDisplayGenre||card.genre,
       radioSubmittedAudience:card.submitted??card.quotedImpressionsPerSpot,
       radioAudienceBasis:card.submitted!=null?card.submittedBasis:'Submitted gross impressions divided by quoted spots',
+      radioRankingBasis:card.basis||undefined,
     })};
 }
 
@@ -88,9 +96,35 @@ export function regionsOffers(dataset:HeatMapDataset,proposed?:HeatMapDataset):R
   const orderPricing=placementPrices(dataset);
   const flight=dataset.order.start&&dataset.order.end?{start:dataset.order.start,end:dataset.order.end}:dataset.campaign;
   const {tv,radio}=broadcastShortlist(quoted,flight);
-  const rank=(rows:Card[])=>rows.map((card,index)=>({...projectSlot(card,index+1),needsNegotiation:isNewsOrSports(card)}));
+  const submissions=radioSubmissions(quoted,flight,new Set(radio.map(card=>card.id)));
+  const byId=new Map(submissions.map(quote=>[quote.id,quote]));
+  const withRadioQuote=(card:Card,rank=0)=>{
+    const slot=projectSlot(card,rank);
+    const quote=byId.get(card.id);
+    if(!quote)return slot;
+    const {quoteStart:start,quoteEnd:end,duration}=quote;
+    const outside=start&&end&&(end<flight.start||start>flight.end);
+    const quoteDates=[start,end].filter(Boolean).join(' – ');
+    const status=[
+      outside?'Needs new flight dates':!start||!end?'Quote dates needed':
+        start>flight.start||end<flight.end?'Needs dates for the rest of the flight':'',
+      duration&&duration!=='30 sec'?duration+' quote':'',
+      quote.sourceType==='Radio rate card'?'Rate card · confirm inventory':'',
+      !card.audience?'No matching audience estimate':'',
+    ].filter(Boolean).join(' · ');
+    return {...slot,radioQuoteDates:quoteDates,radioQuoteStatus:status};
+  };
+  const rank=(rows:Card[])=>rows.map((card,index)=>({...withRadioQuote(card,index+1),needsNegotiation:isNewsOrSports(card)}));
+  const orderedSlots=new Set(Object.values(orderPricing).map(slot=>slot.slotId));
+  const radioNegotiationReview=dataset.marketId==='epic3-kansas-city'?quoted.flatMap(card=>{
+    const quote=byId.get(card.id);
+    if(!quote||quote.ranked||!isNewsOrSports(card)&&!(card.slotId&&orderedSlots.has(card.slotId)&&
+      card.priorRateId&&card.priorRate!=null&&quote.rate>card.priorRate))return [];
+    const slot=withRadioQuote(card);
+    return [{...slot,rate:quote.rate,reviewOnly:true,radioQuoteStatus:slot.radioQuoteStatus||'Submitted quote for review'}];
+  }):[];
   return {ranked:[...rank(tv),...rank(radio)],quoted:quoted.map(card=>projectSlot(card)),orderPricing,
-    radioSubmissions:radioSubmissions(quoted,flight,new Set(radio.map(card=>card.id))),
+    radioSubmissions:submissions,radioNegotiationReview,
     radioGenres:marketRadioGenres(quoted.filter(card=>card.medium==='Radio').map(card=>({
       station:card.station,genre:card.radioDisplayGenre||card.genre,
     }))),

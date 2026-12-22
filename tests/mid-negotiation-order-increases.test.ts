@@ -51,6 +51,7 @@ test('a ranked Current Order increase keeps its quote rep and matching price dif
  assert.deepEqual(batch.rows[3].values.slice(7).map(cell=>cell.userEnteredValue),[
   {numberValue:95},{numberValue:110},{numberValue:15},undefined,undefined,undefined,undefined,undefined,
   {stringValue:'Exact Firm'},{stringValue:'Exact Rep'},{stringValue:'rep@example.com'},
+  undefined,undefined,
  ]);
  assert.equal(batch.rows[1].values[14].userEnteredValue?.stringValue,'CPM increase');
  assert.equal(batch.rows[4].values[6].userEnteredValue?.numberValue,4500);

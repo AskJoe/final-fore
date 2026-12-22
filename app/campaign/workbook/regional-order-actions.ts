@@ -6,7 +6,7 @@ import {regionalSheet,regionalSheetAccess} from '@/lib/order-assistant/regional-
 import {publishedRationaleReader} from '@/lib/order-assistant/regional-sheet-layout';
 import {readRegions} from './regions-actions';
 import {negotiationGridBatch,negotiationNotesRange,regionalOrderGridBatch,regionalOrderGridLinks,verifyOrderGridCharts} from './regional-order-grid';
-import {negotiationPicks,type RegionalMarketOffers} from './regions-data';
+import {negotiationRows,type RegionalMarketOffers} from './regions-data';
 import {readMarketRankedSlots} from './view/read';
 
 export async function readMidSpreadsheet(campaign:string,market:string) {
@@ -37,7 +37,7 @@ export async function readRegionalNegotiations(campaign:string,market:string) {
     markets.push(...await Promise.all(snapshot.markets.slice(offset,offset+4).map(async market=>{
       try {
         const offers=await readMarketRankedSlots(campaign,market,{includeRepContacts:true});
-        return {id:market.id,title:market.title,picks:negotiationPicks(offers,snapshot.region==='Mid'),unavailable:offers?.unavailable??[],error:false};
+        return {id:market.id,title:market.title,picks:negotiationRows(offers,snapshot.region==='Mid'),unavailable:offers?.unavailable??[],error:false};
       } catch {
         return {id:market.id,title:market.title,picks:[],unavailable:[],error:true};
       }

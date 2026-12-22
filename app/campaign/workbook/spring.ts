@@ -2,6 +2,7 @@ export type Rating = {kind?:string;locator?:string;station:string;period:string;
 const months='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
 const label=(p:string)=>months[Number(p.slice(5))-1];
 const calls=(s:string)=>s.trim().toUpperCase().split(/[- ]/)[0];
+const isRadioTrend=(rating:Rating)=>rating.kind==='TAPSCAN trend'||rating.kind==='Rounded radio trend';
 function windowOf(s:string){
  const m=s.toLowerCase().replace(/[–—]/g,'-').replace(/(\d)\s*([ap])\.?m\.?/g,'$1$2').replace(/:00/g,'').match(/(?:^|·)\s*m-f\s+(\d{1,2})([apn]?)\s*-\s*(\d{1,2})([apn])\s*$/);
  if(!m||+m[1]<1||+m[1]>12||+m[3]<1||+m[3]>12)return [];
@@ -28,7 +29,7 @@ export function spring(rows:Rating[],year:number,line:{placement:string;group:st
  const eligible=rows.filter(r=>calls(r.station)===station&&
   /^(?:adults |(?:CS-)?A)35-64$/i.test(r.demo)&&Number.isFinite(r.people)&&r.people>0&&
   (!radio||(!r.program&&r.station.toUpperCase()===line.placement.split(' ')[0].toUpperCase())));
- const pricing=eligible.filter(r=>r.kind!=='TAPSCAN trend');
+ const pricing=eligible.filter(r=>!isRadioTrend(r));
  const monthly=pricing.filter(r=>r.period.startsWith((year-1)+'-')&&label(r.period)&&(radio?
   new RegExp('^.+ \\| Nielsen Radio '+label(r.period)+'[a-z]* '+(year-1)+'(?: \\([A-Za-z]+ - [A-Za-z]+\\))?$').test(r.book):
   !!r.program&&(!/^CS-/i.test(r.demo)||!/^Nielsen/i.test(r.book))&&tvMatch(r,line.placement)&&new RegExp('^(CS|Comscore|Nielsen)[ -]'+label(r.period)+'[ /-]'+(year-1)+'$','i').test(r.book)));
@@ -79,7 +80,7 @@ export function spring(rows:Rating[],year:number,line:{placement:string;group:st
    if(!slot.length||!needed.length)continue;
    const name=season+' '+y;
    const series=values.get(name)??new Map<number,number>();
-   if(r.kind==='TAPSCAN trend'){
+   if(isRadioTrend(r)){
     if(slot.join()!==needed.join())continue;
     exact.set(name,exact.has(name)&&exact.get(name)!==r.people?NaN:r.people);
    }else if(slot.length===1){

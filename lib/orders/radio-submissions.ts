@@ -6,7 +6,7 @@ type Flight = {start:string;end:string};
 
 export function radioSubmissions(cards:Card[],flight:Flight,rankedIds:Set<string>) {
   return cards.flatMap(card=>{
-    if(card.medium!=='Radio'||!card.researchRowId||card.id.startsWith('saved:')||card.quote==null)return [];
+    if(card.medium!=='Radio'||!card.researchRowId||card.id.startsWith('saved:')||card.rate==null)return [];
     const reasons:string[]=[];
     const outsideFlight=Boolean(card.quoteStart&&card.quoteEnd&&
       (card.quoteEnd<flight.start||card.quoteStart>flight.end));
@@ -24,7 +24,7 @@ export function radioSubmissions(cards:Card[],flight:Flight,rankedIds:Set<string
       reasons.push('This price is for a '+duration+'-second spot. Confirm the :30 price.');
     if(excludedRadioFormat(card.genre))reasons.push('Station format is excluded by the radio selection rules.');
     return [{id:card.id,quoteRowId:card.researchRowId,station:card.station,daypart:card.slot||card.program,
-      duration:duration?duration+' sec':card.format,rate:card.quote,quoteStart:card.quoteStart,quoteEnd:card.quoteEnd,
+      duration:duration?duration+' sec':card.format,rate:card.rate,quoteStart:card.quoteStart,quoteEnd:card.quoteEnd,
       audience,audienceMetric:card.quotedImpressionsPerSpot?'Quoted imps / spot':'Submitted AQH',
       basis,sourceId:card.source,sourceName:card.sourceName,
       sourceType:card.sourceType,ranked:rankedIds.has(card.id),reasons}];

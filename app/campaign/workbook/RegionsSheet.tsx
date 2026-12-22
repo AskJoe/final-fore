@@ -220,22 +220,24 @@ function NegotiationTable({region,year,data}:{region:string;year:number;data:Neg
     {data.markets?.map(market=><tbody key={market.id} id={'regions-market-'+market.id}>
       {market.picks.map(slot=>{
         const cpms=rankedCpms(slot);
-        return <tr key={slot.id} className="regions-negotiation-pick" style={{backgroundColor:negotiationOrange}}>
-          <th className="regions-market-col" scope="row">{market.title}</th><td>{slot.medium}</td><td title={negotiationReason(slot)}>{slot.rank}</td>
+        return <tr key={slot.id} className={slot.reviewOnly?'regions-radio-quote-review':'regions-negotiation-pick'}
+          style={{backgroundColor:slot.reviewOnly?'#e7eff9':negotiationOrange}}>
+          <th className="regions-market-col" scope="row">{market.title}</th><td>{slot.medium}</td><td title={negotiationReason(slot)}>{slot.reviewOnly?'Review':slot.rank}</td>
           <td>{slot.station}</td><td>{rankedProgram(slot)}</td><td>{slot.slot||'—'}</td>
-          <td className="regions-numeric">{slot.audience==null?'—':number.format(slot.audience)}</td>
+          <td className="regions-numeric" title={slot.radioRankingBasis}>{slot.audience==null?'—':number.format(slot.audience)}</td>
           <td className="regions-numeric" title={slot.priorRateSource}>{price(slot.priorRate)||'—'}</td>
           <td className="regions-numeric">{price(slot.rate)||'—'}</td>
-          <td className="regions-numeric">{price(rateIncrease(slot))}</td>
+          <td className="regions-numeric">{slot.reviewOnly?'':price(rateIncrease(slot))}</td>
           {showCpms&&<>
             <td className="regions-numeric">{formatImpressionsPerSpot(cpms.submittedImpressions)}</td>
             <td className="regions-numeric" title={cpms.submittedNote}>{price(cpms.submitted)}</td>
             <td className="regions-numeric">{formatImpressionsPerSpot(cpms.priorImpressions)}</td>
             <td className="regions-numeric" title={cpms.priorNote}>{price(cpms.prior)}</td>
-            <td className="regions-numeric">{price(cpms.increase)}</td>
+            <td className="regions-numeric">{slot.reviewOnly?'':price(cpms.increase)}</td>
           </>}
           <td>{slot.repContact?.firm}</td><td>{slot.repContact?.name}</td>
           <td>{slot.repContact?.email&&<a href={'mailto:'+slot.repContact.email}>{slot.repContact.email}</a>}</td>
+          {showCpms&&<><td>{slot.radioQuoteDates}</td><td>{slot.radioQuoteStatus}</td></>}
         </tr>;
       })}
       {(!market.picks.length||!!market.unavailable.length||market.error)&&<tr>

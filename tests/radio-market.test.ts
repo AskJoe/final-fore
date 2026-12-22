@@ -2,6 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import directory from '../data/nielsen-spring-2026.json';
 import {radioMarket,followUp} from '../lib/orders/radio-market';
+import {radioRatingBook} from '../lib/orders/station-books';
+import {indexRadioBooks,matchedRadioWindow} from '../lib/orders/broadcast-radio-evidence';
 import {spring,type Rating} from '../app/campaign/workbook/spring';
 
 test('Directory has all campaign keys, explicit unknowns and separate metros',()=>{
@@ -40,4 +42,19 @@ test('Do not confuse negotiations, confirmed rates, pending quotes and clearance
  assert.equal(followUp('Submitted','have KFOR identify the six available Sundays'),'Booking clearance');
  assert.equal(followUp('Confirmed rate',''),'Agreed rate');
  assert.equal(followUp('',''),'Internal review');
+});
+
+test('Kansas City rounded Nielsen PPM hours are matched only to the documented metro, book and full weekday window',()=>{
+ const original='KANSAS CITY Mar26 MSA ARB PPM';
+ const normalized=radioRatingBook(original,'2026-03','Rounded radio hourly',['Kansas City']);
+ assert.equal(normalized,'Kansas City | Nielsen Radio Mar 2026');
+ assert.equal(radioRatingBook(original,'2026-07','Rounded radio hourly',['Kansas City']),null);
+ assert.equal(radioRatingBook(original,'2026-03','Rounded radio hourly',['Omaha']),null);
+ assert.equal(radioRatingBook(original,'2026-03','Katz market proposal',['Kansas City']),null);
+ const rows=[7000,3000,5000].map((people,i)=>({station:'KMBZ-FM',period:'2026-03',book:normalized!,
+   kind:'Rounded radio hourly',people,slot:'M-F '+(i+7)+'a-'+(i+8)+'a',demo:'Adults 35-64'}));
+ const trend={...rows[0],kind:'Rounded radio trend',people:19000};
+ const slot={station:'KMBZ-FM',start:420,end:600,days:[0,1,2,3,4],rate:5500};
+ assert.equal(matchedRadioWindow(indexRadioBooks([...rows,trend]),2027,slot)?.imps,5000);
+ assert.equal(matchedRadioWindow(indexRadioBooks([rows[0],rows[1],trend]),2027,slot)?.imps,undefined);
 });

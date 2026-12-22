@@ -3,9 +3,9 @@ import {z} from 'zod/v4';
 import {InputError} from '@/lib/domain/types';
 import {rationaleMetricOrder} from '@/lib/order-assistant/order-rationale';
 import {columns,documentedNegotiatedRate,midOrderHeadings,midOrderPriceNote,midOrderWidths,midRankedHeadings,midRankedWidths,modeLabel,negotiationColumns,
-  negotiationImpressionColumns,negotiationOrange,negotiationWidths,orderColumns,paidRateNote,placementPricing,rankDescription,rankLabel,rankedAgreements,
+  negotiationImpressionColumns,negotiationOrange,negotiationRadioHeadings,negotiationWidths,orderColumns,paidRateNote,placementPricing,rankDescription,rankLabel,rankedAgreements,
   rankedHours,rankedPanels,rankedProgram,rankedQuote,rankedCpms,type RegionsMode,type RegionsTab} from './regions-grid';
-import {negotiationPicks,negotiationReason,rateIncrease,type RegionalMarketOffers,type RegionsLine,type RegionsMarket,type RegionsOffers} from './regions-data';
+import {negotiationRows,negotiationReason,rateIncrease,type RegionalMarketOffers,type RegionsLine,type RegionsMarket,type RegionsOffers} from './regions-data';
 
 const orderTabs={current:{id:202702701,title:'Current Order'},proposed:{id:202702702,title:'Frankie Draft'}} as const;
 const negotiationTab={id:202702703,title:'Negotiations'};
@@ -357,7 +357,7 @@ export function regionalOrderGridBatch(raw:unknown,name:string,region:string,yea
 const negotiationNotesTitle='Note and new price';
 const negotiationKeyTitle='Final Fore placement ID';
 type SheetValue=string|number|boolean|null;
-type NegotiationEntry={key:string;cells:Cell[]};
+type NegotiationEntry={key:string;cells:Cell[];reviewOnly?:boolean};
 
 function existingNegotiationRows(metadata:Metadata) {
   return metadata.sheets.find(sheet=>
@@ -427,24 +427,29 @@ export function negotiationGridBatch(raw:unknown,region:string,year:number,marke
   const showCpms=region==='Mid';
   const headers=negotiationColumns(year,showCpms);
   const count=headers.length;
-  const repStart=count-3;
-  const entries=markets.flatMap(({market,offers})=>negotiationPicks(offers,showCpms).map(slot=>{
+  const quoteColumnCount=showCpms?negotiationRadioHeadings.length:0;
+  const repStart=count-quoteColumnCount-3;
+  const entries=markets.flatMap(({market,offers})=>negotiationRows(offers,showCpms).map(slot=>{
     const cpms=rankedCpms(slot);
-    return {key:JSON.stringify([market.id,slot.slotId??slot.id]),cells:[
-      cell(market.title),cell(slot.medium),cell(slot.rank,negotiationReason(slot)),cell(slot.station),cell(rankedProgram(slot)),cell(slot.slot),
-      cell(slot.audience),price(slot.priorRate,'',slot.priorRateSource),price(slot.rate),price(rateIncrease(slot)),
+    return {key:JSON.stringify(slot.reviewOnly?[market.id,'radio-quote',slot.id]:[market.id,slot.slotId??slot.id]),reviewOnly:slot.reviewOnly,cells:[
+      cell(market.title),cell(slot.medium),cell(slot.reviewOnly?'Review':slot.rank,negotiationReason(slot)),cell(slot.station),cell(rankedProgram(slot)),cell(slot.slot),
+      cell(slot.audience,slot.radioRankingBasis),price(slot.priorRate,'',slot.priorRateSource),price(slot.rate),price(slot.reviewOnly?null:rateIncrease(slot)),
       ...(showCpms?[
         cell(cpms.submittedImpressions),price(cpms.submitted,'',cpms.submittedNote),
-        cell(cpms.priorImpressions),price(cpms.prior,'',cpms.priorNote),price(cpms.increase),
+        cell(cpms.priorImpressions),price(cpms.prior,'',cpms.priorNote),price(slot.reviewOnly?null:cpms.increase),
       ]:[]),
       cell(slot.repContact?.firm),cell(slot.repContact?.name),cell(slot.repContact?.email),
+      ...(showCpms?[cell(slot.radioQuoteDates),cell(slot.radioQuoteStatus)]:[]),
     ]};
   }));
   const [previousHeaders,...existing]=current;
-  const oldHeaders=headers.filter((_,index)=>!negotiationImpressionColumns.some(column=>column===index));
-  const insertImpressions=!!(tab&&showCpms&&previousHeaders&&oldHeaders.every((heading,index)=>previousHeaders[index]===heading));
-  const previousCount=insertImpressions?oldHeaders.length:count;
-  if(!insertImpressions&&previousHeaders?.length&&headers.some((heading,index)=>previousHeaders[index]!==heading))
+  const previousHeadings=headers.slice(0,count-quoteColumnCount);
+  const oldHeaders=previousHeadings.filter((_,index)=>!negotiationImpressionColumns.some(column=>column===index));
+  const matches=(headings:string[])=>headings.every((heading,index)=>previousHeaders?.[index]===heading);
+  const insertImpressions=!!(tab&&showCpms&&matches(oldHeaders));
+  const insertQuoteStatus=!!(tab&&showCpms&&(insertImpressions||matches(previousHeadings)&&!matches(headers)));
+  const previousCount=insertImpressions?oldHeaders.length:insertQuoteStatus?previousHeadings.length:count;
+  if(!insertQuoteStatus&&previousHeaders?.length&&!matches(headers))
     throw new InputError('The generated Negotiations headers have changed. Check the column layout before refreshing.');
   if(previousHeaders?.[previousCount+1]&&previousHeaders[previousCount+1]!==negotiationKeyTitle||
     !previousHeaders?.[previousCount+1]&&existing.some(row=>row[previousCount+1]!=null&&row[previousCount+1]!==''))
@@ -453,7 +458,11 @@ export function negotiationGridBatch(raw:unknown,region:string,year:number,marke
   const {moves,retainedEnd,requiredRows}=moveNegotiationRows(id,entries,existing,previousCount);
   const rowCount=Math.max(2,rows.length,requiredRows,tab?.properties.gridProperties.rowCount??0);
   // Insert right to left in the old layout. Sheets moves the live Notes cells and IDs with their columns.
-  const insertedColumns=insertImpressions?negotiationImpressionColumns.map((column,index)=>column-index).reverse():[];
+  const existingColumns=tab?.properties.gridProperties.columnCount??0;
+  const insertedColumns=[
+    ...(insertQuoteStatus&&existingColumns>previousCount?negotiationRadioHeadings.map(()=>previousCount):[]),
+    ...(insertImpressions?negotiationImpressionColumns.map((column,index)=>column-index).reverse():[]),
+  ];
   const columnCount=Math.max(count+2,(tab?.properties.gridProperties.columnCount??0)+insertedColumns.length);
   const gridProperties={rowCount,columnCount,frozenRowCount:2,
     frozenColumnCount:1,hideGridlines:true};
@@ -492,6 +501,7 @@ export function negotiationGridBatch(raw:unknown,region:string,year:number,marke
     ...(rowCount>2?[format(range(id,2,rowCount,0,count),{backgroundColor:white,wrapStrategy:'WRAP',
       textFormat:{fontFamily:'Arial',fontSize:10,foregroundColor:textColor}})]:[]),
     ...(entries.length?[format(range(id,2,rows.length,0,count),{backgroundColor:orange}),
+      ...entries.flatMap((entry,index)=>entry.reviewOnly?[format(range(id,index+2,index+3,0,count),{backgroundColor:pale})]:[]),
       format(range(id,2,rows.length,7,repStart),{numberFormat:currency}),
       ...(showCpms?negotiationImpressionColumns.map(index=>{
         const fractional=entries.some(entry=>{
