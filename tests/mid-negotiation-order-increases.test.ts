@@ -49,11 +49,12 @@ test('a ranked Current Order increase keeps its quote rep and matching price dif
  };
  assert.equal(batch.rows.length,5);
  assert.deepEqual(batch.rows[3].values.slice(7).map(cell=>cell.userEnteredValue),[
-  {numberValue:95},{numberValue:110},{numberValue:15},undefined,undefined,undefined,
+  {numberValue:95},{numberValue:110},{numberValue:15},undefined,undefined,undefined,undefined,undefined,
   {stringValue:'Exact Firm'},{stringValue:'Exact Rep'},{stringValue:'rep@example.com'},
  ]);
- assert.equal(batch.rows[1].values[12].userEnteredValue?.stringValue,'CPM increase');
- assert.deepEqual(batch.rows[4].values.slice(7,13).map(cell=>cell.userEnteredValue),[
-  {numberValue:95},{numberValue:95},undefined,{numberValue:19},{numberValue:10},{numberValue:9},
+ assert.equal(batch.rows[1].values[14].userEnteredValue?.stringValue,'CPM increase');
+ assert.equal(batch.rows[4].values[6].userEnteredValue?.numberValue,4500);
+ assert.deepEqual(batch.rows[4].values.slice(7,15).map(cell=>cell.userEnteredValue),[
+  {numberValue:95},{numberValue:95},undefined,{numberValue:5000},{numberValue:19},{numberValue:9500},{numberValue:10},{numberValue:9},
  ]);
 });

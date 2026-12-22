@@ -34,12 +34,12 @@ test('same-station offers keep the rep attached to their own quote and a missing
  const batch=requests.find(r=>'updateCells' in r)?.updateCells as {
   range:{endColumnIndex:number}; rows:{values:{userEnteredValue?:{stringValue?:string;numberValue?:number}}[]}[];
  };
- assert.equal(batch.range.endColumnIndex,16);
+ assert.equal(batch.range.endColumnIndex,18);
  assert.deepEqual(batch.rows[1].values.slice(9).map(c=>c.userEnteredValue?.stringValue),
-  ['Increase / spot','2027 submitted CPM','2026 paid CPM','CPM increase','Rep firm','Rep name','Rep email']);
+  ['Increase / spot','2027 submitted imps / spot','2027 submitted CPM','2026 paid imps / spot','2026 paid CPM','CPM increase','Rep firm','Rep name','Rep email']);
  assert.deepEqual(batch.rows[2].values.slice(9).map(c=>c.userEnteredValue),
-  [{numberValue:10},{numberValue:24.44},undefined,undefined,{stringValue:'A Sales'},{stringValue:'Avery Lane'},{stringValue:'avery@example.com'}]);
- assert.deepEqual(batch.rows[3].values.slice(13).map(c=>c.userEnteredValue),
+  [{numberValue:10},{numberValue:4500},{numberValue:24.44},undefined,undefined,undefined,{stringValue:'A Sales'},{stringValue:'Avery Lane'},{stringValue:'avery@example.com'}]);
+ assert.deepEqual(batch.rows[3].values.slice(15).map(c=>c.userEnteredValue),
   [{stringValue:'B Sales'},{stringValue:'Blake Cross'},undefined]);
 });
 

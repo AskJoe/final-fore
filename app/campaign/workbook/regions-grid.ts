@@ -5,11 +5,13 @@ import type {RankedSlot,RegionsLine,RegionsOffers} from './regions-data';
 
 export type RegionsMode='current'|'proposed';
 export type RegionsTab=RegionsMode|'negotiations'|'radio-submissions';
+export const negotiationImpressionColumns=[10,12] as const;
 export const negotiationColumns=(year:number,showCpms:boolean)=>['Market','Media','Rank','Station','Program / daypart',
   'Quoted hours',showCpms?'Ranking imps / spot':'Imps / spot',(year-1)+' paid',year+' price','Increase / spot',
-  ...(showCpms?[year+' submitted CPM',(year-1)+' paid CPM','CPM increase']:[]),'Rep firm','Rep name','Rep email'];
+  ...(showCpms?[year+' submitted imps / spot',year+' submitted CPM',(year-1)+' paid imps / spot',(year-1)+' paid CPM','CPM increase']:[]),
+  'Rep firm','Rep name','Rep email'];
 export const negotiationWidths=(showCpms:boolean)=>[
-  138,63,50,84,180,116,90,84,84,92,...(showCpms?[112,105,99]:[]),154,154,244,
+  138,63,50,84,180,116,90,84,84,92,...(showCpms?[130,112,112,105,99]:[]),154,154,244,
 ];
 export const newsSportsNegotiationReason='Shortlisted news or sports is flagged even when the prior-year paid rate is blank.';
 export const orderColumns=['Market','Station','Program / daypart','Original','Negotiated','Order','Spots','Order total',
@@ -76,21 +78,24 @@ export function rankedQuote(slot:RankedSlot) {
 }
 
 const impressionsFormat=new Intl.NumberFormat('en-US',{maximumFractionDigits:3});
+const impressionsPerSpot=(value:number|null|undefined)=>value!=null&&value>0?value:null;
+export const formatImpressionsPerSpot=(value:number|null)=>value===null?'':impressionsFormat.format(value);
 const spotCpm=(rate:number|null|undefined,impressions:number|null|undefined)=>
   rate!=null&&impressions!=null&&impressions>0?Math.round(rate*1000/impressions):null;
 export function rankedCpms(slot:RankedSlot) {
   const quote=rankedQuote(slot);
-  const submittedAudience=slot.medium==='Radio'?slot.radioSubmittedAudience:slot.audience;
-  const submitted=spotCpm(quote.rate,submittedAudience);
-  const prior=slot.priorRateId?spotCpm(slot.priorRate,slot.priorImpressionsPerSpot):null;
+  const submittedImpressions=impressionsPerSpot(slot.medium==='Radio'?slot.radioSubmittedAudience:slot.audience);
+  const priorImpressions=slot.priorRateId?impressionsPerSpot(slot.priorImpressionsPerSpot):null;
+  const submitted=spotCpm(quote.rate,submittedImpressions);
+  const prior=spotCpm(slot.priorRate,priorImpressions);
   return {
-    submitted,prior,
+    submitted,prior,submittedImpressions,priorImpressions,
     increase:submitted!==null&&prior!==null&&submitted>prior?submitted-prior:null,
     submittedNote:submitted===null?undefined:
-      [(slot.medium==='Radio'?'Rep-submitted impressions per spot: ':'Submitted impressions per spot: ')+impressionsFormat.format(submittedAudience!),
+      [(slot.medium==='Radio'?'Rep-submitted impressions per spot: ':'Submitted impressions per spot: ')+formatImpressionsPerSpot(submittedImpressions),
         slot.radioAudienceBasis,quote.note].filter(Boolean).join(' · '),
     priorNote:prior===null?undefined:
-      ['Paid-order impressions per spot: '+impressionsFormat.format(slot.priorImpressionsPerSpot!),slot.priorRateSource].filter(Boolean).join(' · '),
+      ['Paid-order impressions per spot: '+formatImpressionsPerSpot(priorImpressions),slot.priorRateSource].filter(Boolean).join(' · '),
   };
 }
 

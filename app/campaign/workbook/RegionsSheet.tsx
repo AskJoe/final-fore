@@ -6,7 +6,7 @@ import type {PublishedRationale} from '@/lib/order-assistant/regional-sheet-layo
 import {ComparisonReport} from './OrderRationale';
 import RationaleSheetAction from './RationaleSheetAction';
 import {publishMidRationales} from './regional-sheet-actions';
-import {columns,documentedNegotiatedRate,midOrderHeadings,midOrderPriceNote,midOrderWidths,midRankedHeadings,midRankedWidths,modeLabel,
+import {columns,documentedNegotiatedRate,formatImpressionsPerSpot,midOrderHeadings,midOrderPriceNote,midOrderWidths,midRankedHeadings,midRankedWidths,modeLabel,
   negotiationColumns,negotiationOrange,negotiationWidths,orderColumns,paidRateNote,placementPricing,rankDescription,
   rankedAgreements,rankedHours,rankLabel,rankedColumns,rankedPanels,rankedProgram,rankedQuote,rankedCpms,widths,type RegionsMode,type RegionsTab} from './regions-grid';
 import {readRegions} from './regions-actions';
@@ -228,7 +228,9 @@ function NegotiationTable({region,year,data}:{region:string;year:number;data:Neg
           <td className="regions-numeric">{price(slot.rate)||'—'}</td>
           <td className="regions-numeric">{price(rateIncrease(slot))}</td>
           {showCpms&&<>
+            <td className="regions-numeric">{formatImpressionsPerSpot(cpms.submittedImpressions)}</td>
             <td className="regions-numeric" title={cpms.submittedNote}>{price(cpms.submitted)}</td>
+            <td className="regions-numeric">{formatImpressionsPerSpot(cpms.priorImpressions)}</td>
             <td className="regions-numeric" title={cpms.priorNote}>{price(cpms.prior)}</td>
             <td className="regions-numeric">{price(cpms.increase)}</td>
           </>}

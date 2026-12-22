@@ -3,7 +3,7 @@ import {z} from 'zod/v4';
 import {InputError} from '@/lib/domain/types';
 import {rationaleMetricOrder} from '@/lib/order-assistant/order-rationale';
 import {columns,documentedNegotiatedRate,midOrderHeadings,midOrderPriceNote,midOrderWidths,midRankedHeadings,midRankedWidths,modeLabel,negotiationColumns,
-  negotiationOrange,negotiationWidths,orderColumns,paidRateNote,placementPricing,rankDescription,rankLabel,rankedAgreements,
+  negotiationImpressionColumns,negotiationOrange,negotiationWidths,orderColumns,paidRateNote,placementPricing,rankDescription,rankLabel,rankedAgreements,
   rankedHours,rankedPanels,rankedProgram,rankedQuote,rankedCpms,type RegionsMode,type RegionsTab} from './regions-grid';
 import {negotiationPicks,negotiationReason,rateIncrease,type RegionalMarketOffers,type RegionsLine,type RegionsMarket,type RegionsOffers} from './regions-data';
 
@@ -368,7 +368,8 @@ function existingNegotiationRows(metadata:Metadata) {
 export function negotiationNotesRange(raw:unknown) {
   const grid=existingNegotiationRows(metadataSchema.parse(raw));
   if(!grid||grid.rowCount<2)return undefined;
-  const last=String.fromCharCode(64+Math.min(grid.columnCount,18));
+  const managedColumns=negotiationColumns(2027,true).length+2;
+  const last=String.fromCharCode(64+Math.min(grid.columnCount,managedColumns));
   return "'Negotiations'!A2:"+last+grid.rowCount;
 }
 
@@ -432,31 +433,43 @@ export function negotiationGridBatch(raw:unknown,region:string,year:number,marke
     return {key:JSON.stringify([market.id,slot.slotId??slot.id]),cells:[
       cell(market.title),cell(slot.medium),cell(slot.rank,negotiationReason(slot)),cell(slot.station),cell(rankedProgram(slot)),cell(slot.slot),
       cell(slot.audience),price(slot.priorRate,'',slot.priorRateSource),price(slot.rate),price(rateIncrease(slot)),
-      ...(showCpms?[price(cpms.submitted,'',cpms.submittedNote),price(cpms.prior,'',cpms.priorNote),price(cpms.increase)]:[]),
+      ...(showCpms?[
+        cell(cpms.submittedImpressions),price(cpms.submitted,'',cpms.submittedNote),
+        cell(cpms.priorImpressions),price(cpms.prior,'',cpms.priorNote),price(cpms.increase),
+      ]:[]),
       cell(slot.repContact?.firm),cell(slot.repContact?.name),cell(slot.repContact?.email),
     ]};
   }));
   const [previousHeaders,...existing]=current;
-  if(previousHeaders?.length&&headers.some((heading,index)=>previousHeaders[index]!==heading))
+  const oldHeaders=headers.filter((_,index)=>!negotiationImpressionColumns.some(column=>column===index));
+  const insertImpressions=!!(tab&&showCpms&&previousHeaders&&oldHeaders.every((heading,index)=>previousHeaders[index]===heading));
+  const previousCount=insertImpressions?oldHeaders.length:count;
+  if(!insertImpressions&&previousHeaders?.length&&headers.some((heading,index)=>previousHeaders[index]!==heading))
     throw new InputError('The generated Negotiations headers have changed. Check the column layout before refreshing.');
-  if(previousHeaders?.[count+1]&&previousHeaders[count+1]!==negotiationKeyTitle||
-    !previousHeaders?.[count+1]&&existing.some(row=>row[count+1]!=null&&row[count+1]!==''))
+  if(previousHeaders?.[previousCount+1]&&previousHeaders[previousCount+1]!==negotiationKeyTitle||
+    !previousHeaders?.[previousCount+1]&&existing.some(row=>row[previousCount+1]!=null&&row[previousCount+1]!==''))
     throw new InputError('The placement ID column is occupied. Move that custom column to the right before refreshing.');
   const rows=[[cell(region+' broadcast negotiations')],headers.map(label=>cell(label)),...entries.map(entry=>entry.cells)];
-  const {moves,retainedEnd,requiredRows}=moveNegotiationRows(id,entries,existing,count);
+  const {moves,retainedEnd,requiredRows}=moveNegotiationRows(id,entries,existing,previousCount);
   const rowCount=Math.max(2,rows.length,requiredRows,tab?.properties.gridProperties.rowCount??0);
-  const gridProperties={rowCount,columnCount:Math.max(count+2,tab?.properties.gridProperties.columnCount??0),frozenRowCount:2,
+  // Insert right to left in the old layout. Sheets moves the live Notes cells and IDs with their columns.
+  const insertedColumns=insertImpressions?negotiationImpressionColumns.map((column,index)=>column-index).reverse():[];
+  const columnCount=Math.max(count+2,(tab?.properties.gridProperties.columnCount??0)+insertedColumns.length);
+  const gridProperties={rowCount,columnCount,frozenRowCount:2,
     frozenColumnCount:1,hideGridlines:true};
   const rowVisibility=(startIndex:number,endIndex:number,hiddenByUser:boolean)=>({
     updateDimensionProperties:{range:{sheetId:id,dimension:'ROWS',startIndex,endIndex},properties:{hiddenByUser},fields:'hiddenByUser'},
   });
   return [
+    ...insertedColumns.map(startIndex=>({insertDimension:{
+      range:{sheetId:id,dimension:'COLUMNS',startIndex,endIndex:startIndex+1},inheritFromBefore:true,
+    }})),
     tab?{updateSheetProperties:{properties:{sheetId:id,gridProperties},
       fields:'gridProperties(rowCount,columnCount,frozenRowCount,frozenColumnCount,hideGridlines)'}}:
       {addSheet:{properties:{sheetId:id,title,gridProperties}}},
     ...moves,
     values(id,0,rows,count),
-    ...(!previousHeaders?.[count]?[{updateCells:{
+    ...(!previousHeaders?.[previousCount]?[{updateCells:{
       start:{sheetId:id,rowIndex:1,columnIndex:count},rows:[{values:[cell(negotiationNotesTitle)]}],fields:'userEnteredValue',
     }},size(id,'COLUMNS',count,count+1,292)]:[]),
     {updateCells:{
@@ -480,6 +493,9 @@ export function negotiationGridBatch(raw:unknown,region:string,year:number,marke
       textFormat:{fontFamily:'Arial',fontSize:10,foregroundColor:textColor}})]:[]),
     ...(entries.length?[format(range(id,2,rows.length,0,count),{backgroundColor:orange}),
       format(range(id,2,rows.length,7,repStart),{numberFormat:currency}),
+      ...(showCpms?negotiationImpressionColumns.map(index=>format(range(id,2,rows.length,index,index+1),{
+        numberFormat:{type:'NUMBER',pattern:'#,##0.###'},
+      })):[]),
       format(range(id,2,rows.length,repStart,count),{numberFormat:{type:'TEXT'}})]:[]),
   ];
 }

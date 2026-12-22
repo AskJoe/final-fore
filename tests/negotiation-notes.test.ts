@@ -19,6 +19,10 @@ const saved=(rank:number,program:string,note:string,key?:string)=>[
   ...(key?[key]:[]),
 ];
 const headings=[...negotiationColumns(2027,true),'Note and new price'];
+const oldHeadings=headings.filter(heading=>!/^20\d\d (?:submitted|paid) imps \/ spot$/.test(heading));
+const migratedRow=(row:ReturnType<typeof saved>)=>[
+  ...row.slice(0,10),12000,row[10],null,...row.slice(11),
+];
 
 type Move={source:{sheetId:number;dimension:string;startIndex:number;endIndex:number};destinationIndex:number};
 type Update={
@@ -33,34 +37,39 @@ function updatesFrom(requests:Record<string,unknown>[]) {
   return requests.flatMap(request=>'updateCells' in request?[request.updateCells as Update]:[]);
 }
 function assertNotesOutsideWrites(updates:Update[]) {
-  assert.ok(updates.every(update=>update.range?update.range.endColumnIndex<=16:update.start?.columnIndex!==16));
+  assert.ok(updates.every(update=>update.range?update.range.endColumnIndex<=18:update.start?.columnIndex!==18));
 }
 
-test('first refresh moves the existing note cells with their matching quote rows and seeds placement IDs',()=>{
+test('migration inserts the impression columns before writing and moves existing notes with their placements',()=>{
   const morning=slot('morning','Morning News',2);
   const evening=slot('evening','Evening News',1);
   const requests=negotiationGridBatch(metadata(17),'Mid',2027,[{
     market,offers:{ranked:[evening,morning],quoted:[],orderPricing:{},unavailable:[]},
-  }],[headings,saved(1,'Morning News','Morning price'),saved(2,'Evening News','Evening price')]);
+  }],[oldHeadings,saved(1,'Morning News','Morning price'),saved(2,'Evening News','Evening price')]);
   assert.equal(negotiationNotesRange(metadata(17)),"'Negotiations'!A2:Q5");
+  assert.deepEqual(requests.slice(0,2).map(request=>request.insertDimension),[11,10].map(startIndex=>({
+    range:{sheetId,dimension:'COLUMNS',startIndex,endIndex:startIndex+1},inheritFromBefore:true,
+  })));
   assert.deepEqual(movesFrom(requests),[
     {source:{sheetId,dimension:'ROWS',startIndex:3,endIndex:4},destinationIndex:2},
   ]);
   const updates=updatesFrom(requests);
   assertNotesOutsideWrites(updates);
-  const ids=updates.find(update=>update.start?.columnIndex===17);
+  const ids=updates.find(update=>update.start?.columnIndex===19);
   assert.deepEqual(ids?.rows.map(row=>row.values[0].userEnteredValue?.stringValue),
     ['Final Fore placement ID',seededKey('evening'),seededKey('morning')]);
 });
 
 test('subsequent refresh moves notes by placement ID when labels change and keeps notes for placements off the list',()=>{
   const revised=slot('evening','Evening News at 5:30',1);
-  const requests=negotiationGridBatch(metadata(18),'Mid',2027,[{
+  const requests=negotiationGridBatch(metadata(20),'Mid',2027,[{
     market,offers:{ranked:[revised],quoted:[],orderPricing:{},unavailable:[]},
   }],[[...headings,'Final Fore placement ID'],
-    saved(1,'Morning News','Morning price',seededKey('morning')),
-    saved(2,'Evening News','Evening price',seededKey('evening')),
+    migratedRow(saved(1,'Morning News','Morning price',seededKey('morning'))),
+    migratedRow(saved(2,'Evening News','Evening price',seededKey('evening'))),
   ]);
+  assert.equal(negotiationNotesRange(metadata(20)),"'Negotiations'!A2:T5");
+  assert.ok(!requests.some(request=>request.insertDimension));
   assert.deepEqual(movesFrom(requests),[
     {source:{sheetId,dimension:'ROWS',startIndex:3,endIndex:4},destinationIndex:2},
   ]);
