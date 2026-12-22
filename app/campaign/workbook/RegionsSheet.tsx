@@ -11,7 +11,7 @@ import {columns,documentedNegotiatedRate,formatImpressionsPerSpot,midOrderHeadin
   rankedAgreements,rankedHours,rankLabel,rankedColumns,rankedPanels,rankedProgram,rankedQuote,rankedCpms,widths,type RegionsMode,type RegionsTab} from './regions-grid';
 import {readRegions} from './regions-actions';
 import {readMidSpreadsheet,readRegionalNegotiations,refreshRegionalOrderGrids} from './regional-order-actions';
-import {negotiationReason,rateIncrease,type RankedSlot,type RegionsLine,type RegionsMarket,type RegionsOffers} from './regions-data';
+import {negotiationLabel,negotiationReason,rateIncrease,type RankedSlot,type RegionsLine,type RegionsMarket,type RegionsOffers} from './regions-data';
 import {money} from './model';
 import './regions-sheet.css';
 
@@ -221,8 +221,8 @@ function NegotiationTable({region,year,data}:{region:string;year:number;data:Neg
       {market.picks.map(slot=>{
         const cpms=rankedCpms(slot);
         return <tr key={slot.id} className={slot.reviewOnly?'regions-radio-quote-review':'regions-negotiation-pick'}
-          style={{backgroundColor:slot.reviewOnly?'#e7eff9':negotiationOrange}}>
-          <th className="regions-market-col" scope="row">{market.title}</th><td>{slot.medium}</td><td title={negotiationReason(slot)}>{slot.reviewOnly?'Review':slot.rank}</td>
+          style={{backgroundColor:slot.reviewOnly||slot.renewal?'#e7eff9':negotiationOrange}}>
+          <th className="regions-market-col" scope="row">{market.title}</th><td>{slot.medium}</td><td title={negotiationReason(slot)}>{negotiationLabel(slot)}</td>
           <td>{slot.station}</td><td>{rankedProgram(slot)}</td><td>{slot.slot||'—'}</td>
           <td className="regions-numeric" title={slot.radioRankingBasis}>{slot.audience==null?'—':number.format(slot.audience)}</td>
           <td className="regions-numeric" title={slot.priorRateSource}>{price(slot.priorRate)||'—'}</td>

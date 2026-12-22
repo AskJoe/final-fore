@@ -178,7 +178,7 @@ export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
   cards.unshift(card({id,medium,station:line.station,program:detail.program,slot,window,rate:line.rate,quoted:line.rateApproval?.originalRate??line.rate,approvedRate:line.rateApproval?.rate,audience,
    source:'saved',record:researchKey,scheduleWindow,book:sourceFact(line,'Book'),flight:[line.start,line.end].filter(Boolean).join(' – '),
    priorRate:prior?.rate??null,priorCpm:prior?.cpm??null,priorRateSource:prior?.source,
-   slotId:identity?.id,priorRateId:matched?.id,
+   slotId:identity?.id,priorRateId:matched?.id,priorImpressionsPerSpot:matched?.impressionsPerSpot,
    onPriorOrder:identities?identities.onPriorOrder(identity):!!prior||onPriorOrder(medium,line.station,detail.program,line.days,slot),
    genre:detail.plan.genre,status:'Scheduled',reason:line.quantity?'Saved placement':'Schedule pending',
    fixed:line.noCharge||line.rate==null||line.amount!=null&&line.amount!==spots*line.rate}));

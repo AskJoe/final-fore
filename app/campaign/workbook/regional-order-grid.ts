@@ -5,7 +5,7 @@ import {rationaleMetricOrder} from '@/lib/order-assistant/order-rationale';
 import {columns,documentedNegotiatedRate,midOrderHeadings,midOrderPriceNote,midOrderWidths,midRankedHeadings,midRankedWidths,modeLabel,negotiationColumns,
   negotiationImpressionColumns,negotiationOrange,negotiationRadioHeadings,negotiationWidths,orderColumns,paidRateNote,placementPricing,rankDescription,rankLabel,rankedAgreements,
   rankedHours,rankedPanels,rankedProgram,rankedQuote,rankedCpms,type RegionsMode,type RegionsTab} from './regions-grid';
-import {negotiationRows,negotiationReason,rateIncrease,type RegionalMarketOffers,type RegionsLine,type RegionsMarket,type RegionsOffers} from './regions-data';
+import {negotiationLabel,negotiationRows,negotiationReason,rateIncrease,type RegionalMarketOffers,type RegionsLine,type RegionsMarket,type RegionsOffers} from './regions-data';
 
 const orderTabs={current:{id:202702701,title:'Current Order'},proposed:{id:202702702,title:'Frankie Draft'}} as const;
 const negotiationTab={id:202702703,title:'Negotiations'};
@@ -431,8 +431,8 @@ export function negotiationGridBatch(raw:unknown,region:string,year:number,marke
   const repStart=count-quoteColumnCount-3;
   const entries=markets.flatMap(({market,offers})=>negotiationRows(offers,showCpms).map(slot=>{
     const cpms=rankedCpms(slot);
-    return {key:JSON.stringify(slot.reviewOnly?[market.id,'radio-quote',slot.id]:[market.id,slot.slotId??slot.id]),reviewOnly:slot.reviewOnly,cells:[
-      cell(market.title),cell(slot.medium),cell(slot.reviewOnly?'Review':slot.rank,negotiationReason(slot)),cell(slot.station),cell(rankedProgram(slot)),cell(slot.slot),
+    return {key:JSON.stringify(slot.reviewOnly?[market.id,'radio-quote',slot.id]:[market.id,slot.slotId??slot.id]),reviewOnly:slot.reviewOnly||slot.renewal,cells:[
+      cell(market.title),cell(slot.medium),cell(negotiationLabel(slot),negotiationReason(slot)),cell(slot.station),cell(rankedProgram(slot)),cell(slot.slot),
       cell(slot.audience,slot.radioRankingBasis),price(slot.priorRate,'',slot.priorRateSource),price(slot.rate),price(slot.reviewOnly?null:rateIncrease(slot)),
       ...(showCpms?[
         cell(cpms.submittedImpressions),price(cpms.submitted,'',cpms.submittedNote),

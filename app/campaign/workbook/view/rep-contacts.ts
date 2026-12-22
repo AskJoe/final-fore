@@ -31,7 +31,8 @@ export function attachQuoteRepContacts(offers:RegionsOffers,quotes:QuoteRows,fil
    email:fromRecipient?directoryEmail||originalEmail:'',
   }};
  };
- return {...offers,ranked:offers.ranked.map(attach),radioNegotiationReview:offers.radioNegotiationReview?.map(attach)};
+ return {...offers,ranked:offers.ranked.map(attach),radioNegotiationReview:offers.radioNegotiationReview?.map(attach),
+  renewals:offers.renewals?.map(attach)};
 }
 
 export async function readQuoteRepContacts(db:ReturnType<typeof ordersAdmin>,clientId:string,offers:RegionsOffers,
