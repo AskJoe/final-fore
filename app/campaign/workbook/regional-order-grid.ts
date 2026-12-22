@@ -493,9 +493,15 @@ export function negotiationGridBatch(raw:unknown,region:string,year:number,marke
       textFormat:{fontFamily:'Arial',fontSize:10,foregroundColor:textColor}})]:[]),
     ...(entries.length?[format(range(id,2,rows.length,0,count),{backgroundColor:orange}),
       format(range(id,2,rows.length,7,repStart),{numberFormat:currency}),
-      ...(showCpms?negotiationImpressionColumns.map(index=>format(range(id,2,rows.length,index,index+1),{
-        numberFormat:{type:'NUMBER',pattern:'#,##0.###'},
-      })):[]),
+      ...(showCpms?negotiationImpressionColumns.map(index=>{
+        const fractional=entries.some(entry=>{
+          const value=entry.cells[index].userEnteredValue?.numberValue;
+          return typeof value==='number'&&Math.round(value*1000)!==Math.round(value)*1000;
+        });
+        return format(range(id,2,rows.length,index,index+1),{
+          numberFormat:{type:'NUMBER',pattern:fractional?'#,##0.000':'#,##0'},
+        });
+      }):[]),
       format(range(id,2,rows.length,repStart,count),{numberFormat:{type:'TEXT'}})]:[]),
   ];
 }
