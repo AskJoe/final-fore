@@ -7,6 +7,7 @@ import type {OrderLine} from '@/lib/orders/store';
 import type {SavedRationale} from '@/lib/order-assistant/order-rationale';
 import type {HeatMapDataset} from './view/dataset';
 import {newsSportsNegotiationReason,rankedCpms} from './regions-grid';
+import {reviewedRenewalQuotes} from './renewal-quotes';
 
 type Card = HeatMapDataset['cards'][number];
 
@@ -16,17 +17,11 @@ const midRadioFlightReviewMarkets=new Set([
   'epic3-hill-knoxville',
 ]);
 
-// The Katz samples cover the same hours as these paid rotations, with weekday
-// inventory that includes their M/W/F schedules. Keep their original dates.
-const omahaRenewalSamples:Record<string,string>={
-  'beccba75-c722-50c1-ab8f-4d2eb23eea14':'Radio:87e414611c8148670df8d84a98fbdc037b0df43935ecc96e24bb4c92a5e38bf7:0',
-  'c6c9445c-f922-5812-9df7-44560be3631f':'Radio:2c3b2d838e00b1daf09889bb1b5bf7600320702f3726f6adf156a3d62d1a5d4c:0',
-};
-
 export type RankedSlot = Pick<Card,'id'|'medium'|'station'|'program'|'slot'|'format'|'audience'|'rate'|'quote'|'negotiated'|
   'priorRate'|'priorRateSource'|'priorRateId'|'priorImpressionsPerSpot'|'slotId'|'negotiationTarget'|'source'|'sourceName'|'locator'|'researchRowId'|'quoteStart'|'quoteEnd'> &
   {rank:number;needsNegotiation?:boolean;radioGenre?:string;radioSubmittedAudience?:number|null;radioAudienceBasis?:string;
     radioRankingBasis?:string;radioQuoteDates?:string;radioQuoteStatus?:string;reviewOnly?:boolean;renewal?:boolean;
+    renewalQuoteId?:string;
     repContact?:{firm:string;name:string;email:string}};
 export type RegionsOffers = {
   ranked:RankedSlot[];
@@ -66,9 +61,17 @@ export function negotiationPicks(offers?:RegionsOffers,includeCpmIncreases=true)
 export function negotiationRows(offers?:RegionsOffers,mid=true) {
   const picks=negotiationPicks(offers,mid);
   if(!mid)return picks;
-  const renewals=offers?.renewals??[];
-  const renewalSlots=new Set(renewals.map(slot=>slot.slotId));
-  return [...picks.filter(slot=>!renewalSlots.has(slot.slotId)),...(offers?.radioNegotiationReview??[]),...renewals];
+  const pickedSlots=new Set(picks.map(slot=>slot.slotId));
+  const renewals=(offers?.renewals??[]).filter(slot=>!pickedSlots.has(slot.slotId));
+  const merged=new Set<string>();
+  const reviews=(offers?.radioNegotiationReview??[]).map(review=>{
+    const matches=renewals.filter(slot=>slot.renewalQuoteId===review.id);
+    if(review.priorRate!=null||matches.length!==1)return review;
+    const [{id,priorRateId,priorRate,priorRateSource,priorImpressionsPerSpot}]=matches;
+    merged.add(id);
+    return {...review,priorRateId,priorRate,priorRateSource,priorImpressionsPerSpot};
+  });
+  return [...picks,...reviews,...renewals.filter(slot=>!merged.has(slot.id))];
 }
 
 export const negotiationLabel=(slot:RankedSlot)=>slot.renewal?'Renewal':slot.reviewOnly?'Review':slot.rank;
@@ -115,19 +118,20 @@ function placementPrices(dataset:HeatMapDataset) {
   return Object.fromEntries(dataset.cards.filter(card=>card.id.startsWith('saved:')).map(card=>[card.id.slice(6),projectSlot(card)]));
 }
 
-function omahaRenewals(orderPricing:RegionsOffers['orderPricing'],quotes:RankedSlot[]):RankedSlot[] {
+function orderRenewals(dataset:HeatMapDataset,orderPricing:RegionsOffers['orderPricing'],quotes:RankedSlot[]):RankedSlot[] {
   const seen=new Set<string>();
-  return Object.values(orderPricing).flatMap(saved=>{
+  return Object.entries(orderPricing).flatMap(([lineId,saved])=>{
     const {slotId,priorRateId,priorRate,priorRateSource,priorImpressionsPerSpot}=saved;
-    if(!slotId||seen.has(slotId)||!priorRateId||priorRate==null)return [];
+    if(!slotId||seen.has(slotId)||!priorRateId||priorRate==null||(dataset.krista.picks['saved:'+lineId]?.spots??0)<=0)return [];
     seen.add(slotId);
     const linked=quotes.filter(quote=>quote.slotId===slotId&&quote.rate!=null);
     const matching=linked[0];
     const quote=matching&&linked.every(row=>row.rate===matching.rate&&row.slot===matching.slot&&
       row.quoteStart===matching.quoteStart&&row.quoteEnd===matching.quoteEnd)
-      ?matching:!linked.length?quotes.find(row=>row.id===omahaRenewalSamples[priorRateId]):undefined;
+      ?matching:!linked.length?quotes.find(row=>row.id===reviewedRenewalQuotes[priorRateId]):undefined;
     return [{...(quote??saved),id:'renewal:'+slotId,slotId,station:saved.station,program:saved.program,
       slot:quote?.slot??saved.slot,rank:0,renewal:true,priorRateId,priorRate,priorRateSource,priorImpressionsPerSpot,
+      renewalQuoteId:quote?.id,
       rate:quote?.rate??null,quote:quote?.quote??null,audience:quote?.audience??null,
       radioSubmittedAudience:quote?.radioSubmittedAudience,
       radioGenre:quote?.radioGenre||saved.radioGenre,
@@ -175,7 +179,7 @@ export function regionsOffers(dataset:HeatMapDataset,proposed?:HeatMapDataset):R
     return [{...slot,rate:quote.rate,reviewOnly:true,radioQuoteStatus:slot.radioQuoteStatus||'Submitted quote for review'}];
   }):[];
   return {ranked:[...rank(tv),...rank(radio)],quoted:quoted.map(card=>projectSlot(card)),orderPricing,
-    ...(dataset.marketId==='epic3-omaha'&&{renewals:omahaRenewals(orderPricing,quoted.map(card=>withRadioQuote(card)))}),
+    renewals:orderRenewals(dataset,orderPricing,quoted.map(card=>withRadioQuote(card))),
     radioSubmissions:submissions,radioNegotiationReview,
     radioGenres:marketRadioGenres(quoted.filter(card=>card.medium==='Radio').map(card=>({
       station:card.station,genre:card.radioDisplayGenre||card.genre,

@@ -7,7 +7,7 @@ import {ComparisonReport} from './OrderRationale';
 import RationaleSheetAction from './RationaleSheetAction';
 import {publishMidRationales} from './regional-sheet-actions';
 import {columns,documentedNegotiatedRate,formatImpressionsPerSpot,midOrderHeadings,midOrderPriceNote,midOrderWidths,midRankedHeadings,midRankedWidths,modeLabel,
-  negotiationColumns,negotiationOrange,negotiationWidths,orderColumns,paidRateNote,placementPricing,rankDescription,
+  negotiationColumns,negotiationImpressionColumns,negotiationOrange,negotiationWidths,orderColumns,paidRateNote,placementPricing,rankDescription,
   rankedAgreements,rankedHours,rankLabel,rankedColumns,rankedPanels,rankedProgram,rankedQuote,rankedCpms,widths,type RegionsMode,type RegionsTab} from './regions-grid';
 import {readRegions} from './regions-actions';
 import {readMidSpreadsheet,readRegionalNegotiations,refreshRegionalOrderGrids} from './regional-order-actions';
@@ -207,8 +207,9 @@ function RadioSubmissions({market,campaign}:{market:RegionsMarket;campaign:strin
 type NegotiationSnapshot=Awaited<ReturnType<typeof readRegionalNegotiations>>;
 function NegotiationTable({region,year,data}:{region:string;year:number;data:NegotiationSnapshot}) {
   const showCpms=region==='Mid';
-  const headings=negotiationColumns(year,showCpms);
-  const widths=negotiationWidths(showCpms);
+  const showColumn=(_:unknown,index:number)=>!showCpms||index!==negotiationImpressionColumns[1];
+  const headings=negotiationColumns(year,showCpms).filter(showColumn);
+  const widths=negotiationWidths(showCpms).filter(showColumn);
   if(data.error)return <p role="alert">{data.error}</p>;
   return <table className="regions-grid" style={{width:widths.reduce((sum,width)=>sum+width,0)}}>
     <colgroup>{widths.map((width,index)=><col key={index} style={{width}}/>)}</colgroup>
@@ -231,7 +232,6 @@ function NegotiationTable({region,year,data}:{region:string;year:number;data:Neg
           {showCpms&&<>
             <td className="regions-numeric">{formatImpressionsPerSpot(cpms.submittedImpressions)}</td>
             <td className="regions-numeric" title={cpms.submittedNote}>{price(cpms.submitted)}</td>
-            <td className="regions-numeric">{formatImpressionsPerSpot(cpms.priorImpressions)}</td>
             <td className="regions-numeric" title={cpms.priorNote}>{price(cpms.prior)}</td>
             <td className="regions-numeric">{slot.reviewOnly?'':price(cpms.increase)}</td>
           </>}

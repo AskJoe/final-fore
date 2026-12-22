@@ -489,6 +489,12 @@ export function negotiationGridBatch(raw:unknown,region:string,year:number,marke
     {updateDimensionProperties:{
       range:{sheetId:id,dimension:'COLUMNS',startIndex:count+1,endIndex:count+2},properties:{hiddenByUser:true},fields:'hiddenByUser',
     }},
+    ...(showCpms?[true,false].map((hiddenByUser,index)=>({
+      updateDimensionProperties:{
+        range:{sheetId:id,dimension:'COLUMNS',startIndex:negotiationImpressionColumns[1]+index,endIndex:negotiationImpressionColumns[1]+index+1},
+        properties:{hiddenByUser},fields:'hiddenByUser',
+      },
+    })):[]),
     ...(retainedEnd>entries.length?[{updateCells:{
       start:{sheetId:id,rowIndex:rows.length,columnIndex:2},fields:'userEnteredValue',
       rows:Array.from({length:retainedEnd-entries.length},()=>({values:[cell('Off list')]})),
