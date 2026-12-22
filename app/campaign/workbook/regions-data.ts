@@ -17,6 +17,14 @@ const midRadioFlightReviewMarkets=new Set([
   'epic3-hill-knoxville',
 ]);
 
+const midGroupedRadioMarkets=new Set([
+  'epic3-denver',
+  'epic3-omaha',
+  'epic3-fort-wayne',
+  'epic3-kansas-city',
+  'epic3-des-moines',
+]);
+
 // Keep the previously bought KKFM and KCCY dayparts with the Colorado Springs radio picks.
 const coloradoSpringsRadioRenewalSlots=new Set([
   '17ae3d6f-a4a3-4733-ada9-2afbd891e7bb',
@@ -36,6 +44,7 @@ export type RegionsOffers = {
   radioSubmissions?:RadioSubmission[];
   radioNegotiationReview?:RankedSlot[];
   renewals?:RankedSlot[];
+  groupRadioRenewals?:boolean;
   radioGenres?:Record<string,string>;
   orderPricing:Record<string,RankedSlot>;
   proposalPricing?:Record<string,RankedSlot>;
@@ -79,6 +88,23 @@ export function negotiationRows(offers?:RegionsOffers,mid=true) {
     return {...review,priorRateId,priorRate,priorRateSource,priorImpressionsPerSpot};
   });
   const additional=renewals.filter(slot=>!merged.has(slot.id));
+  if(offers?.groupRadioRenewals){
+    // A quote-review row with verified paid history belongs with its renewal
+    // group. Keep its quote ID so the export keeps any buyer notes on it.
+    return [...picks,
+      ...reviews.filter(slot=>slot.priorRateId),
+      ...additional.filter(slot=>slot.medium==='Radio'),
+      ...reviews.filter(slot=>!slot.priorRateId),
+      ...additional.filter(slot=>slot.medium==='TV'),
+    ].map(slot=>{
+      if(slot.medium!=='Radio')return slot;
+      const status=slot.radioQuoteStatus??'';
+      const radioQuoteStatus=slot.rate==null?'No matching 2027 quote · Need flight dates and inventory':
+        /dates/i.test(status)||/inventory/i.test(status)?status:
+        [status,slot.radioQuoteDates?'Confirm flight inventory':'Quote dates needed'].filter(Boolean).join(' · ');
+      return {...slot,radioQuoteStatus};
+    });
+  }
   const preferredRadio=additional.filter(slot=>slot.slotId&&coloradoSpringsRadioRenewalSlots.has(slot.slotId));
   if(!preferredRadio.length)return [...picks,...reviews,...additional];
   const remainingRadio=additional.filter(slot=>slot.medium==='Radio'&&!preferredRadio.includes(slot));
@@ -193,6 +219,7 @@ export function regionsOffers(dataset:HeatMapDataset,proposed?:HeatMapDataset):R
   }):[];
   return {ranked:[...rank(tv),...rank(radio)],quoted:quoted.map(card=>projectSlot(card)),orderPricing,
     renewals:orderRenewals(dataset,orderPricing,quoted.map(card=>withRadioQuote(card))),
+    ...(midGroupedRadioMarkets.has(dataset.marketId)&&{groupRadioRenewals:true}),
     radioSubmissions:submissions,radioNegotiationReview,
     radioGenres:marketRadioGenres(quoted.filter(card=>card.medium==='Radio').map(card=>({
       station:card.station,genre:card.radioDisplayGenre||card.genre,
