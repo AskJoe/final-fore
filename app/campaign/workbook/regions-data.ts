@@ -9,6 +9,13 @@ import type {HeatMapDataset} from './view/dataset';
 import {newsSportsNegotiationReason,rankedCpms} from './regions-grid';
 
 type Card = HeatMapDataset['cards'][number];
+
+const midRadioFlightReviewMarkets=new Set([
+  'epic3-des-moines',
+  'epic3-fort-wayne',
+  'epic3-hill-knoxville',
+]);
+
 export type RankedSlot = Pick<Card,'id'|'medium'|'station'|'program'|'slot'|'format'|'audience'|'rate'|'quote'|'negotiated'|
   'priorRate'|'priorRateSource'|'priorRateId'|'priorImpressionsPerSpot'|'slotId'|'negotiationTarget'|'source'|'sourceName'|'locator'|'researchRowId'|'quoteStart'|'quoteEnd'> &
   {rank:number;needsNegotiation?:boolean;radioGenre?:string;radioSubmittedAudience?:number|null;radioAudienceBasis?:string;
@@ -115,11 +122,18 @@ export function regionsOffers(dataset:HeatMapDataset,proposed?:HeatMapDataset):R
     return {...slot,radioQuoteDates:quoteDates,radioQuoteStatus:status};
   };
   const rank=(rows:Card[])=>rows.map((card,index)=>({...withRadioQuote(card,index+1),needsNegotiation:isNewsOrSports(card)}));
+  const kansasCity=dataset.marketId==='epic3-kansas-city';
+  const reviewFlightCoverage=midRadioFlightReviewMarkets.has(dataset.marketId);
   const orderedSlots=new Set(Object.values(orderPricing).map(slot=>slot.slotId));
-  const radioNegotiationReview=dataset.marketId==='epic3-kansas-city'?quoted.flatMap(card=>{
+  const radioNegotiationReview=kansasCity||reviewFlightCoverage?quoted.flatMap(card=>{
     const quote=byId.get(card.id);
-    if(!quote||quote.ranked||!isNewsOrSports(card)&&!(card.slotId&&orderedSlots.has(card.slotId)&&
-      card.priorRateId&&card.priorRate!=null&&quote.rate>card.priorRate))return [];
+    if(!quote||quote.ranked)return [];
+    const needsFlightCoverage=!quote.quoteStart||!quote.quoteEnd||
+      quote.quoteStart>flight.start||quote.quoteEnd<flight.end;
+    const orderedRateIncrease=card.slotId&&orderedSlots.has(card.slotId)&&
+      card.priorRateId&&card.priorRate!=null&&quote.rate>card.priorRate;
+    const include=kansasCity?(isNewsOrSports(card)||orderedRateIncrease):needsFlightCoverage;
+    if(!include)return [];
     const slot=withRadioQuote(card);
     return [{...slot,rate:quote.rate,reviewOnly:true,radioQuoteStatus:slot.radioQuoteStatus||'Submitted quote for review'}];
   }):[];
