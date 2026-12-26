@@ -315,11 +315,14 @@ for(const m of boot.markets)m.region=encodeURIComponent(m.region).replaceAll("'"
 const $=s=>document.querySelector(s),$$=s=>Array.from(document.querySelectorAll(s));
 const app=$('#app'),modal=$('#modal'),phases=['Negotiations','Make schedule','Make order'],regions=[...regionNames.keys()].filter(g=>markets.some(m=>m.region===g));
 const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-const num=v=>v==null?'—':v.toLocaleString('en-US',{maximumFractionDigits:2});
+const numberFormat=new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
+const amounts=[0,2].map(digits=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:digits}));
+const num=v=>v==null?'—':numberFormat.format(v);
 const decimal=v=>v.toFixed(2).replace(/\.00$/,'');
-const money=v=>v==null?'—':(v/100).toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:v%100?2:0});
+const money=v=>v==null?'—':amounts[v%100?1:0].format(v/100);
 const sum=(ls,fn)=>ls.reduce((n,r)=>n+(fn(r)||0),0);
-const date=d=>new Date(d+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'});
+const calendar=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'});
+const date=d=>calendar.format(new Date(d+'T12:00:00Z'));
 const svg=path=>'<svg viewBox="0 0 20 20" aria-hidden="true"><path d="'+path+'"/></svg>';
 const down=svg('M5 7.5l5 5 5-5'),next=svg('M8 5l5 5-5 5'),filter=svg('M2 3h16l-6 7v6l-4 2v-8z'),cross=svg('M4 4l12 12M16 4L4 16');
 /*PLACEMENTS*/
@@ -359,33 +362,48 @@ function campaign(){
 }
 const options=(values,active)=>values.map(v=>'<option '+(v===active?'selected':'')+'>'+esc(v)+'</option>').join('');
 async function render(){
+ rememberView();
  const current=++renderId;
  closeMetricFilters();
  $('#toast').hidden=true;
  const [reg,p,jump]=location.hash.slice(1).split('/');
  disposeOrder();resizeWatch?.disconnect();
  if(!regions.includes(reg)){region='';campaign();return}
- if(region!==reg){clearViewSettings();region=reg;schedMedia=new Set(channels);chosen=new Set(roster().map(m=>m.id));collapsed.clear();status='All';query='';group='Market'}
+ if(region!==reg){region=reg;restoreView()}
+ const explicit=roster().find(m=>m.id===jump);
+ if(explicit){
+  chosen.add(explicit.id);focusMarket=explicit.id;collapsed.delete(explicit.title);
+  // Consume the one-time jump. A later refresh should use the current market.
+  history.replaceState(history.state,'','#'+reg+'/'+p);
+ }
 
  phase=Number(p)||0;if(!phases[phase])phase=0;
  app.innerHTML='<header class="head"><div class="home"><a href="#campaign" title="Back to campaign plan">'+esc(boot.name)+'</a><span> / </span><select id="region" aria-label="Choose region">'+regions.map(g=>'<option value="'+g+'" '+(g===region?'selected':'')+'>'+esc(regionName(g))+'</option>').join('')+'</select></div>'+
  '<nav class="phases" aria-label="Campaign phases">'+phases.map((s,i)=>'<a href="#'+region+'/'+i+'" '+(phase===i?'aria-current="page"':'')+'><i>'+(i+1)+'</i>'+s+'</a>').join('')+'</nav>'+navigation+'</header>'+
  (!phase?'<main class="pane negotiations" aria-label="Negotiations"></main>':'<main></main>');
  $('#region').onchange=e=>location.hash=e.target.value+'/'+phase;
- if(phase){
-  $('main').innerHTML='<p class="empty" role="status">Loading schedule…</p>';
-  try{await loadSchedule()}catch(error){
-   if(current===renderId)$('main').textContent=error.message;
-   return;
+ const target=explicit||byId.get(findRow)?.m||visibleMarkets().find(m=>m.id===(phase?focusMarket:positions.list?.market))||visibleMarkets()[0];
+ if(target&&loadMode(target,!!phase)){
+  $('main').innerHTML='<p class="empty" role="status">'+(phase?'Loading schedule…':'Loading quotes…')+'</p>';
+  try{await ensureMarkets([target],!!phase)}
+  catch(error){
+   if(current!==renderId)return;
+   if(phase){$('main').textContent=error.message;return}
+   target.notice='Quotes unavailable. Reload to retry.';
   }
   if(current!==renderId)return;
- }else void loadOffers();
- if(phase===1){schedule(jump);if(findRow)showLine(byId.get(findRow));findRow='';return}
- if(phase===2){schedule(jump);return}
- if(jump&&roster().some(m=>m.id===jump)){chosen.add(jump);focusMarket=jump;collapsed.clear()}
- negotiations();
- if(findRow){const el=$('[data-item="'+findRow+'"]');el?.scrollIntoView({block:'center'});el?.querySelector('[data-act=editDeal]')?.focus({preventScroll:true});findRow=''}
- if(jump)document.getElementById('m-'+jump)?.scrollIntoView({block:'start'});
+ }
+ if(phase){
+  schedule(target?.id);
+  if(findRow&&phase===1){showLine(byId.get(findRow));findRow=''}
+  else restorePanes(target);
+ }else{
+  negotiations(target);
+  if(findRow){const el=$('[data-item="'+findRow+'"]');el?.scrollIntoView({block:'center'});el?.querySelector('[data-act=editDeal]')?.focus({preventScroll:true});findRow=''}
+  else if(explicit)document.getElementById('m-'+explicit.id)?.scrollIntoView({block:'start'});
+  else restoreList($('#list'),positions.list);
+ }
+ void loadRemaining(current);
 }
 // Work in cents. Use the original paid and audience figures before rounding the result.
 function matchPriorCPM(r){
@@ -460,7 +478,7 @@ const matchesStatus=(r,view=views.indexOf(status))=>view===0||(view===1?hasSaved
 function matchesSearch(r,term=query.trim().toLowerCase()){
  return !term||[r.station,r.show,r.rep,r.firm,timing(r),r.m.title].join(' ').toLowerCase().includes(term);
 }
-function negotiations(){
+function negotiations(target){
  $('.negotiations').innerHTML='<div class="filters"><div class="views" role="group" aria-label="Rate status"></div>'+
  '<div class="foldAll" role="group" aria-label="Open or close all groups"><button data-act="openAll" aria-controls="list">Open all</button><button data-act="closeAll" aria-controls="list">Close all</button></div>'+
  '<div class="selectors"><input id="query" type="search" aria-label="Search placements" placeholder="Search" value="'+esc(query)+'"><button class="btn" data-act="markets" id="markets"></button><details class="mediaChoices" id="schedMedia">'+mediaControls()+'</details><label>Group by <select aria-label="Group by" id="group">'+options(['Market','Rep','Rep firm','Channel','Station'],group)+'</select></label></div></div>'+
@@ -469,7 +487,7 @@ function negotiations(){
  $('#query').oninput=e=>{query=e.target.value;list(true)};
  $('#group').onchange=e=>{group=e.target.value;clearViewSettings();collapsed.clear();list(true)};
  bindMetricTools();
- list(true);
+ list(true,null,null,target);
 }
 function matchingPlacements(){
  const term=query.trim().toLowerCase();
@@ -487,8 +505,28 @@ function updateNegotiationCounts(matches){
  for(const button of $$('.views [data-view]'))button.setAttribute('aria-pressed',String(status===button.dataset.view));
  $('.totals').textContent=regionName(region)+' region · '+saved().length+' saved · '+approved().length+' approved';
 }
-function list(reset=false,changedHeader=null){
- if(!changedHeader)closeMetricFilters();
+function refreshOffers(batch){
+ const area=$('#list');
+ if(!area)return;
+ // Keep open editors and filters intact while the remaining groups load.
+ if(metricDropdown||group!=='Market'&&area.querySelector('.dealEditor')){
+  area.pendingMarkets??=new Set();
+  for(const m of batch)area.pendingMarkets.add(m);
+  return;
+ }
+ const anchor=visibleAnchor(area);
+ list(false,null,batch);
+ restoreList(area,anchor);
+}
+function flushOffers(){
+ const area=$('#list');
+ if(!area?.pendingMarkets||metricDropdown||group!=='Market'&&area.querySelector('.dealEditor'))return;
+ const pending=[...area.pendingMarkets];
+ delete area.pendingMarkets;
+ refreshOffers(pending);
+}
+function list(reset=false,changedHeader=null,batch=null,landing=null){
+ if(!changedHeader&&!batch)closeMetricFilters();
  const area=$('#list'),y=area.scrollTop,term=query.trim().toLowerCase();
  const matches=matchingPlacements();
  updateNegotiationCounts(matches);
@@ -505,12 +543,24 @@ function list(reset=false,changedHeader=null){
   groups.get(key).push(r);
  }
  const sections=[...groups];
+ if(group==='Market'&&sections.length>1){
+  const index=new Map(roster().map((m,i)=>[m.title,i]));
+  sections.sort(([a],[b])=>index.get(a)-index.get(b));
+ }
  if(group!=='Market')sections.sort(([a],[b])=>a.localeCompare(b));
+ // On a return visit paint the working market first, even if the whole
+ // region is in memory. Each delayed section is replaced at most once.
+ const defer=landing&&group==='Market'&&matches.length>700&&groups.has(landing.title);
+ const deferred=[];
  function renderSection([key,base]){
   const closed=collapsed.has(key),m=group==='Market'&&roster().find(m=>m.title===key);
   const settings=metricSettings(key);
   const items=base.filter(matchesMetrics);
   const header=metricHeader(key,base.length,items.length,items.filter(r=>hasSaved(r.id)).length,closed,settings);
+  if(defer&&m!==landing&&!closed&&items.length){
+   deferred.push(m);
+   return '<section id="m-'+m.id+'" data-deferred>'+header+'<div class="extra">Loading quotes…</div></section>';
+  }
   const notice=m&&!m.loaded&&!m.notice?'Loading quotes…':m?.notice;
   const empty=base.length?'No matches in this range. <button data-act="metricClear">Clear ranges</button>':'No placements available.';
   return '<section'+(m?' id="m-'+m.id+'"':'')+'>'+header+(notice?'<div class="extra">'+esc(notice)+'</div>':'')+
@@ -518,10 +568,35 @@ function list(reset=false,changedHeader=null){
  }
  // Leave unrelated markets and their open editors in place.
  const key=changedHeader?.dataset.key;
- if(changedHeader&&groups.has(key)){
+ if(batch&&group==='Market'){
+  const changed=new Set(batch.map(m=>m.title));
+  const existing=new Map(Array.from(area.children,s=>[s.querySelector('.group')?.dataset.key,s]));
+  for(const [k,el] of existing)if(!groups.has(k))el.remove();
+  let before=null;
+  for(const entry of sections.slice().reverse()){
+   const k=entry[0],old=existing.get(k);
+   if(!old||changed.has(k)&&!old.querySelector('.dealEditor')){
+    const template=document.createElement('template');
+    template.innerHTML=renderSection(entry);
+    const section=template.content.firstElementChild;
+    if(old)old.replaceWith(section);else area.insertBefore(section,before);
+    before=section;
+   }else before=old;
+  }
+  if(!sections.length)area.innerHTML='<div class="empty">No matching placements. <button data-act="clear">Clear filters</button></div>';
+ }else if(changedHeader&&groups.has(key)){
   changedHeader.parentElement.outerHTML=renderSection([key,groups.get(key)]);
  }else{
   area.innerHTML=sections.map(renderSection).join('')||'<div class="empty">No matching placements. <button data-act="clear">Clear filters</button></div>';
+ }
+ if(deferred.length){
+  const fill=()=>{
+   if(!area.isConnected||!area.querySelector('[data-deferred]'))return;
+   const pending=deferred.splice(0,2).filter(m=>document.getElementById('m-'+m.id)?.hasAttribute('data-deferred'));
+   if(pending.length)refreshOffers(pending);
+   if(deferred.length)setTimeout(fill,0);
+  };
+  setTimeout(fill,0);
  }
  for(const header of area.querySelectorAll('.group'))showSort(header);
  $('[data-act=openAll]').disabled=!sections.some(([k])=>collapsed.has(k));
@@ -568,6 +643,7 @@ function finishInlineDeal(card,r,approved=false){
   scroller.addEventListener('scroll',releaseEditorSpace);
  }
  scroller.scrollTop=desired;
+ if(!phase)flushOffers();
 }
 // Redraw only the note, including other visible flights for this placement.
 function refreshSharedNote(source,original){
@@ -614,7 +690,7 @@ async function write(r,approve,original){
 }
 function filters(){
  modal.className='';
- modal.innerHTML='<div class="bar"><h2>Filter markets</h2><button aria-label="Close" data-act="cancel">'+cross+'</button></div><div class="bar"><small>Choose markets to include in this list.</small><input type="search" placeholder="Search markets" aria-label="Search markets"><button data-act="all">Select all</button><button data-act="none">Clear</button></div><div class="choices">'+roster().map(m=>'<label><input type="checkbox" value="'+m.id+'" '+(chosen.has(m.id)?'checked':'')+'>'+esc(m.title)+'<small>'+(phase?scheduleRows(m).length:scope==='Combined'?offersFor(m).length:m.rows.length)+'</small></label>').join('')+'</div><div class="bar"><button data-act="cancel">Cancel</button><button class="primary" data-act="apply">Apply filters</button></div>';
+ modal.innerHTML='<div class="bar"><h2>Filter markets</h2><button aria-label="Close" data-act="cancel">'+cross+'</button></div><div class="bar"><small>Choose markets to include in this list.</small><input type="search" placeholder="Search markets" aria-label="Search markets"><button data-act="all">Select all</button><button data-act="none">Clear</button></div><div class="choices">'+roster().map(m=>'<label><input type="checkbox" value="'+m.id+'" '+(chosen.has(m.id)?'checked':'')+'>'+esc(m.title)+'<small>'+(phase?!m.ready?'…':scheduleRows(m).length:!m.loaded?'…':scope==='Combined'?offersFor(m).length:m.rows.length)+'</small></label>').join('')+'</div><div class="bar"><button data-act="cancel">Cancel</button><button class="primary" data-act="apply">Apply filters</button></div>';
  modal.showModal();
  $('#modal input[type=search]').oninput=e=>$$('.choices label').forEach(l=>l.hidden=!l.textContent.toLowerCase().includes(e.target.value.toLowerCase()));
 }
@@ -679,8 +755,8 @@ document.addEventListener('click',e=>{
  if(act==='markets')filters();
  if(act==='cancel')modal.close();
  if(act==='all'||act==='none')for(const input of $$('.choices label:not([hidden]) input'))input.checked=act==='all';
- if(act==='apply'){chosen=new Set($$('.choices :checked').map(x=>x.value));modal.close();collapsed.clear();if(phase)schedule();else list(true)}
- if(act==='clear'){clearViewSettings();collapsed.clear();chosen=new Set(roster().map(m=>m.id));schedMedia=new Set(channels);status='All';query='';negotiations()}
+ if(act==='apply'){chosen=new Set($$('.choices :checked').map(x=>x.value));modal.close();collapsed.clear();if(phase)render();else{list(true);void loadRemaining(++renderId)}}
+ if(act==='clear'){clearViewSettings();collapsed.clear();chosen=new Set(roster().map(m=>m.id));schedMedia=new Set(channels);status='All';query='';negotiations();void loadRemaining(++renderId)}
  if(act==='view'){status=btn.dataset.view;collapsed.clear();list(true)}
  if(act==='fold'){
   const key=btn.dataset.key;

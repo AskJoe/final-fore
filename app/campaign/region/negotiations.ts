@@ -40,20 +40,26 @@ export async function decisions(ctx:OrderRuntime,c:Campaign,m:Market){
 export function quoteKey(media:Medium,source:string,start?:string,end?:string){
  return JSON.stringify([media,source,start||'',end||'']);
 }
-export async function catalogue(ctx:OrderRuntime,c:Campaign,m:Market,signal:AbortSignal){
+export function marketInputs(ctx:OrderRuntime,c:Campaign,m:Market,directory:ReturnType<OrderRuntime['share']['directory']>){
+ return {directory,saved:decisions(ctx,c,m),entries:catalogEntries(ctx,c,m.id,true),
+  paid:verifiedInputs(ctx.admin,{clientId:c.clientId,year:c.year-1,marketId:m.id},'past-broadcast')};
+}
+export async function catalogue(ctx:OrderRuntime,c:Campaign,m:Market,signal:AbortSignal,inputs?:ReturnType<typeof marketInputs>){
  const market={clientId:c.clientId,marketId:m.id,year:c.year};
  const prior={...market,year:c.year-1};
  const flight={start:m.start||c.year+'-01-01',end:m.end||c.year+'-12-31'};
  const load=marketQuoteLoader(ctx.supabase,signal);
- const [directory,history,placements,digital,entries]=await Promise.all([
-  ctx.share.directory(),verifiedInputs(ctx.admin,prior,'past-broadcast'),
-  verifiedInputs(ctx.admin,prior,'past-broadcast-placement'),digitalQuotes(ctx,market),catalogEntries(ctx,c,m.id,true)
- ]);
- const read=(sheet:'tv'|'radio')=>broadcastOrderResearch(directory.data,{
-  ...market,workflow:'broadcast',sheet,page:1,q:'',campaignFlight:flight
- },load,undefined,true,false);
- const [research,identities]=await Promise.all([
-  Promise.allSettled([read('tv'),read('radio')]),readBroadcastSlotIdentities(ctx.admin,prior,history.records,placements.records)
+ const paid=inputs?.paid??verifiedInputs(ctx.admin,prior,'past-broadcast');
+ const spots=verifiedInputs(ctx.admin,prior,'past-broadcast-placement');
+ const researchTask=Promise.resolve(inputs?.directory??ctx.share.directory()).then(directory=>{
+  const read=(sheet:'tv'|'radio')=>broadcastOrderResearch(directory.data,{
+   ...market,workflow:'broadcast',sheet,page:1,q:'',campaignFlight:flight
+  },load,undefined,true,false);
+  return Promise.allSettled([read('tv'),read('radio')]);
+ });
+ const [research,history,placements,digital,entries,identities]=await Promise.all([
+  researchTask,paid,spots,digitalQuotes(ctx,market),inputs?.entries??catalogEntries(ctx,c,m.id,true),
+  Promise.all([paid,spots]).then(([h,p])=>readBroadcastSlotIdentities(ctx.admin,prior,h.records,p.records))
  ]);
  const sheets={TV:research[0].status==='fulfilled'?research[0].value:null,
   Radio:research[1].status==='fulfilled'?research[1].value:null};

@@ -5,18 +5,20 @@ import {verifiedInputs} from '@/lib/orders/verified-inputs';
 import {pilotCampaign} from '../workbook/hosted';
 import {reviewedRenewalQuotes} from '../workbook/renewal-quotes';
 import {removedPlacements,type Campaign} from './data';
-import {decisions,marketFor,quoteKey} from './negotiations';
+import {decisions,marketFor,quoteKey,type marketInputs} from './negotiations';
 import {isDeepStrictEqual} from 'node:util';
 import {description,catalogEntries,programSummary} from './placement-catalog';
 import {canSaveBroadcastSchedule} from '@/lib/orders/spot-assignments';
 
 // Match imported placements only through reviewed identities. Never join on a program name or a price.
-export async function scheduleLinks(ctx:OrderRuntime,c:Campaign,o:OrderDetail){
+export async function scheduleLinks(ctx:OrderRuntime,c:Campaign,o:OrderDetail,inputs?:ReturnType<typeof marketInputs>){
  const history={clientId:c.clientId,year:c.year-1,marketId:o.marketIds[0]};
- const paid=await verifiedInputs(ctx.admin,history,'past-broadcast');
- const identities=await readBroadcastSlotIdentities(ctx.admin,history,paid.records);
- const entries=await catalogEntries(ctx,c,o.marketIds[0],true);
- const approved=o.document.lines.some(l=>l.rateApproval)?await decisions(ctx,c,marketFor(c,o.marketIds[0])):[];
+ const paid=inputs?.paid??verifiedInputs(ctx.admin,history,'past-broadcast');
+ const [identities,entries,approved]=await Promise.all([
+  paid.then(p=>readBroadcastSlotIdentities(ctx.admin,history,p.records)),
+  inputs?.entries??catalogEntries(ctx,c,o.marketIds[0],true),
+  o.document.lines.some(l=>l.rateApproval)?inputs?.saved??decisions(ctx,c,marketFor(c,o.marketIds[0])):[]
+ ]);
  const lines=[...o.document.lines,...removedPlacements(o)];
  const sameDetails=(item:typeof entries[number],line:OrderLine)=>isDeepStrictEqual(
   {...item.details,audience:item.details.audience??null},{...description(line),audience:line.audience??null});

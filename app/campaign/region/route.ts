@@ -6,6 +6,7 @@ import {check} from '@/lib/domain/types';
 import {campaign,readMarket,orderView} from './data';
 import {catalogue,decisions,marketFor,negotiate} from './negotiations';
 import {scheduleLinks} from './schedule-links';
+import {loadMarkets} from './market-load';
 import {change} from './changes';
 import template from './workspace.generated.mjs';
 
@@ -18,8 +19,10 @@ function marketFlight(order:Awaited<ReturnType<typeof readMarket>>,market?:{star
 export async function GET(request:Request){
  try{
   const query=new URL(request.url).searchParams;
-  const scheduling=query.get('schedule')==='1';
+  const bundle=query.get('bundle');
+  const scheduling=bundle?bundle!=='offers':query.get('schedule')==='1';
   const ctx=await orderRuntime(),c=await campaign(ctx,query.get('campaignId'),scheduling);
+  if(bundle)return json(await loadMarkets(ctx,c,query,request.signal));
   const id=query.get('market');
   if(id){
    const m=marketFor(c,id);

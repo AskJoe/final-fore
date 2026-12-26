@@ -204,6 +204,7 @@ function closeMetricFilters(restore=false){
  if(!metricDropdown)return;
  const {trigger,form,events}=metricDropdown;
  metricDropdown=null;
+ queueMicrotask(flushOffers);
  events.abort();
  form.remove();
  trigger.setAttribute('aria-expanded','false');

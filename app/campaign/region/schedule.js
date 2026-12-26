@@ -66,19 +66,6 @@ function attachSchedule(m,snapshot){
   plan.set(r.id,{on:!!r.lineId,scheduled:true,weeks:w,count:o.count,edited:false});
  });
 }
-const scheduledRegions=new Map();
-function loadSchedule(){
- const key=region,ms=roster();
- if(!scheduledRegions.has(key)){
-  const task=Promise.all([loadOffers(),sendRequest('/campaign/region?'+new URLSearchParams({
-   campaignId:boot.id,schedule:1,region:regionName(key)}))]).then(([,snapshots])=>{
-    if(ms.some(m=>!m.loaded))throw Error('Some quotes could not load. Reload to review current rates.');
-    for(const snapshot of snapshots)attachSchedule(ms.find(m=>m.id===snapshot.id),snapshot);
-   }).catch(error=>{scheduledRegions.delete(key);throw error});
-  scheduledRegions.set(key,task);
- }
- return scheduledRegions.get(key);
-}
 const spots=r=>quantity(r)??0;
 const cost=r=>digital(r)?rateOf(r):fixed(r)?r.order.total:rateOf(r)==null?null:spots(r)*rateOf(r);
 const units=rs=>[rs.some(r=>!digital(r))?num(sum(rs,spots))+' spots':'',rs.some(digital)?rs.filter(digital).length+' digital':''].filter(Boolean).join(' · ');
@@ -255,7 +242,7 @@ function schedule(jump){
  '<div class="workbench"><section class="pane" id="picks" aria-label="'+(preview?'Scheduled spots':'Placements for consideration')+'"></section><div role="separator" id="scheduleDivider" aria-controls="picks" aria-orientation="vertical" tabindex="0"><i aria-hidden="true"></i></div>'+
  (preview?previewPane:'<section class="pane" id="orders" aria-label="Market orders"><div class="orderHead"><strong id="orderTitle"></strong></div><div id="orderScroll" tabindex="0"></div></section></div>'+
  '<div class="foot"><a href="#'+region+'/0">Negotiations</a><span id="sum"></span><a href="#'+region+'/2">Make order '+next+'</a></div>');
- $('#jump').onchange=e=>jumpTo(e.target.value);
+ $('#jump').onchange=e=>selectMarket(e.target.value);
  $('#schedMedia').ontoggle=e=>{
   const menu=e.currentTarget;
   if(menu.open)for(const input of menu.querySelectorAll('input'))input.checked=schedMedia.has(input.value);
@@ -270,13 +257,14 @@ function schedule(jump){
  area.innerHTML=visibleMarkets().map(m=>'<section id="section-'+m.id+'" data-market="'+m.id+'" class="orderSection">'+orderSheet(m)+'</section>').join('')||'<p class="empty">Choose markets to see their orders.</p>';
  resizeSchedule();
  area.onscroll=()=>{
+  if(!area.isConnected||phase!==1)return;
   const edge=area.getBoundingClientRect().top+10;
   const current=Array.from(area.children).findLast(el=>el.getBoundingClientRect().top<=edge);
-  if(current?.dataset.market&&current.dataset.market!==focusMarket)activate(current.dataset.market);
+  if(current?.dataset.market&&current.dataset.market!==focusMarket)selectMarket(current.dataset.market,true);
  };
  const landing=jump||focusMarket;
  jumpTo(landing);summary();
- if(landing)requestAnimationFrame(()=>{if(area.isConnected)jumpTo(landing)});
+
 }
 let orderRatio=null;
 function resizeSchedule(){
@@ -331,6 +319,46 @@ function resizeSchedule(){
  };
  resizeWatch?.disconnect();resizeWatch=new ResizeObserver(()=>size());resizeWatch.observe(box);displayPicks();
 }
+// Fill only placeholders. Anchor the viewport when a preceding market grows.
+function refreshSheets(batch){
+ const area=$('#orderScroll');
+ if(!area)return;
+ const anchor=document.getElementById('section-'+focusMarket);
+ const updates=batch.map(m=>[m,document.getElementById('section-'+m.id)])
+  .filter(([,section])=>section?.querySelector('[data-loading]'));
+ // Only measure the layout if earlier rows can move the current market.
+ const above=anchor&&updates.some(([,section])=>section.compareDocumentPosition(anchor)&Node.DOCUMENT_POSITION_FOLLOWING);
+ const offset=above?area.scrollTop-anchor.offsetTop:0;
+ for(const [m,section] of updates)section.innerHTML=orderSheet(m);
+ if(above)area.scrollTop=anchor.offsetTop+offset;
+ summary();
+}
+let jumpRequest=0;
+async function selectMarket(id,scrolling=false){
+ const m=visibleMarkets().find(m=>m.id===id);
+ if(!m)return;
+ const request=++jumpRequest,token=renderId;
+ if(!m.ready){
+  if(scrolling){
+   focusMarket=id;$('#jump').value=id;
+   $('#orderTitle').textContent=m.title+' media order';
+   $('#picks').innerHTML='<p class="empty" role="status">Loading schedule…</p>';
+  }else{
+   $('#jump').value=focusMarket;
+   message('Loading '+m.title+'…');
+  }
+  try{await ensureMarkets([m],true)}
+  catch(error){
+   if(request===jumpRequest&&token===renderId)message(error.message);
+   return;
+  }
+  if(token!==renderId)return;
+  refreshSheets([m]);
+  if(request!==jumpRequest)return;
+  $('#toast').hidden=true;
+ }
+ if(scrolling)activate(m.id);else jumpTo(m.id);
+}
 function jumpTo(id){
  const m=visibleMarkets().find(x=>x.id===id)||visibleMarkets()[0];
  if(phase===2){
@@ -362,6 +390,11 @@ function activate(id){
  bindMetricTools();
 }
 function summary(){
+ const pending=visibleMarkets().filter(m=>!m.ready);
+ if(pending.length){
+  $('#sum').textContent=pending.some(m=>m.notice&&!m.reading)?'Regional total unavailable. Reload to retry.':'Loading regional totals…';
+  return;
+ }
  const rs=visibleMarkets().flatMap(scheduleRows);
  $('#sum').textContent=visibleMarkets().length+' markets · '+units(rs)+' · '+totals(rs);
 }
@@ -412,6 +445,7 @@ function totalRow(rs,title,kind){
  '<td class="col-total">'+totals(rs)+'</td></tr>';
 }
 function orderSheet(m){
+ if(!m.ready)return '<div class="sheetIntro" data-loading role="status"><h2>'+esc(m.title)+' media order</h2><small>'+esc(m.notice||'Loading schedule…')+'</small></div>';
  const rs=scheduleRows(m),head=fitHeader();
  const groups=channels.map(t=>{
   const lines=sorted(rs.filter(r=>r.media===t));
@@ -587,7 +621,7 @@ function scheduleClick(btn,act,r,market){
   menu.open=false;menu.innerHTML=mediaControls();menu.querySelector('summary').focus();
   if(act==='mediaCancel')return;
   if(!phase)list(true);
-  else if(m&&chosen.has(m.id))activate(m.id);
+  else if(m?.ready&&chosen.has(m.id))activate(m.id);
   return;
  }
  if(act==='clearSearchStatus'){query='';status='All';activate(m.id);return}

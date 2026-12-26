@@ -135,34 +135,73 @@ function attachOffers(m,{cards,digital:offers,unavailable,saved,unquoted}){
  }
  m.notice=unavailable?.length?unavailable.join(', ')+' quotes unavailable':'';
 }
-const loadingRegions=new Map();
-function loadOffers(){
- const key=region;
- if(!loadingRegions.has(key))loadingRegions.set(key,fetchOffers().finally(()=>loadingRegions.delete(key)));
- return loadingRegions.get(key);
-}
-async function fetchOffers(){
- const queue=roster().filter(m=>!m.loading&&!m.loaded);
- async function nextMarket(){
-  while(queue.length){
-   const m=queue.shift();
-   if(m.loading||m.loaded||m.region!==region)continue;
-   m.loading=true;
-   try{
-    const response=await fetch('/campaign/region?'+new URLSearchParams({campaignId:boot.id,market:m.id}));
-    if(!response.ok)throw Error();
-    attachOffers(m,await response.json());m.loaded=true;
-   }catch{m.notice='Quotes unavailable. Reload to retry.'}
-   finally{m.loading=false}
-   if(region!==m.region||phase||!$('#list'))continue;
-   const section=document.getElementById('m-'+m.id);
-   if(section&&!section.querySelector('.dealEditor')&&!section.contains(document.activeElement)){
-    const scroller=$('#list'),before=section.offsetHeight,above=section.getBoundingClientRect().bottom<=scroller.getBoundingClientRect().top+38;
-    list(false,section.querySelector('.group'));
-    if(above)scroller.scrollTop+=(document.getElementById('m-'+m.id)?.offsetHeight??0)-before;
-   }
-   else if(!$('#list .dealEditor')&&!$('#list').contains(document.activeElement))list();
+// Keep in-flight and completed reads on the market, never on a tab's DOM.
+// A phase switch can join a quote request and then fetch only its missing order.
+async function loadBatch(batch,mode){
+ const params=new URLSearchParams({campaignId:boot.id,bundle:mode});
+ for(const m of batch)params.append('market',m.id);
+ const result=await sendRequest('/campaign/region?'+params);
+ for(const m of batch){
+  const data=result.find(item=>item.id===m.id);
+  if(!data||mode!=='schedule'&&!data.quotes||mode!=='offers'&&data.order?.id!==m.id)
+   throw Error('Incomplete market response. Reload to retry.');
+ }
+ for(const m of batch){
+  const {quotes,order}=result.find(item=>item.id===m.id);
+  if(quotes&&!m.loaded){
+   attachOffers(m,quotes);
+   m.loaded=true;
+   restoreChecks(m);
+  }
+  if(order&&!m.ready){
+   attachSchedule(m,order);
+   m.ready=true;
   }
  }
- await Promise.all([nextMarket(),nextMarket(),nextMarket()]);
+}
+const loadMode=(m,scheduling)=>m.ready||(!scheduling&&m.loaded)?'':m.loaded?'schedule':scheduling?'both':'offers';
+async function ensureMarkets(batch,scheduling){
+ const pending=new Set(batch.map(m=>m.reading).filter(Boolean));
+ for(const mode of ['both','schedule','offers']){
+  const next=batch.filter(m=>!m.reading&&loadMode(m,scheduling)===mode);
+  if(!next.length)continue;
+  const read=loadBatch(next,mode).finally(()=>{for(const m of next)delete m.reading});
+  for(const m of next)m.reading=read;
+  pending.add(read);
+ }
+ await Promise.all(pending);
+ // A request started in Negotiations might have delivered only the quotes.
+ if(scheduling&&batch.some(m=>!m.ready))await ensureMarkets(batch,true);
+}
+async function loadRemaining(token){
+ const scheduling=phase!==0;
+ const queue=(scheduling?visibleMarkets():roster()).filter(m=>loadMode(m,scheduling));
+ async function nextBatch(){
+  const batch=queue.splice(0,3);
+  try{await ensureMarkets(batch,scheduling)}
+  catch{
+   if(token!==renderId)return;
+   // Isolate a failed market so it cannot suppress the rest of its batch.
+   for(const m of batch){
+    if(token!==renderId)return;
+    try{await ensureMarkets([m],scheduling)}
+    catch{m.notice='Market unavailable. Reload to retry.'}
+   }
+  }
+  return batch;
+ }
+ // Keep quote rendering sequential. Allow two independent reads for
+ // schedules, where the active sheet is already usable and each batch
+ // replaces only its own placeholders.
+ async function fill(){
+  let pending=queue.length&&nextBatch();
+  while(pending){
+   const batch=await pending;
+   if(token!==renderId||!batch)return;
+   pending=queue.length&&nextBatch();
+   if(!phase)refreshOffers(batch);
+   else if(phase===1)refreshSheets(batch);
+  }
+ }
+ await Promise.all(scheduling?[fill(),fill()]:[fill()]);
 }
