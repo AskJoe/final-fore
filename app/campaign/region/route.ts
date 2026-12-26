@@ -1,0 +1,66 @@
+import {AccessError} from '@/lib/access';
+import {loginPath} from '@/lib/login-errors';
+import {orderRuntime} from '@/lib/orders/runtime';
+import {failure,json,privateHeaders,sameOrigin} from '@/lib/http';
+import {check} from '@/lib/domain/types';
+import {campaign,readMarket,orderView} from './data';
+import {catalogue,decisions,marketFor,negotiate} from './negotiations';
+import {scheduleLinks} from './schedule-links';
+import {change} from './changes';
+import template from './workspace.generated.mjs';
+
+export const dynamic='force-dynamic';
+
+function marketFlight(order:Awaited<ReturnType<typeof readMarket>>,market?:{start?:string;end?:string}){
+ return {start:order.document.start||market?.start||'',end:order.document.end||market?.end||''};
+}
+
+export async function GET(request:Request){
+ try{
+  const query=new URL(request.url).searchParams;
+  const scheduling=query.get('schedule')==='1';
+  const ctx=await orderRuntime(),c=await campaign(ctx,query.get('campaignId'),scheduling);
+  const id=query.get('market');
+  if(id){
+   const m=marketFor(c,id);
+   const [quotes,saved]=await Promise.all([catalogue(ctx,c,m,request.signal),decisions(ctx,c,m)]);
+   return json({...quotes,saved});
+  }
+  if(scheduling){
+   const markets=[];
+   const selected=c.markets.filter(m=>m.region===query.get('region'));
+   for(let i=0;i<selected.length;i+=5){
+    markets.push(...await Promise.all(selected.slice(i,i+5).map(async m=>{
+     if(!m.orderId)return {id:m.id,ambiguous:m.ambiguous};
+     const order=await readMarket(ctx,c,m.id);
+     return {id:m.id,orderId:order.id,...orderView(order),links:await scheduleLinks(ctx,c,order)};
+    })));
+   }
+   return json(markets);
+  }
+  const boot=JSON.stringify(c).replaceAll('<','\\u003c');
+  const nonce=crypto.randomUUID();
+  const html=template.replace('<script>','<script nonce="'+nonce+'">').replace('/*BOOT*/null',()=>boot);
+  return new Response(html,{headers:{...privateHeaders,'Content-Type':'text/html; charset=utf-8',
+   'Content-Security-Policy':"default-src 'self'; script-src 'nonce-"+nonce+"'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'"}});
+ }catch(e){
+  if(e instanceof AccessError&&e.status===401&&request.headers.get('accept')?.includes('text/html'))
+   return new Response(null,{status:303,headers:{...privateHeaders,Location:loginPath(e)}});
+  return failure(e);
+ }
+}
+export async function POST(request:Request){
+ try{
+  if(!sameOrigin(request))return json({error:'Open Final Fore to save changes.'},403);
+  check(request.headers.get('content-type')==='application/json'&&Number(request.headers.get('content-length'))<=1000000,'Expected a JSON request.');
+  const ctx=await orderRuntime(),input=await request.json();
+  const query=new URL(request.url).searchParams;
+  const proposal=query.get('negotiation')==='1';
+  const c=await campaign(ctx,query.get('campaignId'),!proposal);
+  if(proposal)return json(await negotiate(ctx,c,input,request.signal));
+  const order=await readMarket(ctx,c,input.market);
+  if(order.id!==input.id||order.revision!==input.revision||order.currentIssue)
+   return json({error:'Order changed or locked. Review the latest saved copy before editing.'},409);
+  return await change(ctx,order,input,marketFlight(order,c.markets.find(m=>m.id===input.market)),c);
+ }catch(e){return failure(e)}
+}

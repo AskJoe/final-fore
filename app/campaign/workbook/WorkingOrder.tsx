@@ -201,7 +201,7 @@ export default function WorkingOrder({campaign,market,year,budget,onDirty,onOpen
   const changeBroadcast=async(input:BroadcastChange)=>{
     if(busy)return 'Wait for the current draft save to finish.';
     const parsed=broadcastChangeSchema.safeParse(input);
-    if(!parsed.success || parsed.data.kind==='add')return 'Check the draft spots or rate.';
+    if(!parsed.success || parsed.data.kind==='add' || parsed.data.kind==='negotiation')return 'Check the draft spots or rate.';
     const change=parsed.data;
     const original=document.lines.find(line=>line.id===change.lineId);
     if(!original||!canSaveBroadcastSchedule(original))return 'Enter a rate per spot before scheduling this placement.';

@@ -55,6 +55,8 @@ function card(input:{id:string;medium:Medium;station:string;program:string;slot:
  locator?:string;sourceName?:string;approvedRate?:number;scheduleWindow?:ReturnType<typeof orderTime>;
  format?:string;priorCpm?:number|null;researchRowId?:string;ratingDemo?:string;quotedSpotsPerWeek?:number;onPriorOrder?:boolean;priorRateSource?:string;
  sourceType?:string;quotedImpressionsPerSpot?:number;submittedBasis?:string;radioDisplayGenre?:string;
+ comparisonPaid?:{rate:number;cpm:number|null;impressionsPerSpot:number|null};
+ negotiation?:OrderLine['negotiation'];repRate?:number|null;repQuoteId?:string;repImpressions?:number|null;
  slotId?:string;priorRateId?:string;priorImpressionsPerSpot?:number|null;invalidQuoteDates?:boolean}){
  const {window,quoted,reason,...fields}=input;
  return {...fields,...window,quote:quoted,negotiated:input.approvedRate??(quoted!=null&&input.rate!=null&&input.rate<quoted?input.rate:null),
@@ -63,6 +65,19 @@ function card(input:{id:string;medium:Medium;station:string;program:string;slot:
   basis:input.book||'Saved order or submitted quote',demo:'See source',coverage:null,mapping:'',ratingRefs:[],
   why:reason?[reason]:[],components:{audience:0,efficiency:0,price:0},shortlist:false};
 }
+type Offer=ReturnType<typeof card>;
+const submittedImpressions=(offer:Offer)=>offer.submitted??offer.quotedImpressionsPerSpot??null;
+function placementQuote(quotes:Offer[],line:OrderLine,flight:Pick<OrderDocument,'start'|'end'>,slotId?:string,reviewedId?:string){
+ const source=line.source?.kind==='broadcast'?line.source:undefined;
+ const linked=quotes.filter(q=>q.medium===line.media&&q.slotId&&q.slotId===slotId);
+ const candidates=linked.length?linked:quotes.filter(q=>q.medium===line.media&&(
+  reviewedId?q.id===reviewedId:source?.researchRowId&&source.researchRowId===q.researchRowId&&
+   source.id===q.source&&source.locator===q.locator&&(!q.slotId||!slotId||q.slotId===slotId)));
+ const start=line.start||flight.start,end=line.end||flight.end;
+ const applicable=candidates.filter(q=>!q.invalidQuoteDates&&(!q.quoteStart||q.quoteStart<=start)&&(!q.quoteEnd||end&&q.quoteEnd>=end));
+ const first=applicable[0];
+ return first&&applicable.every(q=>q.rate===first.rate&&submittedImpressions(q)===submittedImpressions(first))?first:null;
+}
 type DatasetOptions={
  market:string;marketId:string;orderId:string;campaign:string;revision:number;year:number;budget:number;
  sheets?:Sheets;unavailable?:Medium[];priorRates?:Partial<Record<Medium,PriorRate[]>>;
@@ -70,6 +85,8 @@ type DatasetOptions={
  priorPlacements?:PriorBroadcastPlacement[];
  identities?:BroadcastSlotIdentities|null;
  identityOrder?:BroadcastOrderRevision;
+ renewalQuotes?:Record<string,string>;
+ comparisonRevisions?:Map<string,number>;
 };
 
 export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
@@ -128,7 +145,7 @@ export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
       invalidQuoteDates:!!statedDates&&!(line?.start&&line.end),
       tieredQuote:choices.length>1,
       priorRate:prior?.rate??null,priorCpm:prior?.cpm??null,priorRateSource:prior?.source,
-      slotId:identity?.id,priorRateId:matched?.id,priorImpressionsPerSpot:matched?.impressionsPerSpot,
+      slotId:identity?.id,priorRateId:matched?.id,priorImpressionsPerSpot:prior?.impressionsPerSpot,
       onPriorOrder:identities?identities.onPriorOrder(identity):!!prior||onPriorOrder(medium,station,program,line?.days??'',slot),
       format,researchRowId:row.id, ratingDemo:text(value('Audience definition'))||text(value('Audience')),quotedSpotsPerWeek:line?.spotsPerWeek??undefined,
       reason:eligible?'':'Confirm the quote, applicable dates, or ratings before buying.'}));
@@ -137,6 +154,8 @@ export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
     card:station&&choices.length?id+':0':null});
   }
  }
+ // Match the rep's submission independently of order pricing and radio book estimates.
+ const quotes=cards.slice();
  const picks:Record<string,{row:number;station:string;program:string;rate:number|null;weekly:number[];spots:number;start:string;end:string;
   cost:number;impressions:number|null;pending:boolean;timing:string;assignments?:SpotAssignments;original:ReturnType<typeof printFields>}>={};
  const digital=[];
@@ -175,10 +194,16 @@ export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
   const identity=identities?.order(line,options.identityOrder??{orderId,revision});
   const matched=identities?.prior(identity);
   const prior=identities?matched:priorRate[medium](line.station,detail.program,line.days,slot,line.format);
+  const reviewed=options.comparisonRevisions?.get(line.id);
+  const comparisonSlot=identity??(reviewed?identities?.order(line,{orderId,revision:reviewed}):undefined);
+  const paid=identities?.prior(comparisonSlot);
+  const rep=placementQuote(quotes,line,doc,comparisonSlot?.id,paid?options.renewalQuotes?.[paid.id]:undefined);
   cards.unshift(card({id,medium,station:line.station,program:detail.program,slot,window,rate:line.rate,quoted:line.rateApproval?.originalRate??line.rate,approvedRate:line.rateApproval?.rate,audience,
+   ...(!identity&&paid&&{comparisonPaid:{rate:paid.rate,cpm:paid.cpm,impressionsPerSpot:paid.impressionsPerSpot}}),
+   negotiation:line.negotiation,repQuoteId:rep?.id,repRate:rep?.rate??null,repImpressions:rep?submittedImpressions(rep):null,
    source:'saved',record:researchKey,scheduleWindow,book:sourceFact(line,'Book'),flight:[line.start,line.end].filter(Boolean).join(' – '),
    priorRate:prior?.rate??null,priorCpm:prior?.cpm??null,priorRateSource:prior?.source,
-   slotId:identity?.id,priorRateId:matched?.id,priorImpressionsPerSpot:matched?.impressionsPerSpot,
+   slotId:identity?.id,priorRateId:matched?.id,priorImpressionsPerSpot:prior?.impressionsPerSpot,
    onPriorOrder:identities?identities.onPriorOrder(identity):!!prior||onPriorOrder(medium,line.station,detail.program,line.days,slot),
    genre:detail.plan.genre,status:'Scheduled',reason:line.quantity?'Saved placement':'Schedule pending',
    fixed:line.noCharge||line.rate==null||line.amount!=null&&line.amount!==spots*line.rate}));

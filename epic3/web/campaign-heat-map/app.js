@@ -1,3 +1,5 @@
+import {marketStorage,regionalRates,readOfferRates,offerTerms,storeOfferRate} from './regional-rates.js';
+import {comparison,negotiationRows} from './negotiation.js';
 export function mountHeatMap(root,data,editor){
 const lifetime=new AbortController();
 const {signal}=lifetime;
@@ -60,7 +62,6 @@ const identity=r=>stationName(r)+' · '+programName(r);
 let showKrista=true;
 const pick=r=>data.krista.picks[r.id];
 const flagged=r=>showKrista&&!!pick(r);
-const orderLabel='<span class="orderLabel">Order</span>';
 const pickName=r=>r.medium==='Radio'?r.station+' · '+r.genre:identity(r);
 const weekdayBuy=r=>r.medium==='Radio'&&pick(r)?.original.spotsPerDay===1&&r.days.length===5;
 const pace=r=>pick(r).timing?pick(r).spots+' spots · '+pick(r).timing:pick(r).spots+' spots · '+pick(r).weekly.join(' / ')+' by week';
@@ -155,7 +156,7 @@ function setView(v,w=null){
 $('#flightName').textContent='Campaign · '+weeks.length+' weeks';
 $('#views').onclick=e=>{
  const nextView=e.target.closest('[data-view]')?.dataset.view;
- if(!nextView)return;
+ if(!nextView||regional&&!regional.close())return;
  if(nextView==='order'){
   if(view==='shows')view='map';
   previewMode='order';
@@ -426,7 +427,7 @@ function savedNegotiations(terms){
  }]));
 }
 let state=fresh(),med='Both',layer='Audience',sortKey='audience',direction=-1,focus=null,cellData=[],listed=[],scope=[],active=[],summary={},persist=false;
-const storageKey='ff-workbook-'+data.marketId+'-order-windows-v3-'+data.source+'-'+data.krista.revision+(editor.researchOnly?'-proposal-research':editor.orderOnly?'-proposal-current':'');
+const storageKey=marketStorage(data.marketId,data.source,data.krista.revision)+(editor.researchOnly?'-proposal-research':editor.orderOnly?'-proposal-current':'');
 try{
  const old=editor.savedOnly||editor.orderOnly?null:JSON.parse(localStorage.getItem(storageKey));
  if(old?.state?.dates&&Array.isArray(old.state.on)&&old.state.on.every(n=>ready.includes(offers[n]))&&
@@ -439,10 +440,18 @@ try{
  }
  persist=true;
 }catch{}
+if(editor.regional&&!editor.savedOnly){
+ const saved=readOfferRates(data.orderId);
+ for(const r of offers){
+  if(pick(r))continue;
+  const terms=offerTerms(saved,r);
+  if(terms)state.negotiations[r.id]={proposed:positiveRate(terms.proposed)};
+ }
+}
 const negotiation=r=>state.negotiations[r.id];
 const canNegotiate=r=>!editor.researchOnly&&!r.fixed&&r.status!=='Excluded';
 const submittedRate=r=>r.quote??r.rate;
-const proposedRate=r=>canNegotiate(r)?(negotiation(r)?negotiation(r).proposed:positiveRate(r.negotiationTarget)):null;
+const proposedRate=r=>canNegotiate(r)?(negotiation(r)?negotiation(r).proposed:r.negotiation?.target??positiveRate(r.negotiationTarget)):null;
 const offerStatus=r=>negotiation(r)?.active||proposedRate(r)!=null?'Negotiate':r.status;
 function remember(){
  try{localStorage.setItem(storageKey,JSON.stringify({state,med}));persist=true}catch{persist=false}
@@ -765,6 +774,7 @@ function compareChoices(c){
  }).join('');
  return '<div class="whatif"><h3>What if you keep just one?</h3><p>Compare the effect on the whole week. Higher blend points favor audience, low CPM and your star rating.</p><table><thead><tr><th>Option</th><th>Blend pts</th><th>Time covered</th><th>Value kept</th><th></th></tr></thead><tbody>'+changes+'</tbody></table><p>Keep only removes the other options above across their full airtimes.</p></div>';
 }
+const dealFields=negotiationRows({list:$('#list'),editor,year:data.year,offers,esc,usd,identity,pick,proposedRate,localTarget:r=>negotiation(r)?.proposed});
 function rows(){
  const c=cellData.find(x=>x.key===focus);
  const candidates=c?c.opts:scope;
@@ -796,28 +806,36 @@ function rows(){
  $('#pending').textContent=fullResearchCount==null?'All data':'All data · '+num(fullResearchCount);
  if(!c&&!stationFilter&&!$('#screen').value&&sortKey==='audience'&&!sorted)listed.sort((a,b)=>(pick(a)?.row??99)-(pick(b)?.row??99));
  const h=listed.map(r=>{
-  const n=id(r),name=esc(identity(r)),when=windowOf(r),pick=selected(r);
-  const status=offerStatus(r),negotiating=status==='Negotiate',terms=negotiation(r),target=proposedRate(r);
+  const n=id(r),name=esc(identity(r)),when=windowOf(r),checked=selected(r);
+  const status=offerStatus(r),negotiating=status==='Negotiate',target=proposedRate(r);
   const rateLabel=canNegotiate(r)?'<button type="button" class="editRate" data-edit-rate="'+n+'" aria-label="Edit rate for '+name+' '+esc(when)+'">'+usd(r.rate)+'</button>':usd(r.rate);
   const rateNote=target!=null?'Target '+usd(target,true):
    r.approvedRate!=null||r.negotiated!=null?'Quoted '+usd(submittedRate(r),true):'';
   const spots=lineSpots(r);
   const scheduleAction=editor.researchOnly||r.fixed||r.status==='Excluded'?'':'<button type="button" class="link plan" data-plan="'+n+'"'+
    (spots?' aria-description="'+num(spots)+' scheduled '+(spots===1?'spot':'spots')+'"':'')+'>Schedule spots</button>';
-  return '<div class="lrow row '+(pick?'':'off')+(negotiating?' negotiating':'')+'" data-id="'+n+'">'+
-   '<input type="checkbox" aria-label="'+name+' '+when+'" '+(pick?'checked':'')+'>'+
-   '<div class="ident"><button class="program" title="'+esc(flagged(r)?pickHint(r):r.program+' · '+r.slot)+' · View source and pricing"><b>'+(flagged(r)?orderLabel:'')+name+'</b>'+(r.onPriorOrder?'<span class="orderLabel">'+esc(String(data.year-1))+' order</span>':'')+'<span class="whenHeat"><small>'+when+'</small>'+timeBands(r)+'</span>'+bandLabel(r)+(weekdayBuy(r)?'<small class="frequency">Order · 1 each weekday · 5/wk</small>':'')+'</button><div class="inline small"><span class="status '+status+'">'+esc(status)+'</span>'+
-   placementEditButton(pickOrderId(r),identity(r))+'</div></div>'+
-   '<span class="num"><b>'+num(r.audience)+'</b>'+(r.audience&&r.medium==='Radio'&&!r.ratingRefs.length?'<small>Proposal</small>':'')+'</span>'+
-   '<span class="num rate">'+rateLabel+(rateNote?'<small>'+rateNote+'</small>':'')+'</span>'+
-   '<span class="num">'+usd(r.cpm,true)+'</span><div class="offerActions"><div class="stars" role="group" aria-label="Buyer quality">'+
+  const saved=!!pick(r),editable=saved&&canNegotiate(r)&&!editor.proposal;
+  const title=saved&&r.days.length?identity(r).replace(/ · (?:M-F|SA|SU|SAT|SUN|M-SU) \d[^·]*$/i,''):identity(r);
+  const timing=saved?'':bandLabel(r);
+  const actions=placementEditButton(pickOrderId(r),identity(r))+scheduleAction;
+  return '<div class="lrow row compactOffer '+(checked?'':'off')+(negotiating?' negotiating':'')+'" data-id="'+n+'">'+
+   '<input type="checkbox" aria-label="'+name+' '+esc(when)+'" '+(checked?'checked':'')+'>'+
+   '<button class="program" title="'+name+' · '+esc(when)+' · View source and pricing"><b>'+esc(title)+'</b>'+
+   '<span class="whenHeat"><small>'+esc(when)+(weekdayBuy(r)?' · 1/day':'')+'</small>'+timeBands(r)+'</span></button>'+
+   '<span class="num"><b>'+num(r.audience)+'</b></span>'+
+   '<span class="num rate">'+rateLabel+(!editable&&rateNote?'<small>'+rateNote+'</small>':'')+'</span>'+
+   '<span class="num">'+(r.cpm==null?'—':usd(r.cpm,true))+'</span><div class="stars" role="group" aria-label="Buyer quality">'+
    [1,2,3].map(s=>'<button class="star '+(s<=stars(r)?'on':'')+'" data-stars="'+s+'" title="'+['','Lower priority','Standard','High priority'][s]+'" aria-pressed="'+(s===stars(r))+'" aria-label="'+name+' '+when+', '+s+' star'+(s>1?'s':'')+'">'+star+'</button>').join('')+
-   '</div>'+scheduleAction+'</div></div>';
+   '</div>'+comparison(r,data.year,usd)+
+   '<div class="offerTools">'+(saved?'':'<span class="status '+status+'">'+esc(status)+'</span>')+timing+actions+
+   (editable?dealFields(r):'')+'</div></div>';
  }).join('');
  $('#list').innerHTML=(h||'<div class="blank">No options match this view.<br><button class="link" id="removeFilters">Clear filters</button></div>')+(checkedOnly&&!onFlight()&&c&&!stationFilter?compareChoices(c):'');
  $('#foot').textContent=(persist?'Saved in this browser. ':'Local session only. ')+(onFlight()?'Checks filter availability. Use Schedule spots to change spots.':checkedOnly?'Checks and filters control this view.':'Check programs to save your picks. The map still shows every offer.');
 }
+let regional;
 function draw(){
+ if(regional?.active())return;
  if(editor.savedOnly||editor.orderOnly){drawRightPane();return}
  const el=root.activeElement,idx=el?.closest('.row')?.dataset.id,prior=el?.dataset.cell;
  dismissTip();
@@ -1250,7 +1268,7 @@ function detail(r,focusRate=false,editingRate=false){
   '<div id="rateNegotiation"><div class="rateActions"><span>'+esc(rateDisplay)+'</span>'+
   '<button type="button" class="secondary" id="editNegotiatedRate" aria-label="Edit negotiated rate">Edit</button>'+
   (pick(r)?'<button type="button" class="primary" id="approveRate" '+(proposed==null?'disabled':'')+'>'+ (editor.proposal?'Use rate in draft':'Approve rate')+'</button>':'')+'</div>'+
-  (offerStatus(r)==='Negotiate'?'<small id="negotiationStatus">'+(!terms&&proposed!=null?'Suggested from the '+(data.year-1)+' order · ':'')+(editor.proposal?'Needs negotiation':'Pending approval')+'</small>':'')+
+  (offerStatus(r)==='Negotiate'?'<small id="negotiationStatus">'+(!terms&&r.negotiation?.target==null&&proposed!=null?'Suggested from the '+(data.year-1)+' order · ':'')+(editor.proposal?'Needs negotiation':'Pending approval')+'</small>':'')+
   '<small id="rateSaveStatus" role="status"></small></div>';
  if(pick(r))values.unshift([market+' order',pace(r)]);
  const reasons=r.why.map(s=>s==='Audience missing'?(r.audience?'No comparable March hourly audience. The proposal value is shown for research.':'No measured audience supplied.'):s);
@@ -1279,9 +1297,20 @@ function detail(r,focusRate=false,editingRate=false){
     modalBusy(false);
     if(error){status.textContent=error;return}
     saveChange(()=>{state.negotiations[r.id]={proposed:target,active}},'Draft negotiation saved');
-   }else if(next!==proposed)saveChange(()=>{
-    state.negotiations[r.id]={proposed:next};
-   },next==null?'Negotiation proposal cleared':'Negotiation proposal saved');
+   }else if(editor.regional&&pick(r)){
+    modalBusy(true);
+    const error=await editor.saveBroadcast({kind:'negotiation',lineId:pick(r).original.id,target:next,note:r.negotiation?.note??''});
+    modalBusy(false);
+    if(error){$('#negotiationSaveStatus').textContent=error;return}
+    close();return;
+   }else if(next!==proposed||(!terms&&editor.regional)){
+    if(editor.regional){
+     try{storeOfferRate(data.orderId,r,next)}
+     catch{$('#negotiationSaveStatus').textContent='This browser could not save the proposal.';return}
+    }
+    saveChange(()=>{state.negotiations[r.id]={proposed:next}},
+     next==null?'Negotiation proposal cleared':'Negotiation proposal saved');
+   }
    detail(r,true);
   };
   input.focus();
@@ -1314,5 +1343,8 @@ if(data.research.unavailable.length){
 }
 if(!Object.keys(data.krista.picks).length&&data.digital.length){digitalMode=true;previewMode='order'}
 refreshOrderSelection();resetView();draw();
+regional=regionalRates({$,editor,data,esc,num,usd,windowOf,programName,signal,
+ onLocal:(id,proposed)=>{state.negotiations[id]={proposed};remember()},
+});
 return ()=>{lifetime.abort();root.replaceChildren()};
 }

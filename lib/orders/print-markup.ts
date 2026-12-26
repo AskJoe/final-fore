@@ -33,7 +33,7 @@ const total = (line: PrintLine) => orderLineCharges(line).due;
 export function orderPdfMarkup(doc: PrintOrder, logo: string, markets: Readonly<Record<string, string>> = {}, draft = false, clientOrder = false, draftLabel?:string) {
   const escape = (value: unknown) => escapeHtml(clientOrder ? clientOrderText(value) : value);
   const orderMarkets = [...new Set(doc.lines.map(line => markets[line.marketId]).filter(Boolean))];
-  if (clientOrder && /^(?:topco\b|weed\s*man\b)/i.test(doc.clientName.trim()) && doc.lines.every(l=>['TV','Radio','Digital'].includes(l.media))) {
+  if (clientOrder && doc.clientName.trim() && doc.lines.every(l=>['TV','Radio','Digital'].includes(l.media))) {
     const names:Record<string,string>={'epic3-hill-houston':'Houston North','epic3-hill-tampa':'Tampa East','epic3-hill-san-antonio':'San Antonio','epic3-arkansas-nwa':'Northwest Arkansas','epic3-dallas-fort-worth-weatherford':'Dallas, Fort Worth & Weatherford'};
     const titles = [...new Set(doc.lines.map(l=>names[l.marketId]||markets[l.marketId]||l.marketId))];
     if (!titles.length && draftLabel) titles.push(...Object.values(markets));

@@ -8,6 +8,13 @@ export function mountHeatMap(
  data: HeatMapDataset,
  editor: {
   lines: Line[];
+  regional?: {
+   state:{active:boolean;group:string;drafts:Map<string,{rate:string;note:string}>};
+   index:()=>Promise<unknown>;
+   load:(id:string,order:string,revision:number,browser:boolean)=>Promise<unknown>;
+   save:(id:string,revision:number,change:BroadcastChange)=>Promise<string|null>;
+  };
+  rateDrafts?: Map<string,{rate:string;note:string}>;
   save: (id: string, edit: Edit) => Promise<string | null>;
   saveBroadcast: (change: BroadcastChange) => Promise<string | null>;
   orderOnly?: boolean;

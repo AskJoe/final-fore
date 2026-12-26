@@ -1,0 +1,712 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Regional workbook</title>
+<link rel="stylesheet" href="/brand/theme.css">
+<style>
+*{box-sizing:border-box}
+:root{--ink:var(--ff-ink);--sub:var(--ff-muted);--line:var(--ff-line);--soft:var(--ff-surface);--pink:var(--campaign-link);--wash:var(--ff-selected);--navy:var(--ff-dark);--paid:#e7f1fb;--quote:#e4f4e9;--green:#14644e;--red:#b31725;--share:55%;--ratio:51%}
+body{margin:0;font:13px/1.36 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums;background:white}
+h1,h2,h3,p{margin:0}h1{font-size:23px;letter-spacing:-.8px}h2{font-size:17px;letter-spacing:-.45px}h3{font-size:14px}
+button,input,select,textarea{font:inherit;color:inherit;min-width:0;accent-color:var(--pink)}
+button,a,select{cursor:pointer}button,a{font-weight:620;text-decoration:none;color:var(--pink);background:none;border:0;padding:0}
+button:hover,a:hover{text-decoration:underline}button:disabled{opacity:.42;cursor:default;text-decoration:none}
+button,select{white-space:nowrap}select,input,textarea,.btn{background:white;border:1px solid #cfccd6;border-radius:5px;padding:5px 8px}
+.btn{color:var(--ink);display:inline-flex;align-items:center;justify-content:center;gap:5px}
+.btn:hover,select:hover{background:var(--soft);text-decoration:none}
+:focus-visible{outline:2px solid #1a76af;outline-offset:1px}
+[hidden]{display:none!important}small,.muted{color:var(--sub);font-size:12px}
+.flex,.bar,.cluster,.head,.tools,.phases,.deal,.metrics,.rowtop,.meta,.links,.regionBar{display:flex;align-items:center;gap:8px}
+.bar,.rowtop{justify-content:space-between}
+.flex,.cluster,.bar,.tools,.head,.links,.regionBar{flex-wrap:wrap}
+.head{padding:10px 14px 8px;border-bottom:1px solid var(--line);gap:10px 20px}
+.home{display:flex;align-items:center;gap:8px}
+.home a{font-size:14px}.home>span{color:#aca7b3;font-size:19px}
+#region{border:none;padding:0 2px;background:transparent;font-size:20px;font-weight:720;letter-spacing:-.6px}
+.phases{gap:4px}
+.phases a{padding:6px 10px;border-radius:5px 5px 0 0;color:var(--sub);border:1px solid #dad6df;border-bottom:2px solid transparent;display:flex;align-items:center;gap:7px;font-size:13px}
+.phases a:hover,.phases a[aria-current]{border-color:#d79db9;border-bottom-color:var(--ff-magenta);color:var(--pink);background:var(--wash);text-decoration:none}
+.phases i{font-size:11px;line-height:18px;text-align:center;background:#f1eff3;border-radius:50%;width:18px;font-style:normal}
+.phases [aria-current] i{background:var(--campaign-action);color:white}
+.campaignLinks{margin-left:auto;display:flex;align-items:center;gap:9px;font-size:12px;color:var(--sub)}
+.campaignLinks span{border-left:1px solid var(--line);padding-left:9px}
+#app{height:100dvh;display:flex;flex-direction:column}
+.pane{display:flex;flex-direction:column;border:1px solid var(--line);min-height:0;min-width:0;border-radius:6px;background:white;overflow:hidden;container-type:inline-size}
+.tools{padding:9px 10px;gap:6px;min-height:51px;border-bottom:1px solid var(--line)}
+.tools h2{margin-right:auto}
+.tools input[type=search]{width:145px}
+.tools small{font-size:11.5px}
+.tools button,.tools select{font-size:12px}
+.count{font-size:12px;font-weight:550;color:var(--sub);letter-spacing:0;padding-left:3px}
+svg{width:15px;height:15px;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.scroll{flex:1;overflow:auto;min-height:0;overscroll-behavior:contain;scrollbar-color:#cfcad4 #fff;scrollbar-width:thin}
+table{border-spacing:0;width:100%;text-align:right}
+th,td{padding:6px 6px;vertical-align:middle;border-bottom:1px solid #e7e5ea;white-space:nowrap}
+th{line-height:1.22;font-size:11px;font-weight:650}
+thead{position:sticky;top:0;z-index:3;background:var(--navy);color:white}
+.left{text-align:left}
+.ellipsis{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.paid{background:var(--paid);color:var(--navy)}.quoted{background:var(--quote);color:#133d30}
+.group{background:#f0f3f8;display:flex;gap:7px;align-items:center;color:var(--navy);padding:7px 9px;font-size:13px;font-weight:700}
+.group small{font-weight:450;font-size:11.5px}
+.group{position:sticky;top:0;z-index:2;border-block:1px solid #dce1ea}
+.group:first-child{border-top:none}
+.up{color:var(--red)!important;font-weight:740!important}
+.dash{color:#95929b}
+.record{padding:6px 10px 8px;display:grid;gap:4px;border-bottom:1px solid var(--line);position:relative;font-size:12px}
+.record:focus-within,.record.highlight{box-shadow:inset 3px 0 var(--pink);background:#fffbfd}
+.meta{color:var(--sub);font-size:11.5px;line-height:15px}.meta .who{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.meta .state{font-weight:620;color:var(--green);white-space:nowrap}
+.state.pending{color:#955400}
+.rowtop{display:grid;grid-template-columns:minmax(0,1fr) 15% 13% 13%;gap:5px;text-align:right;font-weight:650;line-height:16px}
+.rowtop small{display:block;line-height:14px;font-size:11px;font-weight:450}
+.rowtop .left{overflow:hidden;color:var(--ink);font-size:13px}
+.metrics{display:grid;grid-template-columns:3fr 3fr 2fr;gap:0;border-radius:5px;overflow:hidden}
+.metrics>div{display:flex;padding:3px 5px;text-align:right;justify-content:space-between;gap:3px}
+.metrics span{flex:auto;font-weight:650;line-height:15px}
+.metrics small{color:inherit;font-size:10.5px;line-height:13px;display:block;font-weight:500}
+.delta{background:#f1f1f4;color:var(--navy)}
+.deal{gap:6px;font-size:12px}
+.deal textarea{flex:1;height:29px;line-height:17px;resize:none;white-space:pre;overflow:hidden}
+
+.deal label{border:1px solid #cfccd6;border-radius:5px;padding-left:6px;display:flex;align-items:center;white-space:nowrap;color:var(--sub);font-size:11px;background:#fff}
+.deal input{width:67px;padding:5px 5px;font-weight:650;font-size:12px;border:0;text-align:right;color:var(--ink)}
+.deal button{padding:5px 4px}
+button.approve,.primary{background:var(--green);color:white;font-weight:640;border-radius:5px;padding:6px 10px;display:inline-flex;align-items:center;justify-content:center;gap:5px}
+button.approve.locked{color:var(--green);background:#daf1e7;opacity:1}
+.primary:hover,button.approve:not(:disabled):hover{background:#0c4d3b;color:white;text-decoration:none}
+.extra{font-size:11px;line-height:15px;color:var(--sub)}
+.empty{text-align:center;padding:28px 15px;color:var(--sub);line-height:1.6}
+.foot{display:flex;justify-content:space-between;align-items:center;padding:7px 10px;background:#faf9fb;border-top:1px solid var(--line);font-size:11.5px;color:var(--sub);gap:6px}
+.foot strong{color:var(--ink)}
+dialog{border:1px solid var(--line);border-radius:9px;padding:0;width:min(410px,94vw);box-shadow:0 12px 44px #20132933;color:var(--ink)}
+dialog::backdrop{background:#24133144}dialog .bar{padding:12px 15px;border-bottom:1px solid var(--line)}
+dialog .bar:last-child{border-top:1px solid var(--line);border-bottom:0}
+.choices{overflow:auto;max-height:52dvh;padding:6px 12px}
+.choices label{display:flex;align-items:center;gap:8px;padding:6px 4px;cursor:pointer}
+.choices label:hover,.choices label:has(input:checked){background:var(--wash)}
+.choices input{width:15px;height:15px}
+.choices small{margin-left:auto}
+dialog input[type=search]{width:100%}
+#toast{pointer-events:none;position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:var(--navy);color:white;border-radius:6px;padding:10px 15px;box-shadow:0 3px 10px #0002;z-index:5;text-align:center;max-width:90vw;width:max-content}
+#campaign{overflow:auto;padding:20px clamp(14px,4vw,70px) 40px;max-width:1350px;margin:auto;width:100%;height:100%}
+.links{gap:18px}.links a,.links button{color:var(--ink);font-size:14px;padding:7px 0;border-bottom:3px solid transparent;font-weight:550}.links .current{color:var(--pink);border-color:#db268a}
+.summary{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;background:#151319;color:#ddd9e2;border-radius:7px;margin:18px 0 24px;padding:14px 20px}
+.summary b{display:block;color:white;font-size:20px}
+.campaignTable{margin:12px 0 20px}.campaignTable thead{color:var(--ink);background:var(--soft)}
+.campaignTable th,.campaignTable td{padding:11px}.campaignTable th{font-size:12px}.campaignTable td:first-child{font-weight:650}
+.campaignTable tr:hover{background:var(--wash)}
+#campaign .regionBar{gap:15px;margin-top:22px}
+#campaign .regionBar a{padding:6px 0;color:var(--sub);border-bottom:2px solid transparent}
+#campaign .regionBar a.current{color:var(--pink);border-color:var(--pink)}
+.schedule{padding:10px 12px;border-bottom:1px solid var(--line)}
+.weeks{display:grid;grid-template-columns:repeat(auto-fit,minmax(36px,1fr));gap:4px;margin:7px 0}
+.weeks label{display:grid;gap:3px;text-align:center;font-size:10.5px;color:var(--sub)}
+.weeks input{width:100%;text-align:center;padding:5px 0;font-weight:650;color:var(--ink);font-size:12px;appearance:textfield}
+.weeks input:not([value="0"]){background:#e0f2e9;border-color:#9acaaf}
+.weeks input::-webkit-inner-spin-button{appearance:none}
+@container(max-width:550px){
+.metrics>div{padding:3px 2px}.metrics small{font-size:10px}.metrics span{font-size:11px}
+.deal label span{display:none}.deal .approve{padding-inline:6px}
+.tools{gap:5px}.tools h2{font-size:15px}.tools input[type=search]{width:112px}.record{padding-inline:7px}
+}
+@container(max-width:460px){
+.metrics{grid-template-columns:1fr}.metrics>div{padding:1px 4px}.metrics span{display:flex;justify-content:end;gap:4px;align-items:baseline;flex:1;white-space:nowrap}.metrics span:first-child{justify-content:space-between}
+.metrics .delta span{flex:none}.rowtop{font-size:11px}.deal{gap:3px}.deal input{width:51px}.deal .approve{font-size:11px}
+}
+@media(max-width:1039px){
+.head{gap:5px 14px;padding:6px 10px}.home{flex:1}.campaignLinks{order:1}.phases{order:2;width:100%}
+.tools{padding:5px 8px;min-height:38px}.foot{padding:4px 8px}
+
+}
+@media(max-width:580px){.phases a{font-size:11.5px;padding-inline:5px;gap:4px}.phases{gap:3px}.phases i{display:none}.campaignLinks{font-size:11px}.campaignLinks span{display:none}#region{font-size:16px}.home a{font-size:12px}.head{gap:5px}.foot{font-size:11px}.tools input[type=search]{display:none}}
+
+.record{padding-block:4px;gap:2px}
+.record .meta{line-height:14px}
+.record .rowtop{line-height:15px}
+.metrics span{line-height:14px}
+.deal label span{margin-right:4px}
+.deal textarea,.deal input{height:27px}
+.deal label input{height:25px}
+.deal textarea{padding-block:4px}
+.deal .approve{height:27px;padding-block:4px}
+@container(max-width:460px){
+ .record{padding-block:3px;gap:1px}
+ .metrics>div{padding:0 3px}
+ .record .meta,.record .rowtop small{font-size:10.5px}
+ .deal input{width:58px}
+ .tools #status{max-width:80px}
+ .tools h2{font-size:14px}
+ .tools select,.tools .btn{font-size:11px;padding-inline:4px}
+ .tools .extend{width:22px}
+ .tools #markets svg{display:none}
+ .tools label{font-size:0}
+ .tools label select{font-size:11px}
+ .deal label{font-size:11px}
+ .rowtop{grid-template-columns:minmax(0,1fr) 16% 14% 14%}
+}
+
+@media(max-width:740px){
+ #campaign{padding:12px}
+ .campaignTable td,.campaignTable th{padding:9px 5px;font-size:12px}
+ .campaignTable .btn{padding:5px 6px;font-size:12px}
+ .campaignTable.marketList td:first-child{white-space:normal}
+}
+@media(max-width:580px){
+ #campaign .summary{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:10px 13px}
+ .summary b{font-size:15px}
+ .campaignTable.regions tr>:nth-child(2),.campaignTable.regions tr>:nth-child(5),.campaignTable.marketList tr>:nth-child(4){display:none}
+ .campaignTable.regions .btn{font-size:11px}
+ .campaignTable.regions .btn svg{display:none}
+ #campaign .regionBar{font-size:12px;gap:6px}
+}
+.negotiations{margin:8px 10px 10px;flex:1}
+.filters,.views,.selectors{display:flex;align-items:center;gap:6px}
+.filters{flex-wrap:wrap;justify-content:space-between;padding:7px 10px;border-bottom:1px solid var(--line);font-size:12px}
+.views{gap:2px}
+.views button{color:var(--sub);padding:5px 8px;border-radius:5px;border:1px solid transparent}
+.views button[aria-pressed=true]{color:var(--pink);background:var(--wash);border-color:#e8c0d3}
+.views b{font-weight:550;margin-left:4px}
+.selectors label{display:flex;align-items:center;gap:6px;white-space:nowrap;color:var(--sub)}
+.selectors select{color:var(--ink)}
+.selectors input{width:clamp(150px,16vw,270px)}
+#list{scroll-padding-block:36px 6px}
+#list .group{width:100%;text-align:left;min-height:32px;padding:6px 10px}
+#list .group span{margin-left:auto;color:var(--sub);font-size:11.5px;font-weight:500}
+#list .group:hover{background:#e6ebf3;text-decoration:none}
+#list .group small{white-space:nowrap}
+#list .record:hover{background:#f9fafd}
+#list .record:focus-within{background:#fffbfd}
+.meta .unpriced{color:var(--sub);font-weight:450}
+.foot .totals{margin-right:auto}
+.foot a{margin-left:10px}
+@container(min-width:1050px){
+ .record{grid-template-columns:minmax(0,43fr) minmax(0,57fr);column-gap:20px;row-gap:4px;align-items:center;padding:8px 14px}
+ .record .meta{grid-column:1;grid-row:1}
+ .record .rowtop{grid-column:1;grid-row:2}
+ .record .metrics{grid-column:2;grid-row:1/3;align-self:stretch}
+ .metrics>div{align-items:center;padding:4px 8px}
+ .metrics small{font-size:11.5px;line-height:18px}
+ .metrics span{font-size:13px;line-height:18px}
+ .record .extra,.record .deal{grid-column:1/-1}
+ .deal input{width:85px}
+}
+@container(max-width:985px){
+ .filters{padding:5px 8px;gap:4px}
+ .selectors{width:100%}
+ .selectors input{flex:1;width:auto}
+ .views button{padding:4px 7px}
+}
+@container(max-width:530px){
+ .filters{font-size:11px;padding-inline:5px}
+ .selectors{gap:4px}
+ .selectors label{font-size:0;gap:0}
+ .selectors select,.selectors input,.selectors .btn{padding-inline:3px;font-size:11px}
+ .selectors svg{display:none}
+ .views{width:100%;justify-content:space-between;gap:0}
+ .views button{padding-inline:3px}
+ .views b{margin-left:2px}
+ #list .group{font-size:12px;gap:4px;padding-inline:6px;white-space:normal}
+ #list .group span{white-space:nowrap;font-size:11px}
+ .foot .totals{display:none}
+ .negotiations .foot{padding-inline:5px}
+}
+@media(max-width:580px){.negotiations{margin:4px}.phases a{white-space:nowrap}}
+.digitalRow .rowtop{grid-template-columns:minmax(0,1fr) 22%}
+.metrics.digital{grid-template-columns:2fr 3fr}
+.digitalRow .deal input{width:84px}
+@container(max-width:460px){
+ .metrics.digital{grid-template-columns:1fr}
+ .metrics.digital span{flex:auto}
+ .digitalRow .deal input{width:72px}
+ .digitalRow .rowtop{grid-template-columns:minmax(0,1fr) 26%}
+ .selectors input{font-size:11px}
+}
+/*STYLES*/
+.statusPill,.meta .alreadyOrdered{display:inline-flex;flex:none;align-items:center;font-size:10.5px;line-height:16px;font-weight:650;padding:0 7px;border-radius:999px;border:1px solid transparent;white-space:nowrap}
+.statusPill{cursor:help}
+.statusPill.eligible,.meta .alreadyOrdered{color:#0e553c;background:#ddf5e9;border-color:#a3d8bd}
+.statusPill.review,.statusPill.pending{color:#784408;background:#fff1d5;border-color:#efd090}
+.statusPill.negotiate{color:#184687;background:#e3eeff;border-color:#b8d3fa}
+.statusPill:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.meta .state:empty{display:none}
+#statusTip{position:fixed;inset:auto;margin:0;z-index:100;width:max-content;max-width:min(290px,calc(100vw - 16px));pointer-events:none;background:#202023;color:white;border:none;border-radius:6px;box-shadow:0 3px 12px #0003;padding:8px 11px;font:12px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;overflow-wrap:anywhere}
+/* Use the same three columns before, during and after editing a note. */
+#list .deal{display:grid;grid-template-columns:minmax(0,1fr) 166px 168px;gap:6px;min-height:27px;align-items:start}
+#list .deal .noteBox{min-height:27px;align-items:start}
+#list .noteBox :is(.noteText,.startNote){padding:5px 7px;text-align:left;line-height:17px}
+#list .noteBox .moreNote{width:36px;padding-inline:2px}
+#list .dealPrice{display:flex;gap:4px;padding:0 6px;line-height:27px;font-weight:550}
+#list .negotiatedField,#list .dealEditor textarea{height:27px}
+#list .negotiatedField b{padding-right:4px}
+#list .negotiatedField .rateUnit{display:none}
+#list .placementActions{justify-self:end;align-self:start;height:27px}
+.dealActions{display:flex;align-items:center;gap:3px;justify-content:flex-end}
+#list .dealActions{font-size:11.5px;height:27px}
+#list .dealActions button{padding-inline:4px}
+#list .noteBox.expanded :is(textarea,.noteText){height:80px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;resize:none}
+@container(min-width:1050px){
+ #list .record .deal{grid-column:1;grid-row:3}
+ #list .record .metrics{grid-row:1/4}
+}
+@container(min-width:1050px) and (max-width:1279px){
+ #list .deal{grid-template-columns:minmax(0,1fr) 143px 162px;gap:4px}
+ #list .dealActions{font-size:11px;gap:2px}
+}
+@container(max-width:539px){
+ #list .deal{grid-template-columns:minmax(0,1fr) 168px;row-gap:2px}
+ #list .deal .noteBox{grid-column:1/-1}
+ #list .deal label.negotiatedField{grid-template-columns:auto auto minmax(0,1fr)}
+ #list .negotiatedField b{grid-column:auto}
+}
+@container(max-width:345px){
+ #list .deal{grid-template-columns:minmax(0,1fr)}
+ #list .placementActions,#list .dealActions{justify-self:start}
+}
+#placementNote{position:fixed;inset:auto;margin:0;width:min(330px,calc(100vw - 12px));max-height:min(330px,75dvh);overflow:auto;padding:12px;border:1px solid var(--line);border-radius:7px;box-shadow:0 5px 24px #18142230;color:var(--ink);font-size:12px}
+#placementNote strong{display:block;margin-bottom:8px}
+#placementNote details{margin-bottom:8px;color:var(--sub)}
+#placementNote textarea{width:100%;display:block;resize:vertical;margin-block:4px 10px}
+#placementNote .bar{justify-content:flex-end;gap:14px}
+#selectedList .record>.deal{display:grid;grid-template-columns:minmax(0,1fr) 96px 115px;align-items:center;gap:3px 5px}
+#selectedList .placementActions:last-child{grid-column:2/-1}
+#selectedList .deal>.onOrder,#selectedList .deal>.toOrder{justify-self:end;max-width:100%}
+#selectedList .record .meta{min-height:18px}
+#selectedList .deal .noteBox{grid-column:1/-1;min-height:27px;align-items:start}
+#selectedList .noteBox :is(.noteText,.startNote){text-align:left;line-height:17px;padding:5px 7px}
+#selectedList .noteBox .moreNote{width:36px;padding-inline:2px}
+#selectedList .noteBox textarea{height:27px}
+#selectedList .noteBox.expanded :is(textarea,.noteText){height:78px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;resize:none}
+#selectedList .placementActions,#selectedList .dealActions{height:27px;justify-self:end}
+#selectedList .dealActions{grid-column:2/-1;font-size:11px;gap:2px}
+#selectedList .dealActions button{padding-inline:4px}
+#selectedList .dealPrice{padding-left:6px;margin:0;line-height:27px;height:27px;font-weight:550;min-width:0}
+#selectedList .dealEditor label.negotiatedField{grid-template-columns:auto auto minmax(0,1fr);height:27px;min-width:0}
+#selectedList .negotiatedField b{grid-column:auto;padding-right:4px}
+#selectedList .negotiatedField b .rateUnit{display:none}
+@container(max-width:389px){
+ .makeOrder #selectedList{scroll-padding-top:54px}
+ #selectedList .record>.deal{grid-template-columns:minmax(0,1fr) auto;gap:3px}
+ #selectedList .deal .dealPrice,#selectedList .dealEditor label.negotiatedField{grid-column:1/-1;height:27px;line-height:27px}
+ #selectedList .dealActions{grid-column:1/-1}
+ #selectedList .record .placementActions{justify-self:start;grid-column:1}
+}
+@container(max-width:230px){
+ #selectedList .record>.deal{grid-template-columns:auto minmax(0,1fr)}
+ #selectedList .placementActions button{padding-inline:3px;font-size:10px}
+ #selectedList .deal>:is(.onOrder,.toOrder,small){white-space:normal;line-height:12px;height:27px;padding-block:0;text-align:center}
+ #selectedList .record .deal>.onOrder,#selectedList .record .deal>.toOrder{padding-inline:3px;font-size:10px}
+ #selectedList .record .dealActions{gap:0;font-size:10px}
+ #selectedList .record .dealActions button{padding-inline:3px}
+}
+@container(max-width:480px){.record .meta{gap:4px;flex-wrap:wrap}.meta .who{flex:1 1 92px}.statusPill{padding-inline:5px}}
+
+</style>
+<div id="app"></div><dialog id="modal"></dialog><div role="status" id="toast" hidden></div>
+<script>
+const boot=/*BOOT*/null;
+document.title=boot.name+' · Regional workbook';
+const markets=boot.markets;
+const regionNames=new Map(boot.markets.map(m=>[encodeURIComponent(m.region).replaceAll("'",'%27'),m.region]));
+const regionName=id=>regionNames.get(id);
+for(const m of boot.markets)m.region=encodeURIComponent(m.region).replaceAll("'",'%27');
+
+const $=s=>document.querySelector(s),$$=s=>Array.from(document.querySelectorAll(s));
+const app=$('#app'),modal=$('#modal'),phases=['Negotiations','Make schedule','Make order'],regions=[...regionNames.keys()].filter(g=>markets.some(m=>m.region===g));
+const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const num=v=>v==null?'—':v.toLocaleString('en-US',{maximumFractionDigits:2});
+const decimal=v=>v.toFixed(2).replace(/\.00$/,'');
+const money=v=>v==null?'—':(v/100).toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:v%100?2:0});
+const sum=(ls,fn)=>ls.reduce((n,r)=>n+(fn(r)||0),0);
+const date=d=>new Date(d+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'});
+const svg=path=>'<svg viewBox="0 0 20 20" aria-hidden="true"><path d="'+path+'"/></svg>';
+const down=svg('M5 7.5l5 5 5-5'),next=svg('M8 5l5 5-5 5'),filter=svg('M2 3h16l-6 7v6l-4 2v-8z'),cross=svg('M4 4l12 12M16 4L4 16');
+/*PLACEMENTS*/
+markets.forEach(initMarket);
+const rows=markets.flatMap(m=>m.rows.map(r=>Object.assign(r,{m}))), byId=new Map(markets.flatMap(m=>[...m.rows,...m.more].map(r=>[r.id,Object.assign(r,{m})])));
+const records={},drafts={},collapsed=new Set();
+let region='',phase=0,chosen=new Set(),query='',group='Market',status='All',timer;
+const roster=()=>markets.filter(m=>m.region===region);
+const regionRows=()=>roster().flatMap(m=>scope==='Shortlist'?m.rows:offersFor(m)).filter(r=>scope!=='Checked'||considered.has(r.id));
+const hasSaved=id=>!!records[id]&&(records[id].rate!=null||!!records[id].note.trim());
+const saved=()=>regionRows().filter(r=>hasSaved(r.id));
+const approved=()=>saved().filter(r=>records[r.id].approved);
+const digital=r=>r.media==='Digital';
+/*SCHEDULE*/
+/*MAKE_ORDER*/
+const flight=m=>!m.start||!m.end?'—':date(m.start)+' – '+date(m.end);
+const delta=(a,b)=>a==null||b==null?null:a-b;
+const deltaHTML=(v,alert=false)=>v==null?'<span class="dash">—</span>':'<span class="'+(v>0||alert?'up':'')+'">'+(v>0?'+':'')+money(v)+'</span>';
+const program=r=>r.show.toUpperCase().startsWith(r.station.toUpperCase()+' ')?r.show.slice(r.station.length+1):r.show;
+const name=r=>r.station+' · '+program(r);
+const timing=r=>digital(r)?flight(r)+' · '+r.format:[r.hours,r.start&&r.end&&(r.start!==r.m.start||r.end!==r.m.end)?flight(r):''].filter(Boolean).join(' · ');
+const navigation='<div class="campaignLinks"><a href="/campaigns">Campaigns</a><a href="/campaign.html?workflow=broadcast&amp;plan=1&amp;id='+encodeURIComponent(boot.id)+'">Campaign plan</a></div>';
+let renderId=0;
+function message(text){$('#toast').textContent=text;$('#toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('#toast').hidden=true,2500)}
+function campaign(){
+
+ app.innerHTML='<main id="campaign"><div class="bar"><div><small>Campaign plan</small><h1>'+esc(boot.name)+'</h1></div>'+navigation+'</div>'+
+ '<div class="summary"><div>Campaign budget<b>'+money(boot.budget)+'</b></div><div>Regions<b>'+regionNames.size+'</b></div><div>Markets<b>'+boot.markets.length+'</b></div><div>Flight<b>'+flight(boot)+'</b></div></div>'+
+ '<div class="bar"><h2>Regions</h2><small>Choose a region to open Negotiations.</small></div><div style="overflow:auto"><table class="campaignTable regions"><thead><tr><th class="left">Region</th><th>Markets</th><th></th></tr></thead><tbody>'+
+ [...regionNames].map(([g,title])=>{
+ const ms=markets.filter(m=>m.region===g);
+ return '<tr><td class="left">'+esc(title)+'</td><td>'+boot.markets.filter(m=>m.region===g).length+'</td><td>'+(ms.length?'<a class="btn" href="#'+g+'/0">Open region '+next+'</a>':'Unavailable')+'</td></tr>'
+ }).join('')+'</tbody></table></div><h2>Markets</h2>'+
+ (!boot.markets.length?'<p>Use Campaign plan to set up markets.</p>':'')+
+ '<div style="overflow:auto"><table class="campaignTable marketList"><thead><tr><th class="left">Market</th><th>Region</th><th>Flight</th><th>Budget</th><th>Order</th></tr></thead><tbody>'+
+ boot.markets.map(m=>'<tr><td class="left">'+('<a href="#'+m.region+'/0/'+m.id+'">'+esc(m.title)+'</a>')+'</td><td>'+esc(regionName(m.region))+'</td><td>'+flight(m)+'</td><td>'+(m.shared?'Shared with '+esc(m.shared):money(m.budget))+'</td><td>'+('<a href="#'+m.region+'/2/'+m.id+'">View order</a>')+'</td></tr>').join('')+'</tbody></table></div></main>';
+}
+const options=(values,active)=>values.map(v=>'<option '+(v===active?'selected':'')+'>'+esc(v)+'</option>').join('');
+async function render(){
+ const current=++renderId;
+ closeMetricFilters();
+ $('#toast').hidden=true;
+ const [reg,p,jump]=location.hash.slice(1).split('/');
+ disposeOrder();resizeWatch?.disconnect();
+ if(!regions.includes(reg)){region='';campaign();return}
+ if(region!==reg){clearViewSettings();region=reg;schedMedia=new Set(channels);chosen=new Set(roster().map(m=>m.id));collapsed.clear();status='All';query='';group='Market'}
+
+ phase=Number(p)||0;if(!phases[phase])phase=0;
+ app.innerHTML='<header class="head"><div class="home"><a href="#campaign" title="Back to campaign plan">'+esc(boot.name)+'</a><span> / </span><select id="region" aria-label="Choose region">'+regions.map(g=>'<option value="'+g+'" '+(g===region?'selected':'')+'>'+esc(regionName(g))+'</option>').join('')+'</select></div>'+
+ '<nav class="phases" aria-label="Campaign phases">'+phases.map((s,i)=>'<a href="#'+region+'/'+i+'" '+(phase===i?'aria-current="page"':'')+'><i>'+(i+1)+'</i>'+s+'</a>').join('')+'</nav>'+navigation+'</header>'+
+ (!phase?'<main class="pane negotiations" aria-label="Negotiations"></main>':'<main></main>');
+ $('#region').onchange=e=>location.hash=e.target.value+'/'+phase;
+ if(phase){
+  $('main').innerHTML='<p class="empty" role="status">Loading schedule…</p>';
+  try{await loadSchedule()}catch(error){
+   if(current===renderId)$('main').textContent=error.message;
+   return;
+  }
+  if(current!==renderId)return;
+ }else void loadOffers();
+ if(phase===1){schedule(jump);if(findRow)showLine(byId.get(findRow));findRow='';return}
+ if(phase===2){schedule(jump);return}
+ if(jump&&roster().some(m=>m.id===jump)){chosen.add(jump);focusMarket=jump;collapsed.clear()}
+ negotiations();
+ if(findRow){const el=$('[data-item="'+findRow+'"]');el?.scrollIntoView({block:'center'});el?.querySelector('[data-act=editDeal]')?.focus({preventScroll:true});findRow=''}
+ if(jump)document.getElementById('m-'+jump)?.scrollIntoView({block:'start'});
+}
+// Work in cents. Use the original paid and audience figures before rounding the result.
+function matchPriorCPM(r){
+ if(digital(r))return null;
+ const audience=r.submitted??r.imps;
+ if(!(audience>0))return null;
+ const price=r.paid>0&&r.prior>0?Math.round(r.paid*audience/r.prior):
+  r.paidCPM>0?Math.round(r.paidCPM*audience/1000):null;
+ return price>0?price:null;
+}
+function comparison(r){
+ const metric=(a,b)=>'<span><small>'+a+'</small>'+b+'</span>';
+ if(digital(r)){
+  const f=phase&&line(r).on?facts(r):null;
+  const media=f?f.gross??f.net:r.amount;
+  return '<div class="metrics digital"><div class="paid">'+metric(boot.year+' media',money(media))+metric('Fee',money(f?f.fee:r.fee))+
+   '</div><div class="quoted">'+metric(f?'Order total':'Quoted total',money(f?f.total:r.quote))+
+   metric('Impressions',num(f?f.imps:r.imps))+metric('Media CPM',money(f?f.planned:r.cpm))+'</div></div>';
+ }
+ const useOrder=phase&&!fixed(r)&&!r.key&&r.quote==null&&r.order?.rate!=null;
+ const trio=(title,rate,n,c)=>metric(title,money(rate))+metric('Imps/spot',num(n))+metric('CPM',money(c));
+ const match=matchPriorCPM(r);
+ const explanation=match==null?'Prior CPM or current impressions unavailable':'Rate per spot at the '+(boot.year-1)+' CPM, using '+boot.year+' impressions';
+ const target='<span class="matchPrice" title="'+explanation+'"><small>Match ’'+String(boot.year-1).slice(-2)+' CPM</small>'+money(match)+'</span>';
+ return '<div class="metrics broadcast"><div class="paid">'+trio(''+(boot.year-1)+' paid',r.paid,r.prior,r.paidCPM)+'</div><div class="quoted">'+(useOrder?trio('Original rate',r.order.rate,r.order.audience,r.order.originalCpm):trio(''+boot.year+' quote',r.quote,r.submitted,r.cpm))+'</div><div class="delta">'+metric('Δ / spot',deltaHTML(delta(r.quote,r.paid)))+metric('Δ CPM',deltaHTML(delta(r.cpm,r.paidCPM),delta(r.quote,r.paid)>0))+target+'</div></div>';
+}
+function deal(r,editing=false,notesOnly=!!r.notesOnly||!r.key||!!(phase&&orderLocked(r.m))){
+ if(!noteSource(r).key)return '<div class="deal dealSummary"><span>Saved placement</span><button data-act="detail">Details</button>'+orderAction(r)+'</div>';
+ const saved=records[r.id],draft=drafts[r.id];
+ const suggestion=matchPriorCPM(r);
+ const initial=saved?.rate??suggestion??r.sheetRate;
+ const rate=draft?.value??(initial!=null?decimal(initial/100):'');
+ const note=draft?.note??placementNote(r);
+ const label=digital(r)?'flight total':'rate';
+ const nameForEdit=esc((notesOnly?'Edit note':'Edit note and negotiated '+label)+' for '+name(r));
+ if(!editing){
+  const preview=note?'<div class="noteBox"><span class="noteText" title="'+esc(note)+'">'+esc(note)+'</span><button type="button" class="moreNote" data-act="moreNote" aria-expanded="false" aria-label="Expand negotiation note">More</button></div>':
+   '<div class="noteBox"><button type="button" class="startNote" data-act="addNote" aria-label="Add note for '+esc(name(r))+'">Add note</button></div>';
+  const price=draft?'Unsaved':saved?money(saved.rate):'—';
+  return '<div class="deal dealSummary">'+preview+
+   '<span class="dealPrice">'+(notesOnly&&!saved?.rate?'':'Negotiated <b>'+price+'</b>')+'</span>'+
+   '<span class="placementActions"><button data-act="detail" aria-label="Details for '+esc(name(r))+'" title="Placement details">Details</button>'+
+   '<button class="editDeal" data-act="editDeal" aria-label="'+nameForEdit+'" title="'+nameForEdit+'">Edit</button></span>'+
+   (phase?orderAction(r):'')+'</div>';
+ }
+ const locked=saved?.approved&&Math.round(Number(rate)*100)===saved.rate;
+ const canSave=draft?!!(draft.rateEdited&&rate.trim()||note.trim()||saved?.note):!notesOnly&&!!rate&&saved?.rate==null;
+ return '<div class="deal dealEditor"><div class="noteBox"><textarea aria-label="Negotiation note" maxlength="5000" rows="1" placeholder="Add note">'+esc(note)+'</textarea><button type="button" class="moreNote" data-act="moreNote" aria-expanded="false" aria-label="Expand negotiation note">More</button></div>'+
+ (notesOnly?'<span class="dealPrice"></span>':'<label class="negotiatedField"><b>Negotiated<span class="rateUnit"> '+label+'</span></b><em>$</em><input aria-label="Negotiated '+label+'" inputmode="decimal" autocomplete="off" value="'+esc(rate)+'"></label>')+
+ '<span class="dealActions"><button data-act="cancelDeal">Cancel</button><button data-act="save" '+(canSave?'':'disabled')+'>Save</button>'+
+ (notesOnly?'':'<button data-act="approve" title="Approve this price for scheduling" class="approve '+(locked?'locked':'')+'" '+(locked||!rate?'disabled':'')+'>'+(locked?'Approved':'Approve')+'</button>')+'</span></div>';
+}
+function record(r,mode){
+ const picker=mode==='picker';
+ const meta=[typeof r.rank==='number'?'#'+r.rank:r.rank,r.m.title,r.media,r.rep,r.firm,r.dates].filter(Boolean).join(' · ');
+ const check=phase===0?'<button class="pick" data-act="pick" role="checkbox" aria-checked="'+considered.has(r.id)+'" title="Consider in Make schedule." aria-label="Consider '+esc(name(r))+' for Make schedule">'+(considered.has(r.id)?'✓':'')+'</button>':'';
+ const onOrder=phase>0&&line(r).on;
+ const current=currentMetrics(r);
+ const usedRate=current.rate,usedCPM=current.cpm;
+ const stats=digital(r)?'<div><small>'+(onOrder?'Order total':'Flight total')+'</small>'+money(usedRate)+'</div>':
+  '<div><small>Audience</small>'+num(current.audience)+'</div><div><small>'+(onOrder?'Order rate':'Rate')+'</small>'+(phase&&fixed(r)?spotRates(r):money(usedRate))+'</div><div><small>CPM</small>'+money(usedCPM)+'</div>';
+ return '<article class="record'+(digital(r)?' digitalRow':'')+(onOrder?' ordered':'')+'" data-item="'+r.id+'"><div class="meta">'+check+'<span class="who" title="'+esc(meta)+'">'+esc(meta)+'</span>'+
+ placementPills(r)+'</div>'+
+ '<div class="rowtop"><div class="left" title="'+esc(name(r)+' · '+timing(r))+'"><b class="ellipsis">'+esc(name(r))+'</b><small class="ellipsis">'+esc(timing(r))+'</small></div>'+
+ stats+'</div>'+
+ (phase===2?spotStrip(r,picker||!onOrder||orderLocked(r.m)):'')+comparison(r)+
+ (picker?pickerActions(r):deal(r))+'</article>';
+}
+const views=['All','Saved','In negotiation','Approved'];
+const byStatus=r=>records[r.id]?.rate==null?0:records[r.id].approved?3:2;
+const matchesStatus=(r,view=views.indexOf(status))=>view===0||(view===1?hasSaved(noteSource(r).id):byStatus(noteSource(r))===view);
+function matchesSearch(r,term=query.trim().toLowerCase()){
+ return !term||[r.station,r.show,r.rep,r.firm,timing(r),r.m.title].join(' ').toLowerCase().includes(term);
+}
+function negotiations(){
+ $('.negotiations').innerHTML='<div class="filters"><div class="views" role="group" aria-label="Rate status"></div>'+
+ '<div class="foldAll" role="group" aria-label="Open or close all groups"><button data-act="openAll" aria-controls="list">Open all</button><button data-act="closeAll" aria-controls="list">Close all</button></div>'+
+ '<div class="selectors"><input id="query" type="search" aria-label="Search placements" placeholder="Search" value="'+esc(query)+'"><button class="btn" data-act="markets" id="markets"></button><details class="mediaChoices" id="schedMedia">'+mediaControls()+'</details><label>Group by <select aria-label="Group by" id="group">'+options(['Market','Rep','Rep firm','Channel','Station'],group)+'</select></label></div></div>'+
+ '<div id="list" class="scroll" tabindex="0" aria-label="Regional placements"></div><div class="foot"><select id="scope" aria-label="Placement sources">'+options(['Shortlist','Combined','Checked'],scope)+'</select><span class="totals"></span><button data-act="clear">Clear filters</button><a href="#'+region+'/1">Make schedule '+next+'</a></div>';
+ $('#scope').onchange=e=>{scope=e.target.value;collapsed.clear();list(true)};
+ $('#query').oninput=e=>{query=e.target.value;list(true)};
+ $('#group').onchange=e=>{group=e.target.value;clearViewSettings();collapsed.clear();list(true)};
+ bindMetricTools();
+ list(true);
+}
+function matchingPlacements(){
+ const term=query.trim().toLowerCase();
+ return regionRows().filter(r=>chosen.has(r.m.id)&&matchMedia(r)&&matchesSearch(r,term));
+}
+function updateNegotiationCounts(matches){
+ const visible=matches.filter(matchesMetrics);
+ const counts=views.map((_,i)=>visible.filter(r=>matchesStatus(r,i)).length);
+ const buttons=$$('.views [data-view]');
+ if(!buttons.length){
+  $('.views').innerHTML=views.map((v,i)=>'<button data-act="view" data-view="'+v+'">'+v+' <b>'+counts[i]+'</b></button>').join('');
+ }else{
+  buttons.forEach((button,i)=>button.querySelector('b').textContent=counts[i]);
+ }
+ for(const button of $$('.views [data-view]'))button.setAttribute('aria-pressed',String(status===button.dataset.view));
+ $('.totals').textContent=regionName(region)+' region · '+saved().length+' saved · '+approved().length+' approved';
+}
+function list(reset=false,changedHeader=null){
+ if(!changedHeader)closeMetricFilters();
+ const area=$('#list'),y=area.scrollTop,term=query.trim().toLowerCase();
+ const matches=matchingPlacements();
+ updateNegotiationCounts(matches);
+ $('#markets').innerHTML=filter+' Markets '+chosen.size+'/'+roster().length;
+ const groups=new Map();
+ if(group==='Market'&&status==='All'&&!term&&schedMedia.size===channels.length){
+  for(const m of roster())if(chosen.has(m.id))groups.set(m.title,[]);
+ }
+ const view=views.indexOf(status);
+ for(const r of matches){
+  if(!matchesStatus(r,view))continue;
+  const key=metricGroup(r);
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push(r);
+ }
+ const sections=[...groups];
+ if(group!=='Market')sections.sort(([a],[b])=>a.localeCompare(b));
+ function renderSection([key,base]){
+  const closed=collapsed.has(key),m=group==='Market'&&roster().find(m=>m.title===key);
+  const settings=metricSettings(key);
+  const items=base.filter(matchesMetrics);
+  const header=metricHeader(key,base.length,items.length,items.filter(r=>hasSaved(r.id)).length,closed,settings);
+  const notice=m&&!m.loaded&&!m.notice?'Loading quotes…':m?.notice;
+  const empty=base.length?'No matches in this range. <button data-act="metricClear">Clear ranges</button>':'No placements available.';
+  return '<section'+(m?' id="m-'+m.id+'"':'')+'>'+header+(notice?'<div class="extra">'+esc(notice)+'</div>':'')+
+   (closed?'':mediaBlocks(items,settings)||'<div class="empty">'+empty+'</div>')+'</section>';
+ }
+ // Leave unrelated markets and their open editors in place.
+ const key=changedHeader?.dataset.key;
+ if(changedHeader&&groups.has(key)){
+  changedHeader.parentElement.outerHTML=renderSection([key,groups.get(key)]);
+ }else{
+  area.innerHTML=sections.map(renderSection).join('')||'<div class="empty">No matching placements. <button data-act="clear">Clear filters</button></div>';
+ }
+ for(const header of area.querySelectorAll('.group'))showSort(header);
+ $('[data-act=openAll]').disabled=!sections.some(([k])=>collapsed.has(k));
+ $('[data-act=closeAll]').disabled=!sections.some(([k])=>!collapsed.has(k));
+ $('.foot [data-act=clear]').hidden=![...metricViews.values()].some(view=>Object.keys(view.ranges).length)&&chosen.size===roster().length&&!term&&schedMedia.size===channels.length&&status==='All';
+ area.scrollTop=reset?0:y;
+}
+// When the last editor shrinks, keep just enough space below it to prevent
+// the browser clamping scrollTop. Release that space as soon as it is offscreen.
+function releaseEditorSpace(){
+ if(this.scrollTop+this.clientHeight<=this.scrollHeight-parseFloat(this.style.paddingBottom)){
+  this.style.paddingBottom='';
+  this.removeEventListener('scroll',releaseEditorSpace);
+ }
+}
+// Never rebuild, filter or sort the list in response to an inline edit.
+function finishInlineDeal(card,r,approved=false){
+ const scroller=card.closest('.scroll'),top=card.getBoundingClientRect().top;
+ const meta=card.querySelector('.meta');
+ meta.querySelectorAll('.readiness,.state').forEach(pill=>pill.remove());
+ meta.insertAdjacentHTML('beforeend',placementPills(r));
+ const expanded=card.querySelector('.noteBox.expanded');
+ card.querySelector('.deal').outerHTML=deal(r);
+ if(expanded)card.querySelector('.moreNote')?.click();
+ if(approved){
+  const template=document.createElement('template');
+  template.innerHTML=record(r);
+  card.querySelector('.rowtop').replaceWith(template.content.querySelector('.rowtop'));
+  card.querySelector('.metrics').outerHTML=comparison(r);
+  if(phase)updateOrder(r,false);
+ }
+ if(!phase){
+  updateNegotiationCounts(matchingPlacements());
+  const section=card.closest('section');
+  const count=section.querySelector('.marketFold small+small');
+  const items=section.querySelectorAll('article[data-item]');
+  if(count)count.textContent=Array.from(items).filter(el=>hasSaved(el.dataset.item)).length+' saved';
+ }else if(phase===2&&!approved)orderControls(r.m);
+ card.querySelector('.editDeal')?.focus({preventScroll:true});
+ const desired=scroller.scrollTop+card.getBoundingClientRect().top-top;
+ const gap=Math.ceil(desired+scroller.clientHeight-scroller.scrollHeight);
+ if(gap>0){
+  scroller.style.paddingBottom=((parseFloat(scroller.style.paddingBottom)||0)+gap)+'px';
+  scroller.addEventListener('scroll',releaseEditorSpace);
+ }
+ scroller.scrollTop=desired;
+}
+// Redraw only the note, including other visible flights for this placement.
+function refreshSharedNote(source,original){
+ for(const item of pool(source.m)){
+  if(noteSource(item)!==source)continue;
+  const card=$('#selectedList [data-item="'+item.id+'"],#list [data-item="'+item.id+'"]');
+  if(card&&card!==original&&!card.querySelector('.dealEditor'))card.querySelector('.deal').outerHTML=deal(item);
+  const cellEl=$('#orderScroll tr[data-order="'+item.id+'"] [data-k="orderNote"]');
+  if(cellEl)cellEl.innerHTML=cell('orderNote',item,facts(item));
+ }
+}
+async function persistDecision(source,values){
+ source.saving=true;
+ try{
+  const result=await sendRequest('/campaign/region?'+new URLSearchParams({campaignId:boot.id,negotiation:1}),
+   {market:source.m.id,key:source.key,...values});
+  rememberDecision(source,result);
+  if(!phase&&region===source.m.region)focusMarket=source.m.id;
+  return result;
+ }finally{source.saving=false}
+}
+async function write(r,approve,original){
+ const editor=original?.querySelector('.dealEditor');
+ if(!editor)return;
+ const source=noteSource(r);
+ const value=editor.querySelector('input')?.value.trim()||'',note=editor.querySelector('textarea').value;
+ // Don't submit a suggested or previously approved price with a note-only edit.
+ const noteOnly=!approve&&(!value||(drafts[r.id]&&!drafts[r.id].rateEdited));
+ if(!noteOnly&&(!/^\d+(\.\d{1,2})?$/.test(value)||Number(value)<=0||Number(value)>1000000000))return message('Enter a positive rate with up to two decimal places.');
+ if(noteOnly&&!note.trim()&&!placementNote(r))return message('Enter a note or a rate.');
+ if(!source.key||source.saving)return;
+ editor.inert=true;
+ try{
+  const result=await persistDecision(source,{version:records[source.id]?.version??0,rate:noteOnly?undefined:Math.round(Number(value)*100),note,approve});
+  delete drafts[r.id];
+  if(original.isConnected){
+   if(original.id==='orderEditor')orderViewer.finishRate(r,approve);
+   else finishInlineDeal(original,r,approve);
+  }else if(approve&&phase&&focusMarket===r.m.id&&$('#selectedList'))updateOrder(source);
+  refreshSharedNote(source,original);
+  message(noteOnly?'Note saved.':approve?'Approved for scheduling at '+money(result.approved_rate)+'.':'Negotiation saved.');
+ }catch(error){message(error.message)}
+ finally{editor.inert=false}
+}
+function filters(){
+ modal.className='';
+ modal.innerHTML='<div class="bar"><h2>Filter markets</h2><button aria-label="Close" data-act="cancel">'+cross+'</button></div><div class="bar"><small>Choose markets to include in this list.</small><input type="search" placeholder="Search markets" aria-label="Search markets"><button data-act="all">Select all</button><button data-act="none">Clear</button></div><div class="choices">'+roster().map(m=>'<label><input type="checkbox" value="'+m.id+'" '+(chosen.has(m.id)?'checked':'')+'>'+esc(m.title)+'<small>'+(phase?scheduleRows(m).length:scope==='Combined'?offersFor(m).length:m.rows.length)+'</small></label>').join('')+'</div><div class="bar"><button data-act="cancel">Cancel</button><button class="primary" data-act="apply">Apply filters</button></div>';
+ modal.showModal();
+ $('#modal input[type=search]').oninput=e=>$$('.choices label').forEach(l=>l.hidden=!l.textContent.toLowerCase().includes(e.target.value.toLowerCase()));
+}
+document.addEventListener('focusout',e=>{
+ const input=e.target;
+ if(!input.matches('.deal input')||!/^\$?\d+\.00$/.test(input.value.trim()))return;
+ const draft=drafts[input.closest('[data-item]').dataset.item];
+ if(draft)draft.value=input.value=input.value.trim().slice(0,-3);
+});
+document.addEventListener('input',e=>{
+ const el=e.target,card=el.closest('[data-item],[data-order]');
+ if(!card)return;
+ const r=byId.get(card.dataset.item||card.dataset.order);
+ if(phase&&orderLocked(r.m)&&!el.matches('.dealEditor textarea'))return;
+ if(el.hasAttribute('data-count')){changeSpots(el,card,r);return}
+ if(!el.closest('.deal'))return;
+ const value=card.querySelector('.dealEditor input')?.value||'',note=card.querySelector('textarea').value;
+ const saved=records[noteSource(r).id];
+ drafts[r.id]={value,note,rateEdited:el.matches('input')||!!drafts[r.id]?.rateEdited};
+ if(phase===2)orderControls(r.m);
+ card.querySelector('[data-act=save]').disabled=!(drafts[r.id].rateEdited&&value.trim()||note.trim()||saved?.note);
+ const locked=!!saved?.approved&&Math.round(Number(value)*100)===saved.rate;
+ const b=card.querySelector('[data-act=approve]');
+ if(b){b.disabled=locked||!(Number(value)>0);b.textContent=locked?'Approved':'Approve';b.classList.toggle('locked',locked)}
+ const state=card.querySelector('.state');
+ if(state&&drafts[r.id].rateEdited&&!state.classList.contains('pending')){
+  if(r.readiness?.kind!=='review')card.querySelector('.readiness')?.remove();
+  state.outerHTML=decisionPill(r);
+ }
+});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&e.target.closest('.dealEditor')){
+  e.preventDefault();e.target.closest('.dealEditor').querySelector('[data-act=cancelDeal]').click();
+ }
+});
+document.addEventListener('click',e=>{
+ const btn=e.target.closest('[data-act]');
+ if(!btn)return;
+ const {act,market,side}=btn.dataset,card=btn.closest('[data-item]'),r=byId.get(card?.dataset.item||btn.closest('[data-order]')?.dataset.order);
+ if(phase&&r&&orderLocked(r.m)&&['approve','pick'].includes(act))return;
+ scheduleClick(btn,act,r,market);
+ if(act==='editDeal'||act==='addNote'){
+  if(phase===2)orderViewer.closeEditor();
+  const expanded=!!card.querySelector('.noteBox.expanded');
+  btn.closest('.deal').outerHTML=deal(r,true);
+  if(expanded)card.querySelector('.moreNote').click();
+  const amount=card.querySelector('.dealEditor input');
+  if(!amount||btn.classList.contains('startNote'))card.querySelector('.dealEditor textarea').focus({preventScroll:true});
+  else{amount.focus({preventScroll:true});amount.select()}
+ }
+ if(act==='cancelDeal'){
+  delete drafts[r.id];
+  if(card.id==='orderEditor')orderViewer.finishRate(r);
+  else finishInlineDeal(card,r);
+ }
+ if(act==='moreNote'){
+  const open=btn.parentElement.classList.toggle('expanded');
+  btn.textContent=open?'Less':'More';btn.setAttribute('aria-expanded',String(open));
+  btn.setAttribute('aria-label',(open?'Collapse':'Expand')+' negotiation note');
+ }
+ if(act==='finishLine')orderViewer.closeEditor();
+ if(act==='markets')filters();
+ if(act==='cancel')modal.close();
+ if(act==='all'||act==='none')for(const input of $$('.choices label:not([hidden]) input'))input.checked=act==='all';
+ if(act==='apply'){chosen=new Set($$('.choices :checked').map(x=>x.value));modal.close();collapsed.clear();if(phase)schedule();else list(true)}
+ if(act==='clear'){clearViewSettings();collapsed.clear();chosen=new Set(roster().map(m=>m.id));schedMedia=new Set(channels);status='All';query='';negotiations()}
+ if(act==='view'){status=btn.dataset.view;collapsed.clear();list(true)}
+ if(act==='fold'){
+  const key=btn.dataset.key;
+  if(collapsed.has(key))collapsed.delete(key);else collapsed.add(key);
+  const header=btn.closest('.group');
+  list(false,header);
+  $$('#list .marketFold').find(b=>b.dataset.key===key)?.focus({preventScroll:true});
+ }
+ if(act==='openAll'||act==='closeAll'){
+  if(act==='openAll')collapsed.clear();
+  else for(const b of $$('#list .group'))collapsed.add(b.dataset.key);
+  list(true);
+ }
+ if(act==='pick'){
+  if(considered.has(r.id))considered.delete(r.id);else considered.add(r.id);
+  picksHidden=false;
+  if(considered.has(r.id))focusMarket=r.m.id;
+  message(considered.has(r.id)?'Selected for consideration.':'Removed from consideration.');
+  if(scope==='Checked')list();
+  else{
+   btn.setAttribute('aria-checked',String(considered.has(r.id)));
+   btn.textContent=considered.has(r.id)?'✓':'';
+  }
+ }
+ if(act==='save'||act==='approve')write(r,act==='approve',card);
+});
+startWorkbook();
+</script>
+</html>

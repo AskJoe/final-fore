@@ -8,11 +8,11 @@ import {orderTime} from './order-time';
 import {verifiedInputs,type BuyingPolicy,type OrderInputScope} from './verified-inputs';
 
 export async function publishedBroadcastQuotes(
-  member:OrderRuntime['supabase'],directory:Directory,scope:OrderInputScope,media:'TV'|'Radio',rowId:string,
+  member:OrderRuntime['supabase'],directory:Directory,scope:OrderInputScope,media:'TV'|'Radio',rowId:string,campaignFlight?:Pick<OrderDocument,'start'|'end'>,
 ) {
   const load=marketQuoteLoader(member,AbortSignal.timeout(20_000),rowId);
   const page=await broadcastOrderResearch(directory,{
-    ...scope,workflow:'broadcast',sheet:media==='TV'?'tv':'radio',page:1,q:'',
+    ...scope,campaignFlight,workflow:'broadcast',sheet:media==='TV'?'tv':'radio',page:1,q:'',
   },load,undefined,true);
   return page.rows.filter(row=>row.id===rowId).flatMap(row=>row.periods?.map(period=>period.line)??(row.line?[row.line]:[]));
 }
@@ -53,6 +53,7 @@ export async function verifyChangedOrderInputs(
   db:OrderRuntime['admin'],member:OrderRuntime['supabase'],directory:Directory,
   scope:{clientId:string;year:number},document:OrderDocument,previous?:OrderDocument,
   readPolicy=(scope:OrderInputScope)=>verifiedInputs(db,scope,'buying-policy').then(result=>result.records[0]?.payload),
+  campaignFlight?:Pick<OrderDocument,'start'|'end'>,
 ) {
   const originals=new Map(previous?.lines.map(line=>[line.id,line]));
   const policies=new Map<string,BuyingPolicy|undefined>();
@@ -92,7 +93,7 @@ export async function verifyChangedOrderInputs(
     }
     const source=line.source?.kind==='broadcast'&&line.source.researchRowId;
     check(source,missing);
-    const quotes=await publishedBroadcastQuotes(member,directory,market,line.media,source);
+    const quotes=await publishedBroadcastQuotes(member,directory,market,line.media,source,campaignFlight);
     const quote=quotes.find(item=>identityFields.every(key=>item[key]===line[key])&&item.source?.id===line.source?.id&&
       item.source?.locator===line.source?.locator&&publishedSpotRate(item)===line.rate&&line.rate!==null&&
       line.start&&line.end&&item.start<=line.start&&item.end>=line.end);

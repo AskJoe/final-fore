@@ -58,6 +58,10 @@ export function broadcastSlotIdentities(catalog:BroadcastSlotCatalog,history:Pai
 
   return {
     revision:catalog.revision,
+    latestOrderRevision(orderId:string) {
+      return catalog.links.reduce((latest,{kind,reference:[id,version]})=>
+        kind==='order'&&id===orderId&&typeof version==='number'?Math.max(latest,version):latest,0);
+    },
     order(line:LineIdentity,version:BroadcastOrderRevision) {
       const {campaignId,orderId,revision}=version;
       return campaignId?resolve('draft',[campaignId,orderId,revision,line.id],line):resolve('order',[orderId,revision,line.id],line);

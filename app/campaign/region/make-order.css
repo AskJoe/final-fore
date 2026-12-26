@@ -1,0 +1,121 @@
+.makeOrder #orderScroller{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;background:white}
+.makeOrder #orderEmpty{text-align:center;padding:20px;color:var(--sub)}
+.makeOrder #zoomFit[aria-pressed=true]{background:white;color:var(--navy)}
+.makeOrder .orderHead{padding-inline:7px}
+.makeOrder #selectedList{scroll-padding-top:30px}
+.makeOrder .spotStrip{width:100%;table-layout:fixed;background:#ffffffcf;border-radius:4px}
+.makeOrder .spotStrip td{padding:3px 1px;text-align:center;font-size:12px;white-space:normal;overflow-wrap:anywhere;border-bottom:0}
+.makeOrder .spotStrip td:last-child{width:31%;border:0}
+.makeOrder .spotStrip small{font-size:10.5px;color:var(--navy);display:block}
+.makeOrder .spotStrip td>div[data-k]{min-height:26px;display:grid;align-items:center}
+.makeOrder .spotStrip .weekEditor{width:100%;padding:5px}
+.makeOrder .spotStrip .weekInputs input{width:100%;min-width:0}
+.makeOrder .spotStrip .weekInputs{white-space:normal}
+.makeOrder #picks .orderHead span{overflow:hidden;text-overflow:ellipsis}
+.makeOrder #picks .orderHead strong{flex-shrink:0}
+@container(max-width:290px){
+ .makeOrder #picks .orderHead span{display:none}
+ .makeOrder .spotStrip small{font-size:10px;line-height:12px}
+ .makeOrder .spotStrip .weekControl button{width:15px}
+ .makeOrder .spotStrip .col-spots input{width:36px}
+ .makeOrder .spotStrip .col-total{font-size:11px}
+ .makeOrder #orders .orderHead{justify-content:center}
+ .makeOrder #orderTitle{display:none}
+}
+@container(max-width:228px){
+ .makeOrder .spotStrip tr:not(.weekDetail){display:grid;grid-template-columns:1fr 1fr}
+ .makeOrder .spotStrip td:last-child{width:auto}
+}
+#orderChoices{overflow:auto;max-height:58dvh;container-type:inline-size}
+#orderChoices .record{grid-template-columns:minmax(0,1fr)}
+#orderChoices .record.ordered{background:#e2f5e9;box-shadow:inset 3px 0 var(--green)}
+#orderChoices .deal{flex-wrap:wrap}
+#orderChoices .noteText{flex:1 1 150px}
+#orderChoices .spotStrip{width:100%;table-layout:fixed;text-align:center}
+#orderChoices .spotStrip td{padding:3px 1px;text-align:center;white-space:normal}
+#orderChoices .spotStrip small{font-size:11px}
+#orderChoices .rowtop .left>*{white-space:normal;overflow-wrap:anywhere}
+#orderChoices .meta{flex-wrap:wrap}
+#orderEditor{padding:7px 9px;background:#edf3f8;border-bottom:1px solid #bbc9d8;max-height:48%;overflow:auto;flex:none}
+#orderEditor .editHead{display:flex;gap:6px;align-items:center;font-size:12px;margin-bottom:4px}
+#orderEditor .editHead strong{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--navy)}
+#orderEditor .editHead .state:empty{display:none}
+#orderEditor .deal{flex-wrap:wrap}
+#orderEditor .noteBox{flex:1 1 100%}
+#orderEditor .deal label{flex:1}
+#orderEditor .deal input{flex:1;width:54px}
+#orderEditor .deal button{padding:4px}
+#orderEditor .spotStrip input[data-count]{background:white;border:1px solid #ced7df;border-radius:4px;text-decoration:none}
+#orderEditor .spotStrip input[data-count]:focus{outline:2px solid var(--pink)}
+#orderEditor .weekInputs{grid-template-columns:repeat(auto-fit,minmax(48px,1fr))}
+#orderEmpty>span{display:flex;align-items:center;justify-content:space-between;padding:8px 0;color:var(--navy);font-weight:650;border-bottom:1px solid var(--line)}
+#orderEmpty .lineAdd{color:var(--pink);text-decoration:underline;text-underline-offset:2px}
+@container(max-width:370px){
+ #orderEditor .deal label span{display:none}
+ #orderEditor .deal{gap:3px;font-size:11px}
+ #orderEditor .editHead{flex-wrap:wrap}
+ #orderEditor .editHead strong{flex-basis:100%}
+}
+#orderControls,.orderActions,.orderIdentity{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
+#orderControls{padding:5px 9px;border-top:1px solid var(--line);font-size:12px;background:#fafbfd;justify-content:space-between;color:var(--navy)}
+.orderIdentity span{color:var(--green);font-weight:600}
+.orderIdentity .dirtyStatus{color:#865300}
+.orderIdentity .sentStatus{background:#dff2e9;padding:3px 7px;border-radius:4px}
+.orderActions button{font-size:12px}
+.orderActions button:not(.primary):not(.btn){color:#1253a2;text-decoration:underline;text-underline-offset:2px}
+.orderActions .btn,.orderActions .primary{padding:4px 9px}
+#orderControls[aria-busy=true]{opacity:.65}
+.confirmSend{padding:14px 15px}
+#orderProgress{color:var(--navy)}
+.makeOrder .spotStrip input[data-count],.makeOrder .spotStrip input[data-count]::placeholder,.makeOrder .weekControl button,.makeOrder [data-act=editOrderRate],.makeOrder .deal .editDeal,.makeOrder .dealEditor input,.makeOrder .weekInputs input{color:#064fa8}
+.makeOrder .spotStrip input[data-count]{text-decoration:underline;text-underline-offset:2px}
+.makeOrder #orderEmpty .lineAdd{color:var(--green)}
+@container(max-width:300px){.makeOrder #orderEditor .editHead strong{flex-basis:100%}}
+/* The three comparison groups align, even inside the narrow split pane. */
+.metrics.broadcast{grid-template-columns:repeat(3,minmax(0,1fr))}
+.metrics.broadcast>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end}
+.metrics.broadcast>div>span{display:block;text-align:right;white-space:normal;min-width:0}
+.metrics.broadcast .matchPrice{color:#104e69}
+.metrics.broadcast .matchPrice small{font-weight:650}
+@container(max-width:585px){
+ .metrics.broadcast{grid-template-columns:minmax(0,1fr)}
+}
+@container(min-width:239px) and (max-width:460px){
+ #selectedList .metrics.broadcast .delta{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .metrics.broadcast>div>span>span{display:block}
+ .metrics.broadcast .matchPrice small{font-size:10px}
+}
+@container(max-width:238px){
+ .metrics.broadcast>div,#selectedList .metrics.broadcast>div{display:flex;flex-direction:column;align-items:stretch}
+ .metrics.broadcast>div>span,#selectedList .metrics.broadcast>div>span{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap}
+}
+.deal.dealEditor label.negotiatedField,#selectedList .dealEditor label.negotiatedField,#orderEditor .dealEditor label.negotiatedField{
+ display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:0;align-items:center;
+ background:white;min-width:0;max-width:100%;flex:1 1 186px;padding:0 5px;overflow:hidden
+}
+.negotiatedField b{font-size:11px;font-weight:550;color:var(--sub);padding-right:9px}
+.negotiatedField em{font-size:12px;color:#064fa8;font-style:normal;font-weight:600}
+.deal.dealEditor label.negotiatedField input,#selectedList .dealEditor label.negotiatedField input,#orderEditor .dealEditor label.negotiatedField input{
+ color:#064fa8;text-align:left;min-width:0;width:100%;margin:0;padding:4px 1px;outline:0;border:0;border-radius:0
+}
+.negotiatedField:focus-within{outline:2px solid #1769ab;outline-offset:-1px}
+@container(max-width:398px){
+ .dealEditor .noteBox,#selectedList .dealEditor .noteBox,#orderEditor .dealEditor .noteBox{flex-basis:100%}
+ .deal.dealEditor label.negotiatedField,#selectedList .dealEditor label.negotiatedField,#orderEditor .dealEditor label.negotiatedField{flex-basis:100%}
+}
+@container(max-width:221px){
+ .deal.dealEditor label.negotiatedField,#selectedList .dealEditor label.negotiatedField,#orderEditor .dealEditor label.negotiatedField{grid-template-columns:auto minmax(0,1fr)}
+ .negotiatedField b{grid-column:1/-1;white-space:normal}
+}
+#orderDetails,#sentForm{display:grid;gap:12px;padding:12px}
+#orderDetails label,#sentForm label{display:grid;grid-template-columns:110px minmax(0,1fr);align-items:center;font-weight:600}
+#orderDetails input,#sentForm input{width:100%;min-width:0}
+#orderControls .orderActions{flex-wrap:wrap}
+#campaign .campaignLinks a,.head .campaignLinks a{margin-inline:6px}
+.orderTable [data-act=add]{color:#08664c}
+.orderTable .removeLine{color:#bd1429}
+.orderTable [data-count]{color:#0758b2}
+
+.home{min-width:0;max-width:100%}
+.home a,#region{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:680px){.campaignLinks{gap:2px}.home{max-width:65%}}

@@ -416,3 +416,112 @@ select,.rFilters input,.applyLine input{border:1px solid #d7d3db;border-radius:6
 .proposal-research #views,.proposal-research #paneDivider,.proposal-research #previewPane {display:none}
 
 .proposal-current .heat-map-header {display:none}
+
+/* Keep the current order metrics aligned with the sort controls. */
+#list .compactOffer{padding-block:5px;row-gap:4px;font-size:12px;color:var(--ink)}
+.compactOffer .program{gap:0;line-height:16px}
+.compactOffer .program b,.compactOffer .whenHeat small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.compactOffer .whenHeat small{flex:0 1 auto;font-size:11px}
+.compactOffer .timeBands{max-height:14px}
+.compactOffer .star{min-height:24px}
+.compactOffer .num{font-size:12px}
+.rateComparison,.offerTools{grid-column:1/-1;min-width:0}
+.rateComparison{display:grid;grid-template-columns:3fr 3fr 2fr;line-height:16px;color:#1f324a}
+.rateComparison>div{display:grid;grid-template-columns:1.1fr 1fr .9fr;padding:3px 5px;gap:3px;min-width:0}
+.rateComparison .paid{background:#e7f1fb;border-radius:5px 0 0 5px}
+.rateComparison .quoted{background:#e4f4e9;color:#163e30}
+.rateComparison .changes{grid-template-columns:repeat(2,1fr);background:#f0f1f4;border-radius:0 5px 5px 0}
+.rateComparison span{text-align:right;white-space:nowrap;min-width:0}
+.rateComparison small,.rateComparison strong{display:block;color:inherit}
+.rateComparison small{font-size:10.5px;font-weight:500;line-height:13px}
+.rateComparison strong{font-size:12px;font-weight:620}
+.offerTools,.deal,.dealRate{display:flex;align-items:center;gap:7px;min-width:0}
+.offerTools .link{font-size:11.5px}
+.offerTools .frequency{font-size:11px}
+.deal{flex:1}
+.deal textarea,.dealRate{height:27px;border:1px solid #c5c5cf;border-radius:5px;background:white}
+.deal textarea{flex:1;min-width:0;resize:none;color:var(--ink);font:12px/17px var(--font);padding:4px 6px;white-space:pre;overflow:hidden}
+.deal textarea:focus{height:67px;margin-top:-40px;position:relative;z-index:1;overflow:auto;white-space:pre-wrap;outline:2px solid #177ab5}
+.dealRate{position:relative;gap:3px;padding:0 5px;color:var(--sub);white-space:nowrap;font-size:11px}
+.dealRate b{font-weight:600;color:var(--ink)}
+.dealRate:focus-within{outline:2px solid #177ab5}
+.dealRate input{font-weight:600;outline:none;color:var(--ink);border:0;cursor:text;width:72px;font-size:12px;text-align:right;padding:0}
+.dealRate input::placeholder{font-size:10px;font-weight:450}
+.deal button{height:27px;font-size:11.5px}
+.deal .confirmRate[data-approved=true]{opacity:1;color:#145640;background:#d8f1e5}
+.dealRate:has(input:placeholder-shown:not([placeholder="0.00"])) b{display:none}
+.deal .confirmRate{min-width:70px;padding:0 8px;color:white;background:#14644e;border-radius:5px}
+.deal .confirmRate:hover:not(:disabled){color:white;background:#0b4e3b}
+.dealMessage{display:flex;align-items:center;justify-content:space-between;position:absolute;inset:auto 8px 36px;min-height:36px;background:#ffede7;color:#832f13;font-size:12px;line-height:15px;padding:3px 8px;z-index:2}
+.dealMessage button{width:24px;font-size:18px}
+@container (max-width:550px){
+ .rateComparison>div{padding-inline:3px;gap:1px}
+ .rateComparison small{font-size:10px}
+ .rateComparison strong{font-size:11px}
+ .offerTools,.deal{gap:5px}
+ .dealRate span{font-size:0}
+ .dealRate span::after{content:"Rate";font-size:11px}
+ .dealRate input{width:60px}
+ .deal .confirmRate{min-width:60px;padding-inline:5px}
+}
+@container (max-width:455px){
+ #list .compactOffer{padding-inline:6px}
+ .rateComparison{grid-template-columns:1fr;line-height:14px}
+ .rateComparison>div,.rateComparison .changes{grid-template-columns:1.15fr 1.1fr .9fr;border-radius:0;padding:0 4px;gap:5px}
+ .rateComparison span{display:flex;align-items:baseline;justify-content:end;gap:4px}
+ .rateComparison span:first-child{justify-content:space-between}
+ .rateComparison span:not(:first-child) small{order:2}
+ .rateComparison .changes span:last-child{grid-column:3}
+ .rateComparison small{font-size:10px;line-height:14px}
+ .rateComparison strong{font-size:11px}
+ #list .compactOffer{row-gap:3px;padding-block:4px}
+ .sortColumn button{font-size:10px}
+ .sortColumn [data-sort="audience"] span{font-size:0}
+ .sortColumn [data-sort="audience"] span::after{content:"Imps";font-size:10px}
+ .sortColumn [data-filter]{width:13px}
+ #sort,.compactOffer{grid-template-columns:20px minmax(0,1fr) 17% 13% 15% 16%;padding-inline:6px}
+ .compactOffer .num{font-size:11px}
+ .compactOffer .star svg{width:12px}
+ .offerTools .plan{font-size:0}
+ .offerTools .plan::after{content:"Spots";font-size:11px}
+ .dealRate{padding-inline:3px}
+ .dealRate input{width:54px}
+ .offerTools,.deal{gap:4px}
+ .offerTools .link:not(.plan),.deal button{font-size:11px}
+}
+
+.regionalLink:has([hidden]){display:none}
+.rateComparison .changes .increased strong{color:#b31725;font-weight:750}
+#regionalRates{max-width:1060px;margin:0 auto;container:rates / inline-size;font-size:12px}
+.ratesToolbar,.rateMeta,#ratesList h3{display:flex;align-items:center;gap:10px}
+.ratesToolbar{padding:14px 4px 12px;flex-wrap:wrap}
+.ratesToolbar>div{margin-right:auto}
+.ratesToolbar p,.rateMain small{color:var(--sub);font-weight:450}
+.ratesToolbar p{margin-top:3px}
+.ratesToolbar label{font-weight:600;white-space:nowrap}
+.ratesToolbar select{margin-left:4px;padding:5px 7px;border:1px solid #d3d0db;border-radius:5px;background:white}
+#ratesNotice{color:#832f13;background:#ffede7;padding:6px 10px}
+#ratesList section{border:1px solid var(--line);border-radius:6px;margin-bottom:12px}
+#ratesList h3{font-size:14px;padding:7px 10px;background:var(--soft);border-radius:6px 6px 0 0}
+#ratesList h3 span{font-size:11px;color:var(--sub);font-weight:550}
+.regionalRow{position:relative;padding:3px 10px 4px;display:grid;gap:2px;line-height:14px;grid-template-columns:minmax(0,1fr);border-top:1px solid var(--line)}
+.regionalRow:focus-within{box-shadow:inset 3px 0 var(--action)}
+.rateMeta{line-height:13px;justify-content:space-between;color:var(--sub);font-size:11.5px}
+.rateMeta a{color:inherit;text-decoration:none}
+.rateMeta a:hover{color:var(--action);text-decoration:underline}
+.rateMeta span{color:#14644e;font-weight:650;white-space:nowrap}
+.rateMain{display:grid;grid-template-columns:minmax(0,1fr) 15% 13% 14% 12%;align-items:center;text-align:right;font-weight:620}
+.rateMain>div:first-child{text-align:left}
+.rateMain small,.rateMain b{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.rateMain small{font-size:11px}
+.rateStars{color:#d29c24;font-size:16px}
+.rateStars span{color:#cecedb}
+.ratesEmpty{text-align:center;padding:36px 15px;background:var(--soft);border-radius:6px}
+.ratesEmpty strong{font-size:15px}
+.ratesEmpty p{max-width:390px;color:var(--sub);margin:6px auto 0;line-height:1.5}
+@container rates (max-width:500px){
+ .regionalRow{padding:2px 6px;gap:1px}
+ .rateStars{font-size:12px}
+ .rateMain{font-size:11px;grid-template-columns:minmax(0,1fr) 17% 14% 15% 13%}
+ .rateMain small{font-size:10px}
+}

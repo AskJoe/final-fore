@@ -77,7 +77,7 @@ export async function saveBroadcastChange(campaign:string,market:string,revision
  if(!usesMarketOrderWorkbook((await headers()).get('host'))||campaign!==pilotCampaign)
   return 'Open the saved market order to make this change.';
  const parsed=broadcastChangeSchema.safeParse(input);
- if(!parsed.success)return 'Check the spot counts and dates.';
+ if(!parsed.success)return input?.kind==='negotiation'||input?.kind==='rate'?'Check the rate and note.':'Check the spot counts and dates.';
  const change=parsed.data;
  const {user,supabase}=await requireMember(),db=ordersAdmin(),orders=orderStore(db);
  const {data}=await supabase.from('ff_records').select('payload').eq('id','campaign:'+campaign).single().throwOnError();
@@ -113,9 +113,13 @@ export async function saveBroadcastChange(campaign:string,market:string,revision
   const {records}=await verifiedInputs(db,scope,'broadcast-rate');
   const matches=records.filter(({payload})=>payload.lineId===line.id&&payload.start<=start&&payload.end>=end);
   if(!matches.length||matches.some(({payload})=>payload.rate!==change.rate))
-   return 'The order database has no unambiguous verified negotiated rate for this placement and flight.';
+   return 'No matching verified rate for this placement and flight. Save as a draft or check the rate.';
   next.rate=change.rate;
+  if(change.note!==undefined||line.negotiation)
+   next.negotiation={note:change.note??line.negotiation?.note??'',target:null};
   next.rateApproval={recordId:matches[0].id,originalRate:line.rateApproval?.originalRate??line.rate!,rate:change.rate};
+ }else if(change.kind==='negotiation'){
+  next={...line,negotiation:{note:change.note,target:change.target}};
  }else{
   const schedule=projectBroadcastSchedule(line,order.document,change.spots);
   if(!schedule.line)return schedule.error;

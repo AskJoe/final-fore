@@ -43,6 +43,7 @@ export type OrderLine = {
   spotsPerDay?: number | null;
   spotsPerWeek?: number | null;
   spotAssignments?: SpotAssignments;
+  negotiation?: {note:string;target:number|null};
   rateApproval?: {recordId:string;originalRate:number;rate:number};
   audience?: number | null;
   cpm?: number | null;
@@ -288,6 +289,14 @@ export function cleanOrderDocument(raw: unknown, scope: { marketIds: string[]; w
       check(originalRate!==null&&approvedRate!==null&&approvedRate===rate&&media!=='Digital','Invalid rate approval.');
       rateApproval={recordId:approval.recordId,originalRate,rate:approvedRate};
     }
+    let negotiation:OrderLine['negotiation'];
+    if(line.negotiation!==undefined){
+      const draft=line.negotiation;
+      check(media!=='Digital'&&object(draft),'Invalid broadcast negotiation.');
+      const target=integer(draft.target,'proposed rate',100_000_000_000);
+      check(target===null||target>0,'Enter a positive proposed rate.');
+      negotiation={note:exactSourceText(draft.note,'negotiation note',5000),target};
+    }
     const source = cleanSource(line.source);
     const placement = {
       ...fields,...(workbook&&{workbook}), media, rate, quantity, amount, impressions, noCharge: line.noCharge === true,
@@ -299,6 +308,7 @@ export function cleanOrderDocument(raw: unknown, scope: { marketIds: string[]; w
       ...(line.spotsPerWeek !== undefined && {spotsPerWeek: integer(line.spotsPerWeek, 'spots per week', 100000)}),
       ...(assignments?.success && {spotAssignments:assignments.data}),
       ...(rateApproval && {rateApproval}),
+      ...(negotiation && {negotiation}),
       ...(line.audience !== undefined && {audience: integer(line.audience, 'audience', 1_000_000_000)}),
       ...(line.cpm !== undefined && {cpm: integer(line.cpm, 'CPM in cents', 100_000_000_000)}),
       ...(line.reportedCpm !== undefined && {reportedCpm: integer(line.reportedCpm, 'reported CPM in cents', 100_000_000_000)}),

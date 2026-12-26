@@ -57,6 +57,7 @@ export function priorRateMatcher(media:PriorBroadcastPlacement['media'], lines:P
     const schedule=line.schedule??{days:window.days,startMinute:window.start,endMinute:window.end};
     const cpm=line.cpmCents??(line.quantity&&line.impressions?line.rate*line.quantity*1000/line.impressions:null);
     return [{...schedule,media,station:line.station,program:line.program,rate:line.rate,cpm,
+      impressionsPerSpot:line.quantity&&line.impressions?line.impressions/line.quantity:null,
       length:spotLength(line.format),source:line.source}];
   }));
   return (station:string,program:string,days:string,slot:string,format:string)=>{
@@ -69,8 +70,10 @@ export function priorRateMatcher(media:PriorBroadcastPlacement['media'], lines:P
     const rates=new Set(matches.map(match=>match.rate));
     if (rates.size!==1) return null;
     const cpms=new Set(matches.map(match=>match.cpm));
+    const impressions=new Set(matches.map(match=>match.impressionsPerSpot));
     const sources=new Set(matches.map(match=>match.source).filter(Boolean));
     return {rate:[...rates][0],cpm:cpms.size===1?[...cpms][0]:null,
+      ...(impressions.size===1&&[...impressions][0]!=null&&{impressionsPerSpot:[...impressions][0]}),
       source:sources.size===1?[...sources][0]:undefined};
   };
 }

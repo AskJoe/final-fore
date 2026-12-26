@@ -1,58 +1,18 @@
-/* Approved client order layout with larger typography for the on-screen preview. */
-body {font:8.25pt/1.20 Arial,sans-serif}
-img {width:103pt}h1 {font-size:17pt;margin:4pt 0 5pt}
-header{margin-bottom:11pt;padding-bottom:4pt}
-header div{padding-right:3pt}
-aside{font-size:7.2pt}
-h2{font-size:11pt;margin:5pt 0 1pt} h3{font-size:8.25pt;margin:0 0 1pt}
-h1,h2,.subtotal{color:#d8a62a}
+/* The client document owns the layout and colors. Only enlarge type and add controls on screen. */
+html{padding:28px 42.6667px}
+body{font-size:8.25pt;line-height:1.2;zoom:.95}
+h1{font-size:17pt}
+aside,small{font-size:7.2pt}
+h2{font-size:11pt}
+h3{font-size:8.25pt}
 table.buy{font-size:8pt;line-height:1.16}
-.buy td,.buy th{padding:1.35pt .65pt;vertical-align:middle;overflow-wrap:normal}
-.buy th{font-size:7pt;vertical-align:bottom;padding:0 .65pt 1pt}
-.buy tbody tr:first-child td{padding-top:3.5pt}
-.buy:not(.air) tbody tr:first-child td,.buy tbody tr.youtube td{padding-top:4.5pt}
-.buy:not(.air) {margin-top:6.3pt}
-.buy tr:not(.subtotal)>:is(td,th):nth-child(-n+2){text-align:left}
-.buy tr:not(.subtotal)>:nth-child(n+3):nth-child(-n+5),.air tr:not(.subtotal)>:nth-child(n+6):nth-child(-n+8){text-align:center}
-.buy:not(.air) tr:not(.subtotal)>:nth-child(n+6),.air tr:not(.subtotal)>:nth-child(n+9),.buy tr.subtotal td{text-align:right;white-space:nowrap}
-.buy tr:not(.subtotal)>:nth-child(n+3){white-space:nowrap}
-.buy tr.subtotal td{padding-top:2.5pt}
-.buy td small{font-size:7.2pt}
-footer{padding-top:17pt}
-.summary{margin:0 2.5% 0 auto;width:48%;font-size:7.8pt;line-height:1.17}
-.summary th{font-size:7pt;font-weight:normal}
-.summary td,.summary th,.split td{padding:1.35pt 1.8pt;vertical-align:middle}
-.due{width:40.32%;margin:8pt 10.18% 0 auto;font-size:9.5pt;padding:3pt 2pt;background:#f2f2f2;border:.6pt solid #d3d3d3;color:#383838}
-.lower{width:89.82%;margin:13pt 10.18% 0 0;grid-template-columns:73% 27%;font-size:7.8pt}
-.split{font-size:7.8pt;line-height:1.17}
-.legal{font:7.4pt/1.22 Arial;margin-top:18pt;width:92%}
-.sign{margin:5pt 10.18% 0 0;gap:27pt;width:89.82%}
+.buy th,.summary th{font-size:7pt}
+.buy:not(.air) td:nth-child(2),.buy tr.subtotal td{font-size:7.75pt}
+.summary,.split,.lower{font-size:7.8pt}
+.due{font-size:9.5pt}
+.legal{font-size:7.4pt}
 .sign div:before{height:23pt}
-.buy:not(.air) td:nth-child(7) small, .buy:not(.air) td:nth-child(7) br {display:none}
-.buy td {padding-block:.85pt}
-.buy tbody tr:first-child td{padding-top:2.5pt}
-.buy:not(.air) tbody tr:first-child td,.buy tbody tr.youtube td{padding-top:4.5pt;padding-bottom:2.5pt}
-.buy tr.subtotal td{padding-top:1.7pt}
-footer{padding-top:14pt}
-.lower{margin-top:11pt}
-.legal{margin-top:15pt}
-.buy+h3{margin-top:5pt}
-table.buy:not(.air) tr:not(.subtotal)>:nth-child(4){padding-left:calc(3.2% + .65pt)}
-.buy:not(.air) td:nth-child(2){font-size:7.75pt}
-.buy .subtotal td{font-size:7.75pt}
-header div:nth-child(3) b:last-of-type{text-transform:none}
-.summary th:last-child{text-transform:none}
-.buy th:last-child{text-transform:none}
-
-/* Match the letter sheet and the PDF renderer's 95% print scale. */
-html {padding:28px 42.6667px;background:white}
-body {zoom:.95}
-
-/* Let the larger labels wrap within the approved column order. */
-small {font-size:7.2pt}
-.buy tr:not(.subtotal)>:nth-child(-n+2),.air tr:not(.subtotal)>:nth-child(4) {white-space:normal;overflow-wrap:anywhere}
-
-.order-edit{appearance:none;background:none;border:0;color:#a10076;cursor:pointer;font:inherit;padding:0;text-decoration:underline;text-underline-offset:2px}
+.order-edit{appearance:none;background:none;border:0;color:#0759b2;cursor:pointer;font:inherit;padding:0;text-decoration:underline;text-underline-offset:2px}
 .order-negotiation{appearance:none;background:none;border:0;color:#214583;cursor:pointer;font:700 1.1em/1 Arial,sans-serif;margin-inline-start:3px;padding:0;vertical-align:middle}
 .order-edit:focus-visible,.order-negotiation:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 @media print{

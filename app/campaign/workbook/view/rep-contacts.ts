@@ -1,3 +1,5 @@
+import type {HeatMapDataset} from './dataset';
+import type {OrderLine} from '@/lib/orders/store';
 import type {Directory} from '@/lib/domain/directory';
 import type {ordersAdmin} from '@/lib/orders/runtime';
 import type {ResearchRow} from '@/lib/orders/sources';
@@ -38,11 +40,42 @@ export function attachQuoteRepContacts(offers:RegionsOffers,quotes:QuoteRows,fil
 export async function readQuoteRepContacts(db:ReturnType<typeof ordersAdmin>,clientId:string,offers:RegionsOffers,
  quotes:QuoteRows,directory:Directory,signal:AbortSignal) {
  const ids=[...new Set(negotiationRows(offers).filter(slot=>slot.researchRowId&&fileId.test(slot.source)).map(slot=>slot.source))];
- if(!ids.length)return attachQuoteRepContacts(offers,quotes,[],directory);
+ return attachQuoteRepContacts(offers,quotes,await quoteFiles(db,clientId,ids,signal),directory);
+}
+
+async function quoteFiles(db:ReturnType<typeof ordersAdmin>,clientId:string,ids:string[],signal:AbortSignal){
+ if(!ids.length)return [];
  const {data,error}=await db.from('ff_research_files')
   .select('id,source,uploader,conversation:ff_research_conversations!inner(recipient)')
   .in('id',ids).eq('conversation.mode','live').eq('conversation.manifest->>clientId',clientId)
   .abortSignal(signal).returns<QuoteFile[]>();
  if(error)throw new StorageError('Unable to load the representatives for these quotes.');
- return attachQuoteRepContacts(offers,quotes,data??[],directory);
+ return data??[];
+}
+
+// Match the placement's actual quote or original worksheet file. A station can
+// have several reps, even for different windows of the same program.
+export async function regionalRateCards(db:ReturnType<typeof ordersAdmin>,clientId:string,dataset:HeatMapDataset,
+ lines:OrderLine[],quotes:QuoteRows,includeBrowser:boolean,signal:AbortSignal){
+ const cards=new Map(dataset.cards.map(card=>[card.id,card]));
+ const sources=new Map(lines.map(line=>[line.id,line]));
+ const research=new Map(Object.values(quotes).flatMap(rows=>(rows??[]).map(row=>[row.id,row] as const)));
+ const entries=dataset.cards.flatMap((card,index)=>{
+  if(!includeBrowser&&card.negotiation?.target==null&&card.approvedRate==null)return [];
+  const lineId=dataset.krista.picks[card.id]?.original.id;
+  const line=lineId?sources.get(lineId):undefined;
+  const quote=line?cards.get(card.repQuoteId??''):card;
+  const row=quote?.researchRowId?research.get(quote.researchRowId):undefined;
+  const matched=row?.source?.id===quote?.source?row:undefined;
+  const link=line?.workbook?.sourceLink;
+  const file=quote?.source??line?.source?.id??(link?.startsWith('/api/research/files/download?')?
+   new URLSearchParams(link.split('?')[1]).get('id'):null);
+  return [{card,index,lineId,file,rep:matched?.rep.trim(),firm:matched?.firm.trim()||line?.workbook?.vendor?.trim()}];
+ });
+ const ids=[...new Set(entries.flatMap(({file})=>file&&fileId.test(file)?[file]:[]))];
+ const recipients=new Map((await quoteFiles(db,clientId,ids,signal)).map(file=>[file.id,file.conversation.recipient]));
+ return entries.map(({card,index,lineId,file,rep,firm})=>{
+  const recipient=file?recipients.get(file):null;
+  return {...card,index,lineId,rep:recipient?.name?.trim()||rep||'',firm:recipient?.firmName?.trim()||firm||''};
+ });
 }

@@ -1,0 +1,413 @@
+.planner{margin:8px 10px 10px;border:1px solid var(--line);border-radius:6px;display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
+.scheduleTools{display:flex;align-items:center;gap:6px}
+.scheduleTools{padding:7px 9px;flex-wrap:wrap;font-size:12px}
+.scheduleTools select{max-width:180px}
+dialog.wide{width:min(710px,96vw);max-height:90dvh}
+#candidates,.info{overflow:auto;max-height:60dvh}
+.info{padding:10px 15px;container-type:inline-size}
+.info .metrics{margin-top:8px}
+.info dl{display:grid;grid-template-columns:30% 1fr;margin:12px 0}
+.info dt,.info dd{margin:0;border-bottom:1px solid var(--line);padding:5px;overflow-wrap:anywhere;white-space:pre-wrap}
+.info dt{color:var(--sub);background:var(--soft)}
+dialog .candidateFilters input[type=search]{flex:1;min-width:0}
+#candidates{container-type:inline-size}
+.candidate{display:grid;grid-template-columns:minmax(0,1fr) 252px auto;align-items:center;gap:6px 14px;padding:9px 13px;border-bottom:1px solid var(--line)}
+.candidate small{display:block;font-size:11px}
+.candidateInfo{overflow-wrap:anywhere}
+.candidateMetrics{display:grid;grid-template-columns:1.15fr 1fr 1.15fr;gap:8px;text-align:right;font-variant-numeric:tabular-nums}
+.candidateMetrics b{overflow-wrap:anywhere}
+.candidate button{color:var(--pink)}
+@container(min-width:560px) and (max-width:650px){
+ .candidate{grid-template-columns:minmax(0,1fr) 216px auto;column-gap:10px;padding-inline:10px}
+ .candidateMetrics{gap:6px}
+}
+@container(max-width:559px){
+ .candidate{grid-template-columns:minmax(0,1fr) auto}
+ .candidateMetrics{grid-row:2;text-align:left;max-width:320px}
+ .candidate button{grid-column:2;grid-row:1/3}
+}
+@container(max-width:410px){
+ .candidate{padding:9px 10px;column-gap:6px}
+ .candidateMetrics{grid-column:1/-1;max-width:none}
+ .candidate button{grid-row:1;font-size:12px}
+}
+#scope{font-size:11px}
+.workbench{display:grid;position:relative;flex:1;min-height:0;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,var(--cards,48%)) 14px minmax(0,1fr);border-top:1px solid var(--line)}
+.workbench .pane{border:0;border-radius:0}
+.workbench.orderOnly{grid-template-columns:14px minmax(0,1fr)}
+#orderTitle{flex:1;min-width:0}
+#scheduleDivider{position:relative;display:grid;place-items:center;cursor:col-resize;touch-action:none;background:#f2f1f5;border-inline:1px solid #d0cdd8}
+#scheduleDivider:before{position:absolute;inset:0;content:'';width:2px;margin:auto;background:#bbb7c6}
+#scheduleDivider i{height:56px;width:12px;background:var(--pink);border-radius:8px;position:relative;display:grid;place-items:center;cursor:pointer}
+#scheduleDivider i:after{content:'';width:5px;height:5px;margin-left:2px;border:solid white;border-width:0 0 2px 2px;transform:rotate(45deg)}
+.orderOnly #scheduleDivider{cursor:pointer;touch-action:manipulation}
+.orderOnly #scheduleDivider i:after{transform:rotate(225deg);margin-left:-2px}
+#scheduleDivider:focus-visible{outline-offset:-2px}
+.dragging #scheduleDivider i{cursor:col-resize}
+#scheduleDivider:hover,.dragging #scheduleDivider{background:#f8dcea}
+.dragging{user-select:none;cursor:col-resize}
+.orderHead{display:flex;justify-content:space-between;gap:5px;align-items:center;background:var(--navy);color:#fff;padding:0 9px;height:36px;flex:none}
+.orderHead strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.orderHead span{white-space:nowrap;font-size:11px}
+.orderHead button{color:#fff;border:1px solid #ffffff88;padding:3px 7px;border-radius:4px;font-size:12px}
+#selectedList .group{font-size:12px;padding:5px 8px}
+#selectedList .record{min-width:0;grid-template-columns:minmax(0,1fr)}
+#selectedList .meta{gap:5px;flex-wrap:wrap}
+#selectedList .who{white-space:normal;overflow-wrap:anywhere}
+#selectedList .rowtop .left>*{white-space:normal;overflow-wrap:anywhere}
+#selectedList .deal textarea:focus{margin:0}
+#selectedList .record .state:empty{display:none}
+.meta .pick{flex:none;border:1px solid #ada7b6;border-radius:3px;width:15px;height:15px;margin:0;line-height:13px}
+.pick[aria-checked=true]{background:var(--green);border-color:var(--green);color:white}
+.pick:hover{text-decoration:none}
+#orderScroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;position:relative;scrollbar-color:#a59fab #f8f7f9;scroll-padding:40px 0 14px}
+.orderSection{width:max-content;min-width:100%;min-height:100%;padding-bottom:16px;border-bottom:5px solid #dee3ec}
+.sheetIntro,.sheetLabel{width:100cqw;position:sticky;left:0;padding:9px 10px}
+.sheetIntro h2{font-size:18px;color:var(--navy)}
+.sheetIntro>small{display:block;font-size:11px;line-height:15px}
+.sheetIntro summary{font-size:12px;color:var(--pink);font-weight:600;cursor:pointer}
+.sheetIntro p{white-space:pre-line;font-size:12px;margin-top:5px}
+.sheetLabel{display:flex;justify-content:space-between;padding-block:5px;color:var(--navy);font-weight:700;background:#f2f4f8}
+.sheetLabel a{font-size:12px}
+.stats{margin-block:8px;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:10px;align-items:stretch;font-variant-numeric:tabular-nums}
+.sheetStats{background:var(--navy);padding:6px 10px;border-radius:5px;color:white;display:grid;align-content:space-evenly;gap:3px}
+.sheetStats>div{display:flex;justify-content:space-between;align-items:baseline;gap:3px 8px;flex-wrap:wrap;font-size:13px}
+.sheetStats small{color:#e0ebfd;font-size:12px}
+.sheetStats b.up{color:#ffb5ba!important}
+.breakdown{width:100%;font-size:12px;line-height:15px;border-spacing:0}
+.breakdown thead{position:static;color:var(--navy);background:#eef2f7}
+.breakdown :is(th,td){padding:3px 7px;text-align:right;font-weight:590;line-height:15px}
+.breakdown th:first-child{text-align:left}
+.breakdown tbody th{font-size:inherit;color:var(--navy)}
+.breakdown tbody td{font-weight:500}
+.breakdown .mixPercent{color:var(--navy);font-weight:680;width:46%;position:relative}
+.mixPercent span{position:absolute;left:7px;right:69px;top:calc(50% - 3px);background:#e8edf1;border-radius:3px;height:6px;overflow:hidden}
+.mixPercent i{display:block;background:var(--green);border-radius:inherit;height:100%}
+@container(max-width:515px){
+ .stats{grid-template-columns:100%;gap:5px}
+ .sheetStats{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:6px}
+ .sheetStats>div{display:grid;gap:1px;font-size:11px;overflow-wrap:anywhere}
+ .sheetStats small{font-size:10.5px}
+ .breakdown{font-size:11.5px}
+ .breakdown :is(th,td){padding:2px 4px}
+}
+@container(max-width:305px){
+ .sheetStats{grid-template-columns:100%}
+ .sheetStats>div{display:flex}
+ .mixPercent span{display:none}
+ .breakdown .mixPercent{width:auto}
+}
+.orderTable{font-size:12px;width:max-content;line-height:16px}
+.orderTable thead{background:var(--ff-dark);position:sticky;top:0}
+.orderTable th{padding:0}
+.orderTable th button{color:white;min-height:31px;text-align:inherit;padding:5px 7px;font-size:11.5px}
+.orderTable th[aria-sort]:not([aria-sort=none]){background:var(--green)}
+.orderTable td{padding:5px 7px;border-right:1px solid #eeedf2}
+.orderTable td:is(.col-vendor,.col-placement,.col-orderNote,.col-note,.col-terms,.col-weekly,.col-file,.col-source,.col-key,.col-used){text-align:left;white-space:pre-wrap;max-width:225px;overflow-wrap:anywhere}
+.orderTable .col-vendor{max-width:96px}
+.orderTable .col-placement{width:175px}
+.orderTable .orderName{white-space:normal;text-align:left;color:var(--navy);display:block;line-height:15px}
+.orderTable .col-placement small{font-size:10.5px;display:block}
+.orderTable .removeLine{display:block;font-size:11px;margin-top:3px}
+
+.orderTable .col-total,.orderTable .col-quote,.orderTable .col-negotiated{background:#e6f5ed;color:#10503e}
+.orderTable .col-paid,.orderTable .col-paidCPM,.orderTable .col-prior{background:var(--paid)}
+.orderTable input{width:58px;text-align:center;display:block;padding:3px;font-weight:650}
+.orderTable td:has(input){text-align:center}
+.orderTable input+small{font-size:10.5px}
+.orderTable tr[data-order]:is(:hover,:focus-within) td{background:#fff6fa}
+.orderTable .band td{padding:0;background:#edf1f7}
+.band td>div{display:flex;position:sticky;left:0;justify-content:space-between;width:100cqw;padding:5px 9px;color:var(--navy)}
+.sheetTotal td{font-weight:700;background:#fbf4e1;color:#614610}
+.orderTable tfoot td{background:var(--ff-dark);color:white}
+@container(max-width:460px){
+ #selectedList .rowtop{grid-template-columns:repeat(3,minmax(0,1fr));text-align:left}
+ #selectedList .rowtop .left{grid-column:1/-1;display:flex;align-items:baseline;flex-wrap:wrap;gap:0 8px}
+ #selectedList .rowtop .left b{font-size:12px}
+ #selectedList .rowtop small{display:inline;margin-right:4px}
+ #selectedList .digitalRow .rowtop{grid-template-columns:1fr}
+ #selectedList .metrics>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:2px 4px;gap:1px}
+ #selectedList .metrics .delta,#selectedList .metrics.digital .paid{grid-template-columns:1fr 1fr}
+ #selectedList .metrics span{display:block;text-align:right}
+ #selectedList .metrics small{display:block}
+ #selectedList .deal{flex-wrap:wrap}
+ #selectedList .deal textarea{flex-basis:100%;width:100%}
+ #selectedList .deal label{flex:1;min-width:0}
+ #selectedList .deal input{flex:1;width:65px}
+ #selectedList .deal label span{display:inline;font-size:10px}
+ .orderHead{font-size:12px;padding-inline:6px}
+ .sheetIntro{padding:7px}
+ .orderTable .col-placement{width:145px}
+}
+@container(max-width:315px){
+ #selectedList .deal label span{display:none}
+ #selectedList .rowtop small{display:block}
+ #selectedList .rowtop .left{display:block}
+ #selectedList .metrics span{font-size:10px}
+ .orderHead span{display:none}
+}
+@container(max-width:238px){
+ #selectedList .deal label{flex-basis:100%}
+ #selectedList .metrics>div{display:flex;flex-direction:column}
+ #selectedList .metrics span{display:flex;justify-content:space-between}
+ .sheetLabel,.orderHead,.band td>div{flex-wrap:wrap;height:auto;gap:3px;padding-block:5px}
+ .orderHead{min-height:36px}
+}
+@media(max-width:940px){
+ .planner{margin:5px}
+ .scheduleTools{padding:5px 7px;gap:4px}
+ .scheduleTools select{flex:1;max-width:40vw}
+ .planner .foot{font-size:11px;gap:4px;flex-wrap:wrap}
+}
+@media(max-width:550px){
+ .scheduleTools{font-size:11px}
+ .scheduleTools select{max-width:30vw;padding-inline:3px}
+ .scheduleTools svg,.planner .foot svg{display:none}
+ .negotiations .foot{flex-wrap:wrap}
+}
+.mediaChoices{position:relative;z-index:8}
+.mediaChoices summary{display:flex;list-style:none;cursor:pointer;justify-content:space-between;min-width:126px;gap:8px;white-space:nowrap}
+.mediaChoices summary::-webkit-details-marker{display:none}
+.mediaChoices[open] summary{background:var(--wash);border-color:var(--pink);color:var(--pink)}
+.mediaChoices[open] summary svg{transform:rotate(180deg)}
+.mediaMenu{position:absolute;top:calc(100% + 4px);right:0;background:white;border:1px solid #d4d0da;box-shadow:0 6px 18px #00000029;border-radius:7px;min-width:200px;font-size:13px;padding:6px;color:var(--ink)}
+.mediaMenu>div{display:flex;align-items:center;justify-content:space-between;padding:4px 6px}
+.mediaMenu label{display:flex;align-items:center;gap:9px;padding:7px 6px;border-radius:4px;cursor:pointer}
+.mediaMenu label:hover{background:var(--soft)}
+.mediaMenu input{width:16px;height:16px;margin:0;cursor:pointer}
+.mediaMenu>div:last-child{border-top:1px solid var(--line);margin-top:4px;padding-top:8px}
+.mediaMenu .primary{padding:5px 16px}
+.noteBox{display:flex;min-width:0;flex:1;align-items:center;gap:3px}
+.noteBox textarea{min-width:0;padding:4px 6px;text-overflow:ellipsis}
+.noteBox .moreNote{font-size:11px}
+.dealSummary,.dealEditor{flex-wrap:wrap;min-width:0}
+.dealSummary .noteBox{flex:1 1 120px}
+.noteText{min-width:0;flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;line-height:17px}
+.noteBox.expanded .noteText{white-space:pre-wrap;overflow-wrap:anywhere}
+.dealSummary .dealPrice{color:var(--sub);font-size:11px;white-space:nowrap}
+.dealPrice b{color:var(--ink);font-size:12px}
+.placementActions{display:inline-flex;align-items:center;flex:none;border:1px solid var(--line);border-radius:5px;background:white}
+.placementActions button,.placementActions a{padding:3px 8px;line-height:17px;font-size:11.5px;border-radius:4px 0 0 4px}
+.placementActions :last-child{border-left:1px solid var(--line);border-radius:0 4px 4px 0}
+.placementActions :hover{background:var(--wash);text-decoration:none}
+.placementActions :focus-visible{position:relative}
+.dealEditor [data-act=cancelDeal]{color:var(--sub)}
+.dealEditor .noteBox{flex:1 1 170px}
+#selectedList .dealPrice{margin-right:auto}
+.noteBox.expanded textarea{height:76px;white-space:pre-wrap;overflow:auto;resize:vertical}
+#selectedList .noteBox textarea{flex:1;min-width:0;width:0}
+#selectedList .deal{flex-wrap:wrap;gap:4px}
+#selectedList .noteBox{flex:1 1 100%}
+#selectedList .deal label{flex:1;min-width:80px}
+#selectedList .deal label input{width:65px;flex:1}
+.deal .onOrder,.deal .toOrder{padding:4px 6px;border-radius:5px;line-height:17px;font-size:11px}
+#list .record:has(.pick[aria-checked=true]),
+#selectedList .record.ordered{background:#e2f5e9;border-bottom-color:#aed6c3;box-shadow:inset 3px 0 var(--green)}
+#list .record:has(.pick[aria-checked=true]) .quoted,
+#selectedList .record.ordered .quoted{background:#c8ebd8}
+.deal .onOrder:disabled{border:1px solid #9bceb6;color:#0e553c;background:#d1efdd;opacity:1}
+.deal .toOrder{background:var(--green);color:white;border:1px solid var(--green)}
+.deal .toOrder:hover{background:#0c4d3b;text-decoration:none}
+.orderTable .col-total{position:sticky;right:0;z-index:1;text-align:right;box-shadow:-1px 0 #c9d8d2,-4px 0 6px #23334308}
+.orderTable th.col-total{background:var(--green);color:white}
+.orderTable .sheetTotal .col-total{background:#fbf4e1}
+.orderTable tfoot .sheetTotal .col-total{background:var(--navy);color:white}
+.orderTable .col-total small{display:block;font-size:10px}
+.orderTable .highlighted td{background:#fff5fa}
+.orderTable .highlighted .col-placement{box-shadow:inset 3px 0 var(--pink)}
+.orderTable .col-spots{min-width:61px;padding-inline:4px}
+.orderTable th.col-spots{padding:0}
+.orderTable .col-spots input{width:52px;margin:auto}
+.orderTable .col-spots input:focus{outline:2px solid var(--pink);outline-offset:0}
+.orderTable .col-orderNote,.orderTable .col-note,.orderTable .col-terms{white-space:normal}
+.orderTable .orderName{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.orderTable .col-placement{white-space:normal}
+.orderTable .col-placement small{line-height:13px}
+.orderTable .removeLine{margin-top:0}
+#orderScroll{scroll-padding-right:95px}
+@container(max-width:490px){
+ #selectedList .deal label span{display:none}
+ #selectedList .deal{gap:3px}
+ #selectedList .deal label{min-width:66px}
+ #selectedList .deal label input{min-width:0;width:58px}
+ #selectedList .deal button{font-size:11px;padding-inline:4px}
+ .orderTable td{padding:4px 5px;font-size:11px}
+ .orderTable th button{padding-inline:4px;font-size:11px}
+ .orderTable .col-placement{width:clamp(102px,calc(100cqw - 155px),165px);max-width:165px}
+ .orderTable .col-spots{min-width:53px;padding-inline:2px}
+ .orderTable .col-spots input{width:45px}
+ .orderTable .sheetTotal .col-placement{white-space:normal}
+ .orderTable .col-total{padding-inline:4px}
+ .orderTable .orderName{line-height:14px}
+ .orderTable .col-vendor{width:94px}
+}
+@container(max-width:278px){
+ .orderTable .col-total{position:static}
+ #selectedList .deal label{flex:1 0 100%}
+}
+@media(max-width:550px){
+ .mediaChoices summary{min-width:92px;gap:3px;padding-inline:5px}
+ .mediaChoices summary svg{display:inline-block}
+ .scheduleTools #jump{min-width:80px}
+}
+.orderTable th button{display:inline-flex;align-items:center;justify-content:center;gap:3px;min-height:39px;line-height:13px}
+.orderTable th button i{font-style:normal;opacity:.75}
+.orderTable :is(.col-days,.col-perWeek,.col-weekCount,.col-flightDates,.col-spots){text-align:center;padding-inline:4px}
+.orderTable .col-days span{display:block;width:54px;white-space:normal;overflow-wrap:anywhere}
+.orderTable .col-format{max-width:180px;white-space:normal;text-align:left}
+.orderTable .col-flightDates{font-variant-numeric:tabular-nums;line-height:16px}
+.orderTable input[data-count]{appearance:textfield}
+.orderTable input[data-count]::-webkit-inner-spin-button,.orderTable input[data-count]::-webkit-outer-spin-button{appearance:none;margin:0}
+.orderTable :is(.col-perWeek,.col-weekCount,.col-spots) input{width:39px;margin:auto;font-size:12px;background:transparent;border:1px solid transparent;padding:4px 1px;border-radius:3px;color:var(--pink);text-decoration:underline;text-underline-offset:3px;font-weight:600}
+.orderTable .col-perWeek input,.orderTable .col-perWeek input::placeholder{color:var(--ink);text-decoration:none;font-weight:500;opacity:1}
+.orderTable .col-spots input{width:46px}
+.orderTable .col-weekCount input{width:28px}
+.orderTable :is(.col-perWeek,.col-weekCount,.col-spots) input:is(:hover,:focus){background:#fff;border-color:#db99b9;text-decoration:none;outline:none}
+.weekControl{display:inline-flex;align-items:center}
+.weekControl button{display:grid;place-items:center;width:20px;height:26px;border-radius:4px}
+.weekControl button:hover,.weekControl button[aria-expanded=true]{background:#f8dfeb}
+.weekControl button[aria-expanded=true] svg{transform:rotate(180deg)}
+.orderTable .weekDetail td{padding:0;background:#f8f8fb;border-bottom:1px solid #d4d0da}
+.weekEditor{position:sticky;left:0;width:100cqw;padding:8px 10px 10px}
+.weekEditor>div:first-child{display:flex;justify-content:space-between;color:var(--navy);margin-bottom:5px}
+.weekInputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(44px,1fr));gap:5px}
+.weekInputs label{font-size:10.5px;text-align:center;color:var(--sub)}
+.weekInputs input{width:100%;margin-top:2px;font-size:12px;color:var(--ink)}
+@container(max-width:710px){
+ .orderTable th button{font-size:11px;padding-inline:3px;gap:2px}
+ .orderTable th:is(.col-days,.col-perWeek,.col-weekCount,.col-flightDates,.col-spots){padding-inline:0}
+ .orderTable td{font-size:11.5px;padding-inline:4px}
+ .orderTable .col-days span{width:44px}
+ .orderTable .col-placement{width:134px;max-width:134px}
+ .orderTable .col-total{padding-inline:3px}
+ .orderTable .col-flightDates{font-size:11px}
+ .orderTable .col-spots{min-width:49px}
+ .orderTable .col-spots input{width:41px}
+}
+@container(max-width:490px){
+ .orderTable .col-placement{width:120px;max-width:120px}
+ .orderTable .sheetTotal .col-placement{white-space:normal}
+ .weekInputs{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+
+/* The available width is the order pane, including when the splitter moves. */
+.orderSection:has(.fitOrder){width:100%;min-width:0}
+.fitOrder,.fitOrder :is(thead,tbody,tfoot,.band,.band td,.weekDetail,.weekDetail td){display:block;width:100%;min-width:0}
+.fitOrder{--tracks:minmax(0,1fr) 50px 48px 59px 77px 49px 59px 65px 88px clamp(106px,17cqw,240px);--areas:"placement days perWeek weekCount flightDates spots planned rate total notes" "money money money money money money money money money money"}
+.fitOrder thead tr,.fitOrder .orderLine{display:grid;grid-template-columns:var(--tracks);grid-template-areas:var(--areas)}
+.fitOrder .orderLine{border-bottom:1px solid #cbd2db}
+.fitOrder :is(td,th,.orderValue,.orderMoney>div){min-width:0;max-width:none;width:auto;white-space:normal;overflow-wrap:anywhere}
+.fitOrder .col-placement{grid-area:placement}
+.fitOrder .col-days{grid-area:days}
+.fitOrder .col-perWeek{grid-area:perWeek}
+.fitOrder .col-weekCount{grid-area:weekCount}
+.fitOrder .col-flightDates{grid-area:flightDates}
+.fitOrder .col-spots{grid-area:spots}
+.fitOrder .col-planned{grid-area:planned}
+.fitOrder .col-rate{grid-area:rate}
+.fitOrder .col-total{grid-area:total;box-shadow:none;position:static}
+.fitOrder .col-vendor{grid-area:vendor}
+.fitOrder .col-gross{grid-area:gross}
+.fitOrder .col-net{grid-area:net}
+.fitOrder .col-fee{grid-area:fee}
+.fitOrder .col-imps{grid-area:imps}
+.fitOrder .orderLine>td,.fitOrder .orderMoney>div{display:flex;flex-direction:column;justify-content:center;align-items:center;min-width:0;max-width:none;width:auto;border:0;text-align:center;padding:5px 3px;line-height:15px}
+.fitOrder .orderLine .col-placement{align-items:stretch;padding-inline:8px;text-align:left}
+.fitOrder .orderLine .orderName{display:block;overflow:visible;overflow-wrap:anywhere;line-height:15px;width:100%}
+.fitOrder .placementFormat{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fitOrder .orderLine .col-placement .orderValue{min-width:0;width:100%}
+.fitOrder .orderLine .removeLine{line-height:14px;margin-top:1px}
+.fitOrder .orderLine .col-days span{width:auto}
+.fitOrder .orderLine .col-total{align-items:flex-end;padding-right:6px;font-weight:700}
+.fitOrder .orderLine .col-total .orderValue{max-width:100%}
+.fitOrder .fieldSort{display:inline-flex;gap:2px;justify-content:center;align-items:center;font-size:11px;font-weight:550;line-height:14px;color:#53627a;padding:0}
+.fitOrder .fieldSort i{font-weight:400;font-style:normal;opacity:.78}
+.fitOrder .orderLine .fieldSort i{display:none}
+.fitOrder .orderLine .fieldSort:hover{text-decoration:underline;color:var(--pink)}
+.fitOrder th{padding:0;align-content:center;text-align:center}
+.fitOrder th .fieldSort{width:100%;min-height:37px;padding:3px 1px;color:white;font-weight:650;white-space:normal;line-height:13px}
+.fitOrder th.col-placement .fieldSort{justify-content:flex-start;padding-left:8px}
+.fitOrder .orderLine>td>.fieldSort,.fitOrder th:is(.col-vendor,.col-net,.col-gross,.col-fee,.col-imps){display:none}
+.fitOrder .orderLine .orderMoney{grid-area:money;display:flex;flex-direction:row;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:3px 12px;padding:3px 8px;font-size:11px;background:#f4f7fa}
+.fitOrder .orderMoney>div{display:flex;flex-direction:row;align-items:baseline;gap:5px;padding:0;max-width:100%;text-align:left;line-height:15px}
+.fitOrder .orderMoney .orderValue{font-weight:590;color:var(--navy)}
+.fitOrder .sheetTotal{display:flex;align-items:center;justify-content:flex-end;gap:4px 14px;flex-wrap:wrap;background:#fbf4e1;padding:5px 7px}
+.fitOrder .sheetTotal td{background:transparent;color:inherit;padding:0;border:0;font-size:11px;white-space:nowrap}
+.fitOrder .sheetTotal .totalName{margin-right:auto}
+.fitOrder .sheetTotal td span{font-weight:450}
+.fitOrder .sheetTotal .col-total{font-size:12px}
+.fitOrder tfoot .sheetTotal{background:var(--navy);color:white}
+.fitOrder .band td>div,.fitOrder .weekEditor{width:100%}
+.fitOrder .band td{padding:0}
+.fitOrder .orderLine:hover .col-total{background:#d9f0e4}
+@container(min-width:1290px){
+ .fitOrder{--tracks:minmax(0,2.4fr) .8fr .6fr .7fr .95fr .6fr .8fr .85fr 1.1fr 1fr 1fr .8fr 1fr 1.1fr minmax(0,2.3fr);--areas:"placement days perWeek weekCount flightDates spots planned rate vendor gross net fee imps total notes"}
+ .fitOrder .orderLine .orderMoney{display:contents}
+ .fitOrder .orderMoney>div{align-self:center;justify-content:center;text-align:center;flex-direction:column;align-items:center;padding:4px;font-size:12px}
+ .fitOrder .orderMoney .orderValue{font-weight:450}
+ .fitOrder th:is(.col-vendor,.col-net,.col-gross,.col-fee,.col-imps){display:block}
+ .fitOrder .orderMoney .fieldSort{display:none}
+ .fitOrder th .fieldSort{font-size:12px}
+}
+@container(max-width:900px){
+  .fitOrder .orderMoney>div{gap:4px}
+}
+@container(min-width:600px) and (max-width:769px){
+ .fitOrder{--tracks:minmax(0,1fr) 42px 45px 53px 68px 45px 50px 58px 79px clamp(85px,14cqw,108px)}
+ .fitOrder th .fieldSort{font-size:10.5px}
+ .fitOrder .orderLine .col-placement{padding-inline:4px}
+ .fitOrder .orderLine .col-total{padding-inline:3px}
+}
+@container(max-width:599px){
+ .fitOrder{--tracks:repeat(12,minmax(0,1fr));--areas:"placement placement placement placement placement placement total total total notes notes notes" "days days perWeek perWeek weekCount weekCount weekCount flightDates flightDates flightDates spots spots" "vendor vendor vendor vendor rate rate rate planned planned imps imps imps" "gross gross gross gross net net net net fee fee fee fee"}
+ .fitOrder thead tr{grid-template-areas:"placement placement placement placement placement placement total total total notes notes notes"}
+ .fitOrder th:not(.col-placement,.col-total,.col-orderNote){display:none}
+ .fitOrder th .fieldSort{min-height:27px}
+ .fitOrder .orderLine .orderMoney{display:contents}
+ .fitOrder .orderLine>td>.fieldSort{display:inline-flex}
+ .fitOrder .orderLine>td,.fitOrder .orderMoney>div{align-items:center;flex-direction:column;gap:0;padding:3px 1px;font-size:11px;text-align:center;justify-content:flex-start}
+ .fitOrder .orderLine .col-placement,.fitOrder .orderLine .col-total{padding:6px;justify-content:center;font-size:12px}
+ .fitOrder .orderLine .col-total{align-items:flex-end}
+ .fitOrder .orderLine .orderValue{width:100%}
+ .fitOrder .orderLine .col-total .orderValue{text-align:right}
+ .fitOrder .orderLine .fieldSort{font-size:10px;line-height:12px;white-space:normal}
+ .fitOrder .placementFormat{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fitOrder .orderLine .col-placement .orderValue{min-width:0;width:100%}
+.fitOrder .orderLine .removeLine{line-height:14px;margin-top:1px}
+.fitOrder .orderLine .col-days span{display:inline}
+ .fitOrder .orderLine :is(.col-days,.col-perWeek,.col-weekCount,.col-flightDates,.col-spots){background:#f0f4f8;justify-content:space-between}
+ .fitOrder :is(.col-days,.col-perWeek,.col-weekCount,.col-flightDates,.col-spots) .orderValue{margin:auto;font-size:11px;line-height:13px}
+ .fitOrder .orderLine .col-flightDates .fieldSort{text-transform:none}
+ .fitOrder .orderLine .col-perWeek input,.fitOrder .orderLine .col-spots input{max-width:100%;padding:2px 0}
+ .fitOrder .orderMoney>div{align-items:center;flex-direction:column;gap:0}
+ .fitOrder .sheetTotal{gap:2px 9px;justify-content:flex-start}
+ .fitOrder .sheetTotal .col-total{margin-left:auto}
+ .fitOrder .digitalLine :is(.col-weekCount,.col-perWeek,.col-spots,.col-rate){display:none}
+ .fitOrder .digitalLine .col-flightDates{grid-column:5/13}
+ .fitOrder .digitalLine .col-days{grid-column:1/5}
+ .fitOrder .digitalLine .col-vendor{grid-column:1/7}
+ .fitOrder .digitalLine .col-planned{grid-column:7/10}
+}
+@container(max-width:260px){
+ .fitOrder{--areas:"placement placement placement placement placement total total total total notes notes notes" "days days days days days days flightDates flightDates flightDates flightDates flightDates flightDates" "perWeek perWeek perWeek perWeek weekCount weekCount weekCount weekCount spots spots spots spots" "vendor vendor vendor vendor vendor vendor rate rate rate rate rate rate" "planned planned planned planned planned planned imps imps imps imps imps imps" "gross gross gross gross net net net net fee fee fee fee"}
+ .fitOrder .digitalLine .col-planned,.fitOrder .digitalLine .col-vendor{grid-column:1/7}
+}
+
+.alreadyOrdered{font-size:10.5px;color:#0e553c;background:#dcf4e6;border-radius:3px;white-space:nowrap;padding:0 4px;font-weight:600}
+.fitOrder .col-orderNote{grid-area:notes;min-width:0;max-width:none;border-left:1px solid #dbe2e7}
+.fitOrder .orderLine .col-orderNote{padding:4px 6px;align-items:stretch;justify-content:center}
+.fitOrder .col-orderNote .orderValue{width:100%;min-width:0}
+.orderNotePreview{display:flex;align-items:center;gap:4px;min-width:0;width:100%;padding:4px 0;font-size:11px;font-weight:450;text-align:left;white-space:nowrap}
+.orderNotePreview span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+.orderNotePreview b{flex:none;font-weight:650}
+.fullNote{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+@container(max-width:399px){
+ .orderNotePreview span{display:none}
+ .orderNotePreview{justify-content:center}
+ .fitOrder .orderLine .col-total{font-size:11px;padding-inline:2px}
+ .fitOrder .orderLine .col-orderNote{padding-inline:2px}
+}
+@container(max-width:260px){
+ .fitOrder thead tr{grid-template-areas:"placement placement placement placement placement total total total total notes notes notes"}
+ .fitOrder th .fieldSort{font-size:10px}
+}

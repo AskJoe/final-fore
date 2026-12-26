@@ -39,8 +39,10 @@ export const broadcastChangeSchema=z.discriminatedUnion('kind',[
   z.object({kind:z.literal('schedule'),lineId:z.string().min(1).max(100),spots:spotAssignmentsSchema}).strict(),
   z.object({kind:z.literal('add'),media:z.enum(['TV','Radio']),rowId:z.string().min(1).max(500),
     start:date,end:date,rate:z.number().int().positive().max(100_000_000_000),spots:spotAssignmentsSchema}).strict(),
+  z.object({kind:z.literal('negotiation'),lineId:z.string().min(1).max(100),
+    note:z.string().max(5000),target:z.number().int().positive().max(100_000_000_000).nullable()}).strict(),
   z.object({kind:z.literal('rate'),lineId:z.string().min(1).max(100),
-    rate:z.number().int().positive().max(100_000_000_000)}).strict(),
+    rate:z.number().int().positive().max(100_000_000_000),note:z.string().max(5000).optional()}).strict(),
 ]);
 export type BroadcastChange=z.infer<typeof broadcastChangeSchema>;
 

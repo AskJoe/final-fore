@@ -125,7 +125,7 @@ function PaperValue({ value, placement, type = 'text', label, changed, readOnly,
 }
 
 const sheetHeaders = ['date', 'number', 'vendor', 'rep', 'terms', 'clientName', 'buyer', 'buyerEmail', 'billing', 'start', 'end', 'notes'] as const;
-type SheetColumn = { key: Exclude<keyof OrderLine, 'noCharge' | 'source' | 'workbook' | 'spotAssignments' | 'rateApproval'> | 'managementFee' | 'amountDue'; title: string; type?: FieldType; max?: number };
+type SheetColumn = { key: Exclude<keyof OrderLine, 'noCharge' | 'source' | 'workbook' | 'spotAssignments' | 'rateApproval' | 'negotiation'> | 'managementFee' | 'amountDue'; title: string; type?: FieldType; max?: number };
 const sheetPlacements: SheetColumn[] = [
   { key: 'station', title: 'Station' }, { key: 'program', title: 'Placement / program' },
   { key: 'rate', title: 'Booked rate', type: 'money' },

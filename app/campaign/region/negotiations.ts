@@ -1,0 +1,112 @@
+import {z} from 'zod/v4';
+import {check,Conflict} from '@/lib/domain/types';
+import {StorageError} from '@/lib/store';
+import {marketQuoteLoader} from '@/lib/broadcast/store';
+import {broadcastOrderResearch} from '@/lib/orders/sources';
+import {readBroadcastSlotIdentities} from '@/lib/orders/broadcast-slot-store';
+import {verifiedInputs} from '@/lib/orders/verified-inputs';
+import {heatMapDataset} from '@/lib/orders/heat-map-dataset';
+import type {OrderRuntime} from '@/lib/orders/runtime';
+import {regionsOffers,negotiationLabel} from '../workbook/regions-data';
+import {rankedCpms,rankedProgram,rankedQuote} from '../workbook/regions-grid';
+import {regionalRateCards} from '../workbook/view/rep-contacts';
+import {catalogEntries,catalogLine,programSummary} from './placement-catalog';
+import {digitalQuotes,placement,type Campaign} from './data';
+
+type Market=Campaign['markets'][number];
+type Medium='TV'|'Radio'|'Digital';
+const table='ff_campaign_negotiations';
+const fields='id,media,quote_key,rate,note,approved_rate,version';
+type Decision={id:string;media:Medium;quote_key:string;rate:number|null;note:string;approved_rate:number|null;version:number};
+function scope(c:Campaign,m:Market){
+ return {campaign_id:c.id,client_id:c.clientId,year:c.year,market_id:m.id};
+}
+export function marketFor(c:Campaign,id:unknown){
+ const market=c.markets.find(m=>m.id===id);
+ check(market,'Choose a market in this campaign.');
+ return market;
+}
+export async function decisions(ctx:OrderRuntime,c:Campaign,m:Market){
+ const result:Decision[]=[];
+ for(let i=0;;i+=500){
+  const {data,error}=await ctx.admin.from(table).select(fields).match(scope(c,m)).order('id').range(i,i+499);
+  if(error)throw new StorageError('Could not load negotiated prices. Please reload.');
+  result.push(...data as Decision[]);
+  if(data.length<500)return result;
+ }
+}
+
+// Source identities, including the quoted period, survive sorting, picking and order removal.
+export function quoteKey(media:Medium,source:string,start?:string,end?:string){
+ return JSON.stringify([media,source,start||'',end||'']);
+}
+export async function catalogue(ctx:OrderRuntime,c:Campaign,m:Market,signal:AbortSignal){
+ const market={clientId:c.clientId,marketId:m.id,year:c.year};
+ const prior={...market,year:c.year-1};
+ const flight={start:m.start||c.year+'-01-01',end:m.end||c.year+'-12-31'};
+ const load=marketQuoteLoader(ctx.supabase,signal);
+ const [directory,history,placements,digital,entries]=await Promise.all([
+  ctx.share.directory(),verifiedInputs(ctx.admin,prior,'past-broadcast'),
+  verifiedInputs(ctx.admin,prior,'past-broadcast-placement'),digitalQuotes(ctx,market),catalogEntries(ctx,c,m.id,true)
+ ]);
+ const read=(sheet:'tv'|'radio')=>broadcastOrderResearch(directory.data,{
+  ...market,workflow:'broadcast',sheet,page:1,q:'',campaignFlight:flight
+ },load,undefined,true,false);
+ const [research,identities]=await Promise.all([
+  Promise.allSettled([read('tv'),read('radio')]),readBroadcastSlotIdentities(ctx.admin,prior,history.records,placements.records)
+ ]);
+ const sheets={TV:research[0].status==='fulfilled'?research[0].value:null,
+  Radio:research[1].status==='fulfilled'?research[1].value:null};
+ const media=['TV','Radio'] as const;
+ const unavailable=media.filter(key=>!sheets[key]);
+ const priorRates=Object.fromEntries(media.map(key=>[key,history.records.filter(r=>r.payload.media===key)
+  .map(r=>({...r.payload,source:r.source_ref}))]));
+ // Reuse the workbook's quote, period and audience calculations with just the campaign flight.
+ const dataset=heatMapDataset({...flight,lines:[],number:'',date:'',clientName:'',vendor:'',rep:'',buyer:'',buyerEmail:'',billing:'',terms:'',notes:''},
+  {market:m.title,marketId:m.id,year:c.year,budget:m.available??0,campaign:c.id,orderId:'',revision:0,
+   sheets,identities,priorRates,priorPlacements:placements.records.map(r=>r.payload),unavailable});
+ const cards=await regionalRateCards(ctx.admin,c.clientId,dataset,[],{TV:sheets.TV?.rows,Radio:sheets.Radio?.rows},true,signal);
+ const unquoted=entries.map(entry=>{
+  const line=catalogLine(entry,m.id);
+  return {...placement(line),notesOnly:programSummary(entry),vendor:entry.details.vendor,key:quoteKey(line.media,line.id,line.start,line.end)};
+ });
+ const offers=regionsOffers(dataset);
+ const slots=new Map([...offers.quoted,...offers.ranked].map(s=>[s.id,s]));
+ return {unavailable,unquoted,cards:cards.map(card=>{
+  const slot=slots.get(card.id)!;
+  const cpms=rankedCpms(slot);
+  return {...card,key:quoteKey(card.medium,card.researchRowId!,card.quoteStart,card.quoteEnd),
+   rank:slot.rank?negotiationLabel(slot):undefined,program:rankedProgram(slot),rate:rankedQuote(slot).rate,
+   radioQuoteDates:slot.radioQuoteDates,quotedImpressionsPerSpot:cpms.submittedImpressions,
+   priorImpressionsPerSpot:cpms.priorImpressions,priorCpm:cpms.prior,quotedCpm:cpms.submitted};
+ }),
+  digital:digital.map(q=>({...placement(q.line),vendor:q.firm,key:quoteKey('Digital',q.line.id,q.line.start,q.line.end)}))};
+}
+
+const input=z.object({market:z.string(),key:z.string().max(1200),version:z.number().int().nonnegative(),
+ rate:z.number().int().positive().max(100_000_000_000).optional(),note:z.string().max(5000),approve:z.boolean()}).strict()
+ .refine(v=>v.rate!==undefined||(!v.approve&&(v.version>0||v.note.trim().length>0)));
+export async function negotiate(ctx:OrderRuntime,c:Campaign,raw:unknown,signal:AbortSignal){
+ const parsed=input.safeParse(raw);
+ check(parsed.success,'Check the negotiated price and note.');
+ const v=parsed.data,m=marketFor(c,v.market);
+ const offers=await catalogue(ctx,c,m,signal);
+ if(v.rate!==undefined)check(!offers.unquoted.some(o=>o.key===v.key&&o.notesOnly),'Edit individual program rates separately.');
+ const matches=[...offers.cards.filter(o=>o.key===v.key).map(o=>o.medium),
+  ...[...offers.digital,...offers.unquoted].filter(o=>o.key===v.key).map(o=>o.media)];
+ check(matches.length===1,'The source quote is missing or ambiguous. Reload the market before saving.');
+ return saveDecision(ctx,c,m,matches[0],v);
+}
+export async function saveDecision(ctx:OrderRuntime,c:Campaign,m:Market,media:Medium,v:z.infer<typeof input>){
+ const where={...scope(c,m),media,quote_key:v.key};
+ const now=new Date().toISOString(),actor=ctx.user.id;
+ // Omit rate on note-only updates so the database retains both prices.
+ const values={...(v.rate===undefined?{}:{rate:v.rate}),note:v.note,updated_by:actor,updated_at:now,version:v.version+1,
+  ...(v.approve?{approved_rate:v.rate,approved_by:actor,approved_at:now}:{})};
+ const query=ctx.admin.from(table);
+ const write=v.version===0?query.insert({...where,...values}):query.update(values).match({...where,version:v.version});
+ const {data,error}=await write.select(fields).maybeSingle();
+ if(error&&error.code!=='23505')throw new StorageError('Could not save this negotiation. Your edits are still open.');
+ if(!data)throw new Conflict('This negotiation has changed. Reload to review the latest price.');
+ return data as Decision;
+}

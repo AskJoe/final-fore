@@ -29,6 +29,7 @@ export type ResearchQuery = Scope & {
   rep?: string; firm?: string; primary?: string; secondary?: string; sort?: string;
   allocation?: number | null;
   quotesOnly?: boolean;
+  campaignFlight?: Pick<OrderDocument,'start'|'end'>;
   includeMarketCoverage?: boolean;
   quoteFilters?: { station: string; exact?: number; low?: number; high?: number };
   selection?: ResearchSelection;
@@ -909,6 +910,27 @@ function summarizeMarketResearch(rows: ResearchRow[], stationOf: (row: ResearchR
     a.vendor.localeCompare(b.vendor) || a.station.localeCompare(b.station) || a.rep.localeCompare(b.rep))};
 }
 
+// Rep sheets can put separate prices on consecutive rows (e.g. Feb1/27–Mar28/27).
+// Keep those periods separate. A single spot rate without a usable period
+// uses the market's flight, without changing any source cells.
+function campaignQuoteDates(text:string,year:number,flight:NonNullable<ResearchQuery['campaignFlight']>) {
+  const months=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+  const normalized=text.replace(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\s*(\d{1,2})\//gi,
+    (_,month,day)=>(months.indexOf(month.toLowerCase())+1)+'/'+day+'/')
+    .replace(/^\s*(\d{1,2}\/\d{1,2})\s*[-–]\s*(\d{1,2}\/\d{1,2})\s*$/, '$1/'+year+'-$2/'+year);
+  const dated=quotedOrderFlight(normalized,year,true);
+  if(dated){
+    if(dated.start.slice(0,4)===dated.end.slice(0,4))return dated;
+    // Multi-year availability may cover all or just part of the campaign.
+    if(dated.start<=flight.end&&dated.end>=flight.start)
+      return {...dated,start:dated.start<flight.start?flight.start:dated.start,end:dated.end>flight.end?flight.end:dated.end};
+    return dated;
+  }
+  if(validOrderDate(flight.start)&&validOrderDate(flight.end)&&flight.start<=flight.end)
+    return {start:flight.start,end:flight.end,weeks:null};
+  return null;
+}
+
 function broadcastResearchRows(view: ResearchPage, reviews: Awaited<ReturnType<WorkbookLoader>>['reviews'],
   query: ResearchQuery & {market:string;rep:string;firm:string}, radioQuoteDetails?: OrderArchive['radioQuoteDetails'],includeFacts=true) {
   const { sheet:name, market, rep, firm } = query;
@@ -996,6 +1018,10 @@ function broadcastResearchRows(view: ResearchPage, reviews: Awaited<ReturnType<W
           amount: cents(measurementValue(cell('Extended cost'))),
           impressions: count(measurementValue(cell('Gross impressions'))) ??
             (draft.audience !== null && quantity !== null ? draft.audience * quantity : null) };
+      } else if (query.campaignFlight && (name==='tv'&&row.avail || name==='radio') &&
+          quote && typeof quote==='object' && /^USD(?:\s*(?:\/|per)\s*spot)?$/i.test(quote.unit??'')) {
+        const dates=campaignQuoteDates(cellText(cell(name==='tv'?'Effective dates':'Quoted flight')??''),query.year,query.campaignFlight);
+        line={...draft,...(dates&&{start:dates.start,end:dates.end}),rate:cents(measurementValue(quote))};
       } else if (reviewed?.year === query.year || row.avail && query.year === 2027) {
         const tvFlight = name === 'tv' ? quotedOrderFlight(cellText(cell('Effective dates') ?? ''), query.year) : null;
         line = { ...draft, ...(tvFlight && { start: tvFlight.start, end: tvFlight.end }), rate: cents(measurementValue(quote)) };

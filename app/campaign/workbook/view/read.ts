@@ -1,3 +1,5 @@
+import {isDeepStrictEqual} from 'node:util';
+import type {OrderLine} from '@/lib/orders/store';
 import {AccessError,readForMember} from '@/lib/access';
 import {loadWorkbookPage,marketQuoteLoader} from '@/lib/broadcast/store';
 import {Conflict} from '@/lib/domain/types';
@@ -16,7 +18,8 @@ import {createClient} from '@/utils/supabase/server';
 import {campaignTabs,hostedMarket,pilotCampaign} from '../hosted';
 import {regionsOffers,type RegionsMarket,type RegionsOffers} from '../regions-data';
 import {heatMapDataset} from './dataset';
-import {readQuoteRepContacts} from './rep-contacts';
+import {reviewedRenewalQuotes} from '../renewal-quotes';
+import {readQuoteRepContacts,regionalRateCards} from './rep-contacts';
 
 const headers={
  'Cache-Control':'private, no-store',
@@ -34,16 +37,25 @@ export async function readMarketRankedSlots(campaign:string,market:RegionsMarket
  return await response.json() as RegionsOffers;
 }
 
-export async function readWorkbookView(params:URLSearchParams,signal:AbortSignal){
+// A note or verified rate save advances the entire order. For the comparison
+// strip only, compare each placement with its actual reviewed snapshot.
+function comparisonFields(line:OrderLine){
+ const {negotiation,rateApproval,calculatedCpm,amount,rate,...rest}=line;
+ const perSpot=amount==null||rate!=null&&amount===rate*(line.quantity??0);
+ return {...rest,rate:rateApproval?.originalRate??rate,amount:perSpot?null:amount};
+}
+
+export async function readWorkbookView(params:URLSearchParams,signal:AbortSignal,regionScope?:{id:string;available:number;flight:{start:string;end:string}}){
  const part=params.get('part')??'offers';
  const marketId=params.get('market'),campaign=params.get('campaign');
- if(!marketId||campaign!==pilotCampaign)return new Response('Market not found',{status:404,headers});
- const offers=part==='offers'||part==='regions';
+ const regional=regionScope?.id===campaign&&part==='rates'&&!!campaign;
+ if(!marketId||campaign!==pilotCampaign&&!regional)return new Response('Market not found',{status:404,headers});
+ const offers=part==='offers'||part==='regions'||part==='rates';
  const expectedRevision=Number(params.get('revision'));
  const expectedOrder=params.get('order');
  const recordId=params.get('record');
  const record=recordId?.match(/^(TV|Radio):([^\r\n]{1,500})$/);
- if(!['order','offers','research','regions'].includes(part)||!Number.isSafeInteger(expectedRevision)||expectedRevision<1||
+ if(!['order','offers','research','regions','rates','rate-index'].includes(part)||!Number.isSafeInteger(expectedRevision)||expectedRevision<1||
     (recordId!==null&&(part!=='research'||!record)))
   return new Response('Invalid market view request.',{status:400,headers});
  try{
@@ -56,6 +68,24 @@ export async function readWorkbookView(params:URLSearchParams,signal:AbortSignal
   if(!target)return new Response('Market not found',{status:404,headers});
 
   const db=ordersAdmin();
+  if(part==='rate-index'){
+   if(!target.region||plan.clientId!=='epic3'||plan.year!==2027||plan.workflow!=='broadcast')
+    return new Response('Campaign region unavailable',{status:404,headers});
+   const tabs=campaignTabs(plan).filter(tab=>tab.region===target.region);
+   const {data:rows}=await db.from('ff_order_drafts')
+    .select('id,clientId:client_id,year,workflow,marketIds:market_ids,originKey:origin_key,revision,document')
+    .eq('client_id',plan.clientId).eq('year',plan.year).eq('workflow','broadcast')
+    .in('origin_key',tabs.map(tab=>marketOrderKey(plan.clientId,plan.year,tab.id))).abortSignal(signal).throwOnError();
+   const markets=tabs.map(tab=>{
+    const order=rows?.find(row=>row.marketIds[0]===tab.id);
+    if(!order)throw new StorageError('Missing market order for '+tab.title);
+    const market=hostedMarket(plan,order);
+    const saved=order.document.lines.some((line:OrderLine)=>line.media!=='Digital'&&
+     (line.negotiation?.target!=null||line.rateApproval!=null));
+    return {...tab,order:market.order,revision:market.revision,saved};
+   });
+   return Response.json({region:target.region,markets},{headers});
+  }
   const orderRead=db.from('ff_order_drafts')
     .select('id,clientId:client_id,year,workflow,marketIds:market_ids,originKey:origin_key,revision,document')
     .eq('client_id',plan.clientId).eq('year',plan.year).eq('workflow','broadcast')
@@ -71,6 +101,7 @@ export async function readWorkbookView(params:URLSearchParams,signal:AbortSignal
   ]).then(async([{data:directory},history,priorPlacements])=>{
    const research=await Promise.allSettled(mediums.map(([medium,sheet])=>record&&record[1]!==medium?null:broadcastOrderResearch(directory,{
     workflow:'broadcast',sheet,marketId,clientId:plan.clientId,year:plan.year,page:1,q:'',
+    campaignFlight:regional?regionScope?.flight:undefined,
    },load,undefined,true,false)));
    return {history,research,priorPlacements,directory};
   });
@@ -81,7 +112,10 @@ export async function readWorkbookView(params:URLSearchParams,signal:AbortSignal
   if(!order)return new Response('Saved market order not found',{status:404,headers});
   if(order.revision!==expectedRevision||(expectedOrder!==null&&order.id!==expectedOrder))
    return new Response('The saved order has changed. Reload the workbook.',{status:409,headers});
-  const market=hostedMarket(plan,order);
+  if(regional&&(plan.workflow!=='broadcast'||order.marketIds.length!==1||order.marketIds[0]!==marketId||
+     order.document.lines.some((line:OrderLine)=>line.marketId!==marketId)))
+   return new Response('Market unavailable',{status:409,headers});
+  const market=regional?{title:target.title,available:regionScope!.available}:hostedMarket(plan,order);
   const base={market:market.title,marketId,orderId:order.id,campaign,year:plan.year,
    revision:order.revision,budget:market.available};
   if(!context)return Response.json(heatMapDataset(order.document,base),{headers});
@@ -90,14 +124,35 @@ export async function readWorkbookView(params:URLSearchParams,signal:AbortSignal
   const [tv,radio]=research;
   const unavailable=mediums.filter((_,index)=>research[index].status==='rejected').map(([medium])=>medium);
   if(unavailable.length)console.error('Market workbook research unavailable',{marketId,part,unavailable});
-  if(offers&&unavailable.length===mediums.length)
+  if(offers&&part!=='rates'&&unavailable.length===mediums.length)
    return new Response('Unable to load the heat map.',{status:503,headers});
   const priorRates=Object.fromEntries(mediums.map(([media])=>[
    media,(history?.records??[]).filter(record=>record.payload.media===media).map(record=>({...record.payload,source:record.source_ref})),
   ]));
-  const dataset=heatMapDataset(order.document,{...base,priorRates,priorPlacements:priorPlacements?.records.map(row=>row.payload),includeResearch:part==='research',
+  const reviewed=identities?.latestOrderRevision(order.id);
+  const comparisonRevisions=new Map<string,number>();
+  if((part==='offers'||part==='rates')&&reviewed&&reviewed<order.revision&&
+     order.document.lines.some((line:OrderLine)=>line.negotiation||line.rateApproval)){
+   const {data:snapshot,error}=await db.from('ff_order_events').select('lines:detail->after->lines')
+    .eq('order_id',order.id).eq('type','saved').eq('revision',reviewed).maybeSingle();
+   if(!error&&Array.isArray(snapshot?.lines)){
+    const prior=new Map((snapshot.lines as OrderLine[]).map(line=>[line.id,line]));
+    for(const line of order.document.lines){
+     const original=prior.get(line.id);
+     if(original&&isDeepStrictEqual(comparisonFields(original),comparisonFields(line)))
+      comparisonRevisions.set(line.id,reviewed);
+    }
+   }
+  }
+  const dataset=heatMapDataset(order.document,{...base,comparisonRevisions,renewalQuotes:campaign===pilotCampaign?reviewedRenewalQuotes:undefined,priorRates,priorPlacements:priorPlacements?.records.map(row=>row.payload),includeResearch:part==='research',
    sheets:{TV:tv.status==='fulfilled'?tv.value:null,Radio:radio.status==='fulfilled'?radio.value:null},identities,
    unavailable});
+  if(part==='rates'){
+   const cards=await regionalRateCards(db,plan.clientId,dataset,order.document.lines,{
+    TV:tv.status==='fulfilled'?tv.value?.rows:undefined,Radio:radio.status==='fulfilled'?radio.value?.rows:undefined,
+   },params.get('browser')==='1',signal);
+   return Response.json({cards,source:dataset.source,unavailable},{headers});
+  }
   if(record){
    if(unavailable.length)return new Response('Unable to load the source row.',{status:503,headers});
    const records=dataset.research.records.filter(row=>row.id===recordId);

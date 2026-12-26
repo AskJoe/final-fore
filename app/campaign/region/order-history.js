@@ -1,0 +1,147 @@
+// Draft edits are isolated by market. Only an explicit action can write an order.
+let orderWorking=false;
+const orderLocked=m=>!!m?.locked;
+const orderNumber=m=>m.changes?.number??m.number??'';
+const orderDirty=m=>Object.keys(m.changes).length>0||pool(m).some(r=>line(r).on!==!!r.lineId||line(r).on&&(line(r).edited||priceChanged(r)));
+const pendingRate=m=>pool(m).some(r=>drafts[r.id]);
+const localDate=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York'}).format(new Date());
+function startWorkbook(){
+ for(const m of markets)m.changes={};
+ window.addEventListener('hashchange',render);
+ window.addEventListener('beforeunload',event=>{
+  if(markets.some(m=>orderDirty(m)||pendingRate(m))){event.preventDefault();event.returnValue=true}
+ });
+ render();
+}
+async function sendRequest(url,payload){
+ const response=await fetch(url,payload?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}:{});
+ if(!response.ok)throw Error((await response.json().catch(()=>null))?.error||'Unable to load the order. Check your session.');
+ if(response.headers.get('content-type')?.startsWith('application/pdf'))return response.blob();
+ return response.json();
+}
+function requestChange(m,payload){
+ return sendRequest('/campaign/region?campaignId='+encodeURIComponent(boot.id),{...payload,market:m.id,id:m.orderId,revision:m.revision});
+}
+const orderCommand=(m,action,extra={})=>sendRequest('/api/orders',{action,id:m.orderId,expectedRevision:m.revision,operationId:crypto.randomUUID(),...extra});
+function captureOrder(m){
+ const lines=scheduleRows(m).map(r=>{
+  const s=line(r),f=facts(r);
+  const weekly=!digital(r)&&!fixed(r)&&(s.edited||!r.lineId&&!r.restore)?Object.fromEntries(s.weeks.flatMap((v,i)=>v?[[offsetDate(m,i),v]]:[])):undefined;
+  return {lineId:r.lineId,restore:r.restore,media:r.media,source:r.sourceKey,start:r.quoteStart||f.start,end:r.quoteEnd||f.end,
+   rate:fixed(r)?r.order.rate:f.rate??null,total:f.total,weekly,approval:fieldRate(r)!=null?r.sharedQuote?.key??r.key:undefined};
+ });
+ return {lines,removed:pool(m).filter(r=>r.lineId&&!line(r).on).map(r=>r.lineId),header:m.changes};
+}
+function editHeader(m){
+ const fields={number:'Order number',date:'Order date',buyer:'Buyer',buyerEmail:'Buyer email',billing:'Billing',terms:'Terms'};
+ const header={...m.header,date:m.header.date||localDate(),...m.changes,number:orderNumber(m)};
+ dialog('Order details · '+m.title,'<form id="orderDetails">'+Object.entries(fields).map(([key,label])=>
+  '<label>'+label+'<input name="'+key+'" type="'+(key==='date'?'date':key==='buyerEmail'?'email':'text')+'" value="'+esc(header[key])+'" '+(key==='number'&&m.issues.length?'readonly':'')+'></label>').join('')+
+  '<div class="bar"><button type="button" data-act="cancel">Cancel</button><button class="primary">Apply to draft</button></div></form>');
+ $('#orderDetails').onsubmit=e=>{
+  e.preventDefault();
+  const values=Object.fromEntries(new FormData(e.currentTarget));
+  m.changes=Object.fromEntries(Object.entries(values).filter(([k,v])=>v!==m.header[k]));
+  modal.close();jumpTo(m.id);
+ };
+}
+function orderControls(m){
+ const bar=$('#orderControls');
+ if(!bar)return;
+ bar.hidden=!m;
+ if(!m)return;
+ if(!m.orderId){
+  bar.onclick=null;
+  bar.innerHTML='<span>'+(m.ambiguous?'Check order ownership before saving.':'Schedule preview · Set up the market order to save or download.')+'</span>';
+  return;
+ }
+ const dirty=orderDirty(m),locked=orderLocked(m);
+ const historyLabel=m.issues.every(i=>i.sent)?'Sent PDFs':'Issued PDFs';
+ const state=locked?(m.sent?'Sent':'Issued'):dirty?'Unsaved changes':m.number!==m.header.number?'Revision draft':'Saved';
+ const action=(key,label,disabled=false,cls='')=>'<button type="button" data-order-action="'+key+'" class="'+cls+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
+ bar.innerHTML='<div class="orderIdentity"><b>'+esc(orderNumber(m)||'Unassigned')+'</b><span class="'+(locked?'sentStatus':dirty?'dirtyStatus':'')+'">'+state+'</span></div>'+
+  '<div class="orderActions">'+(locked?action('edit','Edit',false,'btn'):action('details','Order details')+action('save','Save order',!dirty&&m.number===m.header.number,'primary'))+
+   (!m.sent?action('sent','Mark sent',dirty||m.number!==m.header.number||!scheduleRows(m).length,'btn'):'')+
+   action('pdf','Download PDF')+(m.issues.length?action('history',historyLabel):'')+'</div>';
+ bar.onclick=e=>{
+  const key=e.target.closest('[data-order-action]')?.dataset.orderAction;
+  if(!key)return;
+  if(key==='details')return editHeader(m);
+  if(key==='history'){
+   dialog(historyLabel+' · '+m.title,m.issues.slice().sort((a,b)=>b.version-a.version).map(item=>'<div class="bar"><div><b>'+esc(item.number)+'</b><br><small>'+new Date(item.at).toLocaleDateString('en-US')+'</small></div><button data-version="'+item.version+'">Download PDF</button></div>').join(''));
+   for(const button of modal.querySelectorAll('[data-version]'))button.onclick=()=>performOrder(m,'pdf',m.issues.find(i=>i.version===Number(button.dataset.version)));
+   return;
+  }
+  if(key==='sent'){
+   if(!m.number||!m.header.date||!m.header.buyer||!m.header.buyerEmail||!m.header.billing||!m.header.terms){
+    message('Complete order details and save before marking sent.');return editHeader(m);
+   }
+   dialog('Mark '+orderNumber(m)+' as sent?', '<form id="sentForm"><p>This archives and locks the saved order. It records a previous send. No email will be sent.</p><label>Recipient<input name="recipient" required maxlength="320"></label><label>Sent at<input name="when" type="datetime-local" required></label><div class="bar"><button type="button" data-act="cancel">Cancel</button><button class="primary">Mark sent</button></div></form>');
+   $('#sentForm').onsubmit=e=>{
+    e.preventDefault();const form=new FormData(e.currentTarget),recipient=form.get('recipient').trim(),time=new Date(form.get('when'));
+    if(!recipient||!(time<=new Date()))return message('Enter the recipient and a past send time.');
+    modal.close();performOrder(m,'sent',null,{recipient,sentAt:time.toISOString(),note:''});
+   };
+   return;
+  }
+  performOrder(m,key);
+ };
+}
+function applySaved(m,result){
+ const scheduled=scheduleRows(m);
+ for(const r of pool(m))if(!line(r).on&&r.lineId){r.restore=r.lineId;r.origin="Removed";delete r.lineId}
+ result.placements.forEach((o,i)=>{
+  const r=scheduled[i];
+  r.order=o;r.lineId=o.id;delete r.restore;delete r.origin;r.pos=i;
+  line(r).edited=false;
+ });
+ Object.assign(m,result,{changes:{}});
+ try{sessionStorage.setItem(removedKey(m),JSON.stringify(pool(m).flatMap(r=>r.restore?[r.restore]:[])))}catch{}
+}
+function reflectIssue(m,result){
+ m.revision=result.revision;
+ m.locked=!!result.currentIssue;m.sent=!!result.currentIssue?.sent;m.issueId=result.currentIssue?.id;
+ m.issues=result.issues.map(i=>({number:i.number,id:i.id,version:i.revision,at:i.issuedAt,sent:i.sent}));
+}
+async function performOrder(m,action,issue,send){
+ if(orderWorking)return;
+ orderWorking=true;app.inert=true;
+ const progress=$('#orderProgress');
+ if(progress)progress.textContent=action==='pdf'?'Preparing PDF…':'Saving…';
+ let feedback='';
+ try{
+  if(action==='pdf'){
+   const issueId=issue?.id||m.issueId;
+   const file=issueId?await sendRequest('/api/orders?'+new URLSearchParams({view:'issued-pdf',id:m.orderId,issueId})):
+    orderDirty(m)||m.number!==m.header.number?await requestChange(m,{action,...captureOrder(m)}):
+    await sendRequest('/api/orders?'+new URLSearchParams({view:'saved-pdf',id:m.orderId,revision:m.revision}));
+   const link=document.createElement('a');
+   link.href=URL.createObjectURL(file);link.download=(issue?.number||orderNumber(m)||m.title+' draft')+'.pdf';
+   document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+   return;
+  }
+  if(action==='edit'&&m.locked){
+   const updated=await orderCommand(m,'createRevision');
+   reflectIssue(m,updated);
+   const prior=m.header.number;
+   m.number=prior.replace(/-V\d+$/,'')+'-V'+(Number(prior.match(/-V(\d+)$/)?.[1]||0)+1);
+   feedback=m.number+' opened for editing.';
+  }else if(action==='save'){
+   applySaved(m,await requestChange(m,{action,...captureOrder(m)}));
+   feedback='Order saved.';
+  }else if(action==='sent'){
+   if(!m.issueId)reflectIssue(m,await orderCommand(m,'finalizeOrder'));
+   reflectIssue(m,await orderCommand(m,'recordSend',{...send,issueId:m.issueId}));
+   feedback='Order marked sent.';
+  }
+ }catch(error){feedback=(action==='sent'&&m.locked?'Issued. Send status unconfirmed. ':'')+error.message}
+ finally{
+  orderWorking=false;app.inert=false;
+  if(progress)progress.textContent='';
+  if(action!=='pdf'&&phase===2&&focusMarket===m.id){
+   const pos=$('#orderScroller').scrollTop,y=$('#selectedList').scrollTop;
+   jumpTo(m.id);$('#orderScroller').scrollTop=pos;$('#selectedList').scrollTop=y;
+  }
+  if(feedback)message(feedback);
+ }
+}

@@ -1,0 +1,159 @@
+import {z} from 'zod/v4';
+import {check} from '@/lib/domain/types';
+import {json,privateHeaders} from '@/lib/http';
+import {calculatedOrderCpm,orderLineCharges,splitInclusiveBudget} from '@/lib/orders/metrics';
+import {loadBuyingPolicy} from '@/lib/orders/order-policy';
+import {renderOrderPdf} from '@/lib/orders/pdf';
+import {checkBuyingPolicy,publishedBroadcastQuotes,publishedSpotRate,verifyChangedOrderInputs} from '@/lib/orders/quote-check';
+import type {OrderRuntime} from '@/lib/orders/runtime';
+import {canSaveBroadcastSchedule,projectBroadcastSchedule,spotAssignmentsSchema} from '@/lib/orders/spot-assignments';
+import {cleanOrderDocument,type OrderDetail,type OrderLine} from '@/lib/orders/store';
+import {decisions,marketFor,quoteKey,catalogue} from './negotiations';
+import {scheduleLinks} from './schedule-links';
+import {catalogEntries,catalogLine} from './placement-catalog';
+import {matchQuote} from './match-quote';
+import {marketTitle} from '../workbook/hosted';
+import {type Campaign,digitalQuotes,nextNumber,orderView,removedPlacements} from './data';
+
+export function priceForSchedule(line:OrderLine,approval:{id:string;approved_rate:number|null}){
+ const rate=approval.approved_rate;
+ check(rate!=null&&rate>0,'Approve a price in Negotiations first.');
+ const next={...line};
+ if(line.media==='Digital'){
+  const bp=line.feeBasisPoints;
+  next.amount=bp==null?rate:splitInclusiveBudget(rate,bp).base;
+  next.inclusiveCapCents=bp==null?undefined:rate;
+ }else{
+  check(canSaveBroadcastSchedule(line),'Select a placement with a rate per spot.');
+  next.rateApproval={recordId:approval.id,originalRate:line.rateApproval?.originalRate??line.rate!,rate};
+  next.rate=rate;next.amount=null;
+ }
+ next.calculatedCpm=calculatedOrderCpm(next);
+ return next;
+}
+const edit=z.object({
+ approval:z.string().max(1200).optional(),restore:z.string().optional(),lineId:z.string().optional(),source:z.string().optional(),media:z.enum(['TV','Radio','Digital']),
+ start:z.string(),end:z.string(),rate:z.number().int().nullable(),total:z.number().int().nullable(),
+ weekly:z.record(z.string(),z.number().int()).optional()
+});
+const draft=z.object({action:z.enum(['save','pdf']),lines:z.array(edit).max(200),removed:z.array(z.string()).max(200),
+ header:z.object({number:z.string(),date:z.string(),buyer:z.string(),buyerEmail:z.string(),billing:z.string(),terms:z.string()}).partial()});
+
+export async function change(ctx:OrderRuntime,o:OrderDetail,raw:unknown,flight:{start:string;end:string},campaign:Campaign){
+ const parsed=draft.safeParse(raw);
+ check(parsed.success,'Check the order fields, rates and spot counts.');
+ const input=parsed.data,doc=o.document;
+ const scope={clientId:o.clientId,year:o.year,marketId:o.marketIds[0]};
+ const persist=async(document:typeof doc)=>{
+  const saved=await ctx.orders.command(ctx.user.id,'saveOrder',{operationId:crypto.randomUUID(),id:o.id,expectedRevision:o.revision,document});
+  return json(orderView(saved));
+ };
+ const market=marketFor(campaign,scope.marketId);
+ const saved=await decisions(ctx,campaign,market);
+ const approvals=new Map(saved.filter(d=>d.approved_rate!=null).map(d=>[d.quote_key,d]));
+ const existing=input.lines.some(e=>e.lineId||e.restore);
+ const checkLinks=existing&&(approvals.size||input.lines.some(e=>e.approval));
+ const links=checkLinks?await scheduleLinks(ctx,campaign,o):{};
+ const cards=checkLinks?(await catalogue(ctx,campaign,market,AbortSignal.timeout(20000))).cards:[];
+ const originalTerms:OrderLine[]=[];
+ const keyFor=(line:OrderLine)=>matchQuote(links[line.id],line.media,line.start||doc.start,line.end||doc.end,cards);
+ const assigned=new Set<string>();
+ function linkedKey(line:OrderLine){
+  const key=keyFor(line);
+  if(!key)return;
+  // Only a published broadcast quote may price multiple verified split flights.
+  if(assigned.has(key)&&!cards.some(card=>card.key===key))return;
+  assigned.add(key);
+  return key;
+ }
+ const originalKeys=new Map(o.document.lines.map(line=>[line.id,linkedKey(line)]));
+ const catalog=input.lines.some(e=>!e.lineId&&!e.restore&&e.source?.startsWith('catalog:'))?
+  await catalogEntries(ctx,campaign,market.id):[];
+ const policy=catalog.length?(await loadBuyingPolicy(ctx.admin,scope)).effective:undefined;
+ // Accept line references and explicit schedule edits only. Never replace a stored
+ // source, historical schedule or approval with the display model from the browser.
+ const byId=new Map(doc.lines.map(l=>[l.id,l]));
+ const removed=new Set(input.removed);
+ const lines:OrderLine[]=[],restored:OrderLine[]=[];
+ const reusable=new Map(removedPlacements(o).map(l=>[l.id,l]));
+ const directory=(await ctx.share.directory()).data;
+ for(const e of input.lines){
+  let key:string|undefined;
+  let newCatalogLine=false;
+  let line=e.lineId?byId.get(e.lineId):undefined;
+  if(e.lineId){
+   check(line&&!removed.has(e.lineId)&&line.media===e.media,'Review the original line before saving.');
+   byId.delete(e.lineId);
+  }else if(e.restore){
+   line=reusable.get(e.restore);
+   check(line&&line.media===e.media,'This removed placement is no longer available.');
+   reusable.delete(e.restore);
+   restored.push(line);
+  }else{
+   check(e.source,'Choose a verified placement.');
+   if(e.source.startsWith('catalog:')){
+    const item=catalog.find(row=>'catalog:'+row.id===e.source);
+    check(item&&item.details.media===e.media,'Select a placement in this market.');
+    const base=catalogLine(item,market.id);
+    key=quoteKey(e.media,base.id,base.start,base.end);
+    const approval=approvals.get(key);
+    check(approval?.approved_rate&&approval.media===e.media,'Approve a price for this placement first.');
+    line={...base,id:crypto.randomUUID(),rate:e.media==='Digital'?null:approval.approved_rate};
+    newCatalogLine=true;
+   }else if(e.media==='Digital'){
+    const quote=(await digitalQuotes(ctx,scope)).find(q=>q.line.id===e.source);
+    check(quote,'This digital quote is unavailable.');
+    line={...quote.line,id:crypto.randomUUID()};
+    key=quoteKey(e.media,e.source,line.start,line.end);
+   }else{
+    const quotes=await publishedBroadcastQuotes(ctx.supabase,directory,scope,e.media,e.source,flight);
+    const matches=quotes.filter(q=>q.start===e.start&&q.end===e.end&&publishedSpotRate(q)!=null);
+    check(matches.length===1,'Choose a unique verified rate and flight.');
+    const q=matches[0];
+    key=quoteKey(e.media,e.source,q.start,q.end);
+    line={...q,id:crypto.randomUUID(),start:flight.start>q.start?flight.start:q.start,end:flight.end&&flight.end<q.end?flight.end:q.end,
+     amount:null,quantity:null,impressions:null};
+   }
+   const added=line;
+   check(![...lines,...doc.lines.filter(l=>!removed.has(l.id))].some(l=>l.media===added.media&&l.source?.researchRowId===e.source&&
+    l.start<=added.end&&l.end>=added.start),'This quote is already on the order.');
+  }
+  if(e.weekly&&(!e.restore||Object.keys(e.weekly).length)){
+   check(canSaveBroadcastSchedule(line),'Select a placement with a rate per spot.');
+   const spots=spotAssignmentsSchema.safeParse({dated:{},weekly:e.weekly});
+   check(spots.success,'Check weekly spot counts.');
+   const projected=projectBroadcastSchedule(line,doc,spots.data);
+   check(projected.line,projected.error||'Check the schedule.');
+   line=projected.line;
+  }
+  // Validate the published placement and weekly schedule first. Only a stored
+  // approval for this exact quote may replace its price in the outgoing draft.
+  if(newCatalogLine){
+   // A catalog description has no published price. The price comes exclusively
+   // from the member approval above, with the normal media and schedule policy.
+   checkBuyingPolicy(policy,line,Object.values(e.weekly??{}).filter(n=>n>0));
+  }else originalTerms.push(line);
+  if(e.lineId)key=originalKeys.get(e.lineId);
+  if(e.restore)key=linkedKey(line);
+  const approved=key?approvals.get(key):undefined;
+  check(e.approval===approved?.quote_key,'The approved price changed. Reload to review this placement.');
+  if(approved&&!(newCatalogLine&&line.media!=='Digital')&&(canSaveBroadcastSchedule(line)?line.rate:orderLineCharges(line).due)!==approved.approved_rate){
+   check(approved.media===line.media,'The approved price is for another medium.');
+   line=priceForSchedule(line,approved);
+  }
+  check(line.media==='Digital'||line.rate===e.rate,'The spot rate changed. Reload to review this placement.');
+  check(orderLineCharges(line).due===e.total,'Order amount changed. Check the rate and weekly spots before saving.');
+  lines.push(line);
+ }
+ check(byId.size===removed.size&&[...byId.keys()].every(id=>removed.has(id)),'A saved line is missing. Review the current order.');
+ const header={...doc,...input.header,lines};
+ if(o.issues.length)header.number=nextNumber(o);
+ const validated=cleanOrderDocument(header,o);
+ const document={...doc,...Object.fromEntries(Object.keys(input.header).map(k=>[k,validated[k as keyof typeof validated]])),number:validated.number,lines};
+ await verifyChangedOrderInputs(ctx.admin,ctx.supabase,directory,scope,{...document,lines:originalTerms},{...doc,lines:[...doc.lines,...restored]},market=>loadBuyingPolicy(ctx.admin,market).then(r=>r.effective),flight);
+ if(input.action==='pdf'){
+  const bytes=await renderOrderPdf(document,{[scope.marketId]:marketTitle(scope.marketId)},true,true);
+  return new Response(new Uint8Array(bytes),{headers:{...privateHeaders,'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="Media-Order-draft.pdf"'}});
+ }
+ return persist(document);
+}

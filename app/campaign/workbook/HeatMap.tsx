@@ -8,11 +8,14 @@ import {mountHeatMap} from './view/inline.generated.mjs';
 
 class OrderRevisionChanged extends Error {}
 
-export default function HeatMap({campaign,market,initialOrder,onSave,onEditing,onSelectionTotal,onSaveBroadcast,menu,costs,orderLink,actions,proposedTab,mode='normal'}:{
+export default function HeatMap({campaign,market,initialOrder,onSave,onEditing,onSelectionTotal,onSaveBroadcast,onRegionalSave,menu,costs,orderLink,actions,proposedTab,mode='normal'}:{
  campaign:string;market:Market;initialOrder?:HeatMapDataset;onSave:(id:string,edit:Edit)=>Promise<string|null>;onEditing:(editing:boolean)=>void;
  onSelectionTotal:(amount:number,unpriced:boolean)=>void;menu:ReactNode;costs:ReactNode;orderLink:ReactNode;actions:ReactNode;proposedTab?:ReactNode;
+ onRegionalSave:(id:string,revision:number,change:BroadcastChange)=>Promise<string|null>;
  onSaveBroadcast:(change:BroadcastChange)=>Promise<string|null>;mode?:'normal'|'current'|'research';
 }){
+ const regional=useRef({active:false,group:'market',drafts:new Map<string,{rate:string;note:string}>()});
+ const rateDrafts=useRef(new Map<string,{rate:string;note:string}>());
  const host=useRef<HTMLDivElement>(null);
  const [message,setMessage]=useState('Loading saved order…');
  const [error,setError]=useState<'retry'|'revision'|null>(null);
@@ -69,7 +72,19 @@ export default function HeatMap({campaign,market,initialOrder,onSave,onEditing,o
      lines:researchOnly?[]:market.lines,
      save:researchOnly?async()=> 'Edit placements in the proposed order.':onSave,
      saveBroadcast:researchOnly?async()=> 'Edit placements in the proposed order.':onSaveBroadcast,
-     onEditing,onSelectionTotal,loadResearch,
+     rateDrafts:rateDrafts.current,
+     regional:mode==='normal'?{
+      state:regional.current,
+      index:()=>read('rate-index'),
+      load:async(id:string,order:string,revision:number,browser:boolean)=>{
+       const query=new URLSearchParams({campaign,market:id,order,revision:String(revision),part:'rates',browser:browser?'1':'0'});
+       const response=await fetch('/campaign/workbook/view?'+query,{signal:request.signal});
+       if(!response.ok)throw new Error('Could not load market rates.');
+       return response.json();
+      },
+      save:onRegionalSave,
+     }:undefined,
+     onEditing:(editing:boolean)=>onEditing(editing||rateDrafts.current.size>0||regional.current.drafts.size>0),onSelectionTotal,loadResearch,
      orderOnly:mode==='current',researchOnly,
     };
     unmount=mountHeatMap(root,saved,{...editor,savedOnly:true});
@@ -103,7 +118,7 @@ export default function HeatMap({campaign,market,initialOrder,onSave,onEditing,o
    unmount?.();
    root.replaceChildren();
   };
- },[attempt,campaign,initialOrder,market,mode,onSave,onSaveBroadcast,onEditing,onSelectionTotal]);
+ },[attempt,campaign,initialOrder,market,mode,onSave,onSaveBroadcast,onRegionalSave,onEditing,onSelectionTotal]);
 
  return <>{message&&<p role="status">{message}{error&&<> <button type="button" onClick={()=>{
   if(error==='revision')window.location.reload();

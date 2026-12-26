@@ -8,6 +8,7 @@
    <button type="button" data-med="Both" aria-label="Both broadcast media">Both<span class="media-pick-count" data-media-count="Both" aria-hidden="true" hidden></span></button>
    <button type="button" id="digitalMode" aria-controls="digitalPicker" aria-pressed="false">Digital<span class="media-pick-count" data-media-count="Digital" aria-hidden="true" hidden></span></button>
   </div>
+  <div class="view-links regionalLink"><button type="button" id="ratesTab" aria-controls="regionalRates" aria-pressed="false" hidden>Negotiated rates</button></div>
   <div class="view-links" id="views" aria-label="Workbook view" role="group">
    <button type="button" data-view="map">Availability</button>
    <button type="button" data-view="shows">Shows by time</button>
@@ -17,6 +18,18 @@
   </div>
   <slot name="workbook-market-actions"></slot>
  </div>
+ <section id="regionalRates" aria-labelledby="ratesTitle" hidden>
+  <div class="ratesToolbar">
+   <div><h2 id="ratesTitle">Negotiated rates</h2><p id="ratesSummary" role="status"></p></div>
+   <label>Group by <select id="ratesGroup">
+    <option value="market">Market</option><option value="rep">Rep</option><option value="firm">Rep firm</option>
+    <option value="medium">Channel</option><option value="station">Station</option>
+   </select></label>
+   <button type="button" class="link" id="refreshRates">Refresh</button>
+  </div>
+  <p id="ratesNotice" role="alert" hidden></p>
+  <div id="ratesList"></div>
+ </section>
  <section id="shows" aria-label="Shows by time" hidden>
   <aside class="weekIndex">
    <div class="indexHead"><h2>Weekly heat</h2><select id="showHeat" aria-label="Heat measure">

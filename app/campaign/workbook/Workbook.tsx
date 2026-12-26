@@ -160,15 +160,16 @@ export default function Workbook({live,heatMap,initialMarket,initialTab,initial,
    return null;
   }catch{return 'Unable to save this placement. Your edits are still here.'}
  },[campaign,m]);
- const saveBroadcast=useCallback(async(change:BroadcastChange)=>{
+ const saveMarketBroadcast=useCallback(async(marketId:string,revision:number,change:BroadcastChange)=>{
   try{
-   const result=await saveBroadcastChange(campaign,m.id,m.revision,change);
+   const result=await saveBroadcastChange(campaign,marketId,revision,change);
    if(typeof result==='string')return result;
-   setMarkets(current=>current.map(market=>market.id===m.id?result:market));
-   setStatus('Saved to the market order.');
+   setMarkets(current=>current.map(market=>market.id===marketId?result:market));
+   setStatus(change.kind==='negotiation'?'Negotiation saved. Order price unchanged.':change.kind==='rate'?'Verified rate approved and saved.':'Saved to the market order.');
    return null;
   }catch{return 'Unable to save. Check that the order is current and try again.'}
- },[campaign,m]);
+ },[campaign]);
+ const saveBroadcast=useCallback((change:BroadcastChange)=>saveMarketBroadcast(m.id,m.revision,change),[saveMarketBroadcast,m]);
  function amountInput(key:string,field:'rate'|'amount',value:number){
   return <input aria-label={(field==='rate'?'Rate':'Total')+' row '+key} type="number" min=".01" step=".01" disabled={busy} defaultValue={(value/100).toFixed(2)} onChange={e=>patch(key,{[field]:e.target.validity.valid?Math.round(+e.target.value*100):0})}/>;
  }
@@ -315,9 +316,9 @@ export default function Workbook({live,heatMap,initialMarket,initialTab,initial,
   </>}
   {hasHeatMap&&(!proposed||!compare||!draft)&&<>
    {!proposed&&status&&<p role="status">{status}</p>}
-   <HeatMap key={marketKey} campaign={campaign} market={m} initialOrder={initialOrder}
+   <HeatMap key={m.id} campaign={campaign} market={m} initialOrder={initialOrder}
     onSave={savePlacement} onEditing={setInlineEditing} onSelectionTotal={updateCheckedCost}
-    onSaveBroadcast={saveBroadcast} menu={proposed?null:menuButton} costs={proposed?null:marketCosts} actions={proposed?null:actions}
+    onSaveBroadcast={saveBroadcast} onRegionalSave={saveMarketBroadcast} menu={proposed?null:menuButton} costs={proposed?null:marketCosts} actions={proposed?null:actions}
     mode={proposed?(compare?'current':'research'):'normal'}
     proposedTab={!proposed&&<button type="button" slot="workbook-proposed-tab" className="wb-proposed-tab"
       onClick={()=>toggleProposal(true)}>Frankie’s Proposed Order</button>}
