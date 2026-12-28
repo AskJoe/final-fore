@@ -13,6 +13,7 @@ import {rankedCpms,rankedProgram,rankedQuote} from '../workbook/regions-grid';
 import {regionalRateCards} from '../workbook/view/rep-contacts';
 import {catalogEntries,catalogLine,programSummary} from './placement-catalog';
 import {digitalQuotes,placement,type Campaign} from './data';
+import {workbookDigitalPlan} from '@/lib/orders/workbook-digital-plan';
 
 type Market=Campaign['markets'][number];
 type Medium='TV'|'Radio'|'Digital';
@@ -86,7 +87,9 @@ export async function catalogue(ctx:OrderRuntime,c:Campaign,m:Market,signal:Abor
   const row=reviews.get(slot.id)??slot;
   return {...row,radioQuoteStatus:row.radioQuoteStatus||radio.get(row.id)};
  }),(await published)??new Map());
- return {unavailable,unquoted,cards:cards.map(card=>{
+ const draft=workbookDigitalPlan(c,m.id,flight);
+ const planning=draft?[{...placement(draft),key:quoteKey('Digital',draft.id,draft.start,draft.end)}]:[];
+ return {unavailable,unquoted,planning,cards:cards.map(card=>{
   const slot=slots.get(card.id)!;
   const cpms=rankedCpms(slot);
   return {...card,...metadata.get(card.id),key:quoteKey(card.medium,card.researchRowId!,card.quoteStart,card.quoteEnd),

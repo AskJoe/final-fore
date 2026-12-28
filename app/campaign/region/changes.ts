@@ -14,6 +14,7 @@ import {catalogEntries,catalogLine} from './placement-catalog';
 import {matchQuote} from './match-quote';
 import {marketTitle} from '../workbook/hosted';
 import {type Campaign,digitalQuotes,nextNumber,orderView,removedPlacements} from './data';
+import {checkWorkbookDigitalPlanAvailable,workbookDigitalPlan} from '@/lib/orders/workbook-digital-plan';
 
 export function priceForSchedule(line:OrderLine,approval:{id:string;approved_rate:number|null}){
  const rate=approval.approved_rate;
@@ -80,6 +81,7 @@ export async function change(ctx:OrderRuntime,o:OrderDetail,raw:unknown,flight:{
  for(const e of input.lines){
   let key:string|undefined;
   let newCatalogLine=false;
+  let newWorkbookPlan=false;
   let line=e.lineId?byId.get(e.lineId):undefined;
   if(e.lineId){
    check(line&&!removed.has(e.lineId)&&line.media===e.media,'Review the original line before saving.');
@@ -91,7 +93,15 @@ export async function change(ctx:OrderRuntime,o:OrderDetail,raw:unknown,flight:{
    restored.push(line);
   }else{
    check(e.source,'Choose a verified placement.');
-   if(e.source.startsWith('catalog:')){
+   if(e.source.startsWith('workbook-plan:')){
+    const planned=workbookDigitalPlan(campaign,market.id,flight);
+    check(planned&&e.source===planned.id&&e.media===planned.media&&
+     e.start===planned.start&&e.end===planned.end,'Select the workbook draft in its original market and flight.');
+    checkWorkbookDigitalPlanAvailable(planned,[...lines,...byId.values()].filter(l=>!removed.has(l.id)));
+    checkBuyingPolicy((await loadBuyingPolicy(ctx.admin,scope)).effective,planned);
+    line={...planned,id:crypto.randomUUID()};
+    newWorkbookPlan=true;
+   }else if(e.source.startsWith('catalog:')){
     const item=catalog.find(row=>'catalog:'+row.id===e.source);
     check(item&&item.details.media===e.media,'Select a placement in this market.');
     const base=catalogLine(item,market.id);
@@ -132,7 +142,7 @@ export async function change(ctx:OrderRuntime,o:OrderDetail,raw:unknown,flight:{
    // A catalog description has no published price. The price comes exclusively
    // from the member approval above, with the normal media and schedule policy.
    checkBuyingPolicy(policy,line,Object.values(e.weekly??{}).filter(n=>n>0));
-  }else originalTerms.push(line);
+  }else if(!newWorkbookPlan)originalTerms.push(line);
   if(e.lineId)key=originalKeys.get(e.lineId);
   if(e.restore)key=linkedKey(line);
   const approved=key?approvals.get(key):undefined;

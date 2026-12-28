@@ -16,7 +16,7 @@ function fromLine(m,o,index){
 // whole sets of line IDs, so replaying every previous line would duplicate orders.
 const removedKey=m=>'region.removed.'+boot.id+'.'+m.orderId;
 function initMarket(m){
- m.rows=[];m.more=[];m.scheduleOnly=[];
+ m.rows=[];m.more=[];m.scheduleOnly=[];m.planningRows=[];
  m.start=m.start||boot.year+'-01-01';m.end=m.end||boot.year+'-12-31';
  m.anchor=weekStart(m.start);
  m.header={start:m.start,end:m.end,clientName:boot.name,number:'',date:'',vendor:'',rep:'',buyer:'',buyerEmail:'',billing:'',terms:'',notes:''};
@@ -102,7 +102,7 @@ document.addEventListener('scroll',hideStatusTip,true);
 window.addEventListener('resize',hideStatusTip);
 document.addEventListener('click',hideStatusTip,true);
 
-function attachOffers(m,{cards,digital:offers,unavailable,saved,unquoted}){
+function attachOffers(m,{cards,digital:offers,unavailable,saved,unquoted,planning=[]}){
  const decisions=new Map(saved.map(d=>[d.quote_key,d]));
  m.cards=cards;
  for(const c of cards){
@@ -125,6 +125,15 @@ function attachOffers(m,{cards,digital:offers,unavailable,saved,unquoted}){
    station:o.vendor||o.station||'',show:o.program,format:o.format,firm:o.vendor,imps:o.imps,
    amount:o.amount,fee:o.fee,quote:o.total,cpm:o.originalCpm,source:o.source,locator:o.locator,
    start:o.start,end:o.end},true,decisions.get(o.key));
+ });
+ m.planningRows=planning.map(o=>{
+  const r={id:m.id+'_planning_'+o.id,m,planning:true,planKey:o.key,sourceKey:o.id,terms:o,media:'Digital',
+   station:o.station,show:o.program,format:o.format,firm:o.vendor,imps:o.imps,amount:o.amount,fee:o.fee,
+   quote:o.total,cpm:o.originalCpm,hours:o.days,source:o.source,locator:o.locator,
+   readiness:{kind:'review',label:'Planning draft',help:o.notes},start:o.start,end:o.end};
+  byId.set(r.id,r);
+  plan.set(r.id,{on:false,scheduled:false,weeks:weeks.map(()=>0),count:0,edited:false});
+  return r;
  });
  for(const o of unquoted){
   const d=o.media==='Digital';

@@ -1,6 +1,6 @@
 // The order sets the current market. Media filters only change the negotiation list.
 const offersFor=m=>[...m.rows,...m.more];
-const pool=m=>[...offersFor(m),...m.scheduleOnly];
+const pool=m=>[...offersFor(m),...m.planningRows,...m.scheduleOnly];
 const plan=new Map();
 // Consideration only controls which cards appear beside the order.
 const considered=new Set();
@@ -30,6 +30,7 @@ function attachSchedule(m,snapshot){
  m.sheet={budget:m.available,header:[h.clientName,h.start,h.end,h.terms].filter(Boolean).join(' · '),
   intro:h.notes,after:[m.shared?'Budget shared with '+m.shared:'',h.billing].filter(Boolean)};
  const offers=new Map(offersFor(m).map(r=>[r.key,r]));
+ for(const r of m.planningRows)offers.set(r.planKey,r);
  const assigned=new Set();
 
  let removed=[];
@@ -101,7 +102,7 @@ function facts(r){
   note:placementNote(r),rank:r.rank,rep:r.rep,firm:r.firm,email:r.email,radio:r.dates,status:r.status,
   audience:r.imps,source:r.source,file:r.locator,
   key:r.key||o.id,draft:r.draftRate,original:fixed(r)?null:o.rate,proposal:r.sheetRate,originalCount:o.count,originalTotal:o.total,
-  decision:records[r.id]?.approved?'Approved':records[r.id]?.rate!=null?'In negotiation':r.sheetRate?'Sheet rate':r.order?'Order plan':'Rep quote',
+  decision:r.planning?'Planning draft':records[r.id]?.approved?'Approved':records[r.id]?.rate!=null?'In negotiation':r.sheetRate?'Sheet rate':r.order?'Order plan':'Rep quote',
   ...Object.fromEntries(s.weeks.map((v,i)=>['w'+i,d?null:v]))};
 }
 const titles={placement:'Placement',vendor:'Vendor',media:'Media',rate:'Rate / spot',spots:'Spots',total:'Amount',imps:'Est. impressions',planned:''+boot.year+' CPM',gross:'Gross',net:'Net value',fee:'Fee',weekly:'Schedule / format',perWeek:'Spots / wk',weekCount:'Sched. wks',flightDates:'START / END',format:'Digital format',start:'Flight start',end:'Flight end',days:'Run days',terms:'Pricing / terms',vs:'vs. '+(boot.year-1)+' CPM',target:'Need rate / spot',orderNote:'Notes',hours:'Hours',quoted:'Quoted hours',used:'Agreed / used hours',paid:''+(boot.year-1)+' paid',prior:''+(boot.year-1)+' imps / spot',paidCPM:''+(boot.year-1)+' CPM',quote:''+boot.year+' quote',submitted:'Submitted imps / spot',cpm:'Quote CPM',change:'Δ / spot',cpmChange:'Δ CPM',negotiated:'Negotiated',note:'Negotiation note',rank:'Rank',rep:'Rep',firm:'Rep firm',email:'Rep email',radio:'Radio dates',status:'Quote status',audience:'Ranking imps / spot',source:'Rate source',file:'File ID / row',key:'Placement ID',draft:'Frankie draft rate',original:'Original rate',proposal:'Sheet rate',originalCount:'Original spots',originalTotal:'Original total',decision:'Rate status'};
@@ -200,7 +201,7 @@ function details(r){
  dialog(r.m.title+' · '+name(r),'<div class="info"><p>'+esc(timing(r))+'</p>'+comparison(r)+'<dl>'+
  fields('decision negotiated note')+entry('For consideration',considered.has(r.id)?'Yes':'No')+entry('On order',line(r).on?'Yes':'No')+entry('Approved price',fieldRate(r)==null?'—':money(fieldRate(r)))+fields('spots rate total imps planned weekly days start end vendor terms target vs')+entry('Order notes',o.notes)+
  entry('Original order placement',o.program)+fields('original originalCount originalTotal quoted used rank audience rep firm email radio status')+entry('Quote details',r.readiness?.help)+fields('source file key')+
- '</dl></div><div class="bar">'+(phase===1?'<button data-act="goNeg" data-id="'+r.id+'">Open in Negotiations</button>':'<button data-act="goPlan" data-id="'+r.id+'">'+(line(r).on?'Show on schedule':considered.has(r.id)?'Show in Make schedule':'Consider in Make schedule')+'</button>')+'</div>',true);
+ '</dl></div>'+(r.planning?'':'<div class="bar">'+(phase===1?'<button data-act="goNeg" data-id="'+r.id+'">Open in Negotiations</button>':'<button data-act="goPlan" data-id="'+r.id+'">'+(line(r).on?'Show on schedule':considered.has(r.id)?'Show in Make schedule':'Consider in Make schedule')+'</button>')+'</div>'),true);
 }
 const channelName={TV:'Broadcast TV',Radio:'Broadcast radio',Digital:'Digital'};
 const visibleMarkets=()=>roster().filter(m=>chosen.has(m.id));
@@ -536,14 +537,14 @@ function candidateMetrics(r){
  // New broadcast offers have no scheduled spots yet. Price one spot for comparison.
  const imps=d?r.imps:r.order?.audience??r.submitted??(r.order?.count>0&&r.order.imps!=null?r.order.imps/r.order.count:null);
  const cpm=d||fixed(r)?facts(r).planned:rate!=null&&imps>0?Math.round(rate*1000/imps):null;
- const priceLabel=d?'Flight total':fixed(r)?'Rate / spot':fieldRate(r)!=null?'Negotiated':r.order&&rate!==r.quote?'Order rate':'Quoted rate';
+ const priceLabel=d?(r.planning?'Draft total':'Flight total'):fixed(r)?'Rate / spot':fieldRate(r)!=null?'Negotiated':r.order&&rate!==r.quote?'Order rate':'Quoted rate';
  return {rate,cpm,audience:imps,priceLabel};
 }
 function candidateRow(r){
  const d=digital(r),{rate,cpm,audience,priceLabel}=candidateMetrics(r);
  const metric=(label,value)=>'<span><small>'+label+'</small><b>'+value+'</b></span>';
  return '<div data-item="'+r.id+'" class="candidate"><div class="candidateInfo"><b>'+esc(name(r))+'</b>'+
-  '<small>'+esc([r.media,timing(r),r.rep].filter(Boolean).join(' · '))+'</small></div>'+
+  '<small>'+esc([r.media,timing(r),r.rep,r.planning?'Workbook planning allocation':''].filter(Boolean).join(' · '))+'</small></div>'+
   '<div class="candidateMetrics">'+metric(priceLabel,fixed(r)?spotRates(r):money(rate))+
   metric(d?'Media CPM':'CPM',money(cpm))+metric(d?'Impressions':'Imps / spot',num(audience))+'</div>'+
   '<button class="btn" data-act="choose">Add to order</button></div>';
@@ -553,7 +554,7 @@ function pickLine(m,t){
  const list=$('#candidates');
  bindPickerMetrics(m,t||'All media',settings=>{
   const term=$('#modal input').value.toLowerCase().trim(),medium=$('#modal select').value;
-  const possible=pool(m).filter(r=>forSchedule(r)&&!r.notesOnly&&(!r.unquoted||fieldRate(r)!=null||r.order)&&!r.unavailable&&!line(r).on&&(medium==='All media'||medium===r.media)&&[name(r),timing(r),r.rep,r.firm].join(' ').toLowerCase().includes(term));
+  const possible=pool(m).filter(r=>(r.planning||forSchedule(r))&&!r.notesOnly&&(!r.unquoted||fieldRate(r)!=null||r.order)&&!r.unavailable&&!line(r).on&&(medium==='All media'||medium===r.media)&&[name(r),timing(r),r.rep,r.firm].join(' ').toLowerCase().includes(term));
   const matches=possible.filter(r=>withinRanges(r,settings,candidateMetrics));
   const content=channels.map(channel=>{
    const items=matches.filter(r=>r.media===channel);
@@ -647,7 +648,7 @@ function scheduleClick(btn,act,r,market){
   if(modal.open)modal.close();
   const adding=act==='choose',entry=line(r);
   if(entry.on===adding||adding&&(r.notesOnly||r.unavailable||r.unquoted&&!r.order&&fieldRate(r)==null))return;
-  if(phase===2&&(!m||r.m!==m||!orderEligible(r)))return;
+  if(phase===2&&(!m||r.m!==m||!(r.planning||orderEligible(r))))return;
   entry.on=adding;
   if(!adding){considered.add(r.id);revealPlacement(r);schedMedia.add(r.media);$('#schedMedia').innerHTML=mediaControls()}
   if(adding){

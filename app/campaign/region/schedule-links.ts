@@ -9,6 +9,7 @@ import {decisions,marketFor,quoteKey,type marketInputs} from './negotiations';
 import {isDeepStrictEqual} from 'node:util';
 import {description,catalogEntries,programSummary} from './placement-catalog';
 import {canSaveBroadcastSchedule} from '@/lib/orders/spot-assignments';
+import {isWorkbookDigitalPlan} from '@/lib/orders/workbook-digital-plan';
 
 // Match imported placements only through reviewed identities. Never join on a program name or a price.
 export async function scheduleLinks(ctx:OrderRuntime,c:Campaign,o:OrderDetail,inputs?:ReturnType<typeof marketInputs>){
@@ -34,6 +35,7 @@ export async function scheduleLinks(ctx:OrderRuntime,c:Campaign,o:OrderDetail,in
   if(research||slot||reviewed)return {source:research,slot:slot?.id,reviewed};
  };
  function link(line:OrderLine){
+  if(isWorkbookDigitalPlan(line))return {key:quoteKey('Digital',line.source!.id,line.start,line.end)};
   if(line.media!=='Digital'&&!canSaveBroadcastSchedule(line))return;
   const decision=approved.find(d=>d.id===line.rateApproval?.recordId&&d.media===line.media);
   if(decision)return {key:decision.quote_key};
