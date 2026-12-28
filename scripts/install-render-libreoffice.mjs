@@ -38,7 +38,7 @@ async function install() {
   const working = await mkdtemp(join(output, 'libreoffice-build-'));
   try {
     const archive = join(working, 'office.tar.gz');
-    await execute('curl', ['--fail', '--silent', '--show-error', '--location', '--retry', '2', '--max-time', '180', '--output', archive, archiveUrl]);
+    await execute('curl', ['--fail', '--silent', '--show-error', '--location', '--retry', '2', '--max-time', '600', '--output', archive, archiveUrl]);
     const digest = createHash('sha256');
     for await (const chunk of createReadStream(archive)) digest.update(chunk);
     if (digest.digest('hex') !== archiveSha256) throw new Error('LibreOffice release checksum did not match.');
