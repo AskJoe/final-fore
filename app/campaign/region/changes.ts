@@ -50,6 +50,7 @@ export async function change(ctx:OrderRuntime,o:OrderDetail,raw:unknown,flight:{
   return json(orderView(saved));
  };
  const market=marketFor(campaign,scope.marketId);
+ const quoteFlight={...flight,campaignId:campaign.id};
  const saved=await decisions(ctx,campaign,market);
  const approvals=new Map(saved.filter(d=>d.approved_rate!=null).map(d=>[d.quote_key,d]));
  const existing=input.lines.some(e=>e.lineId||e.restore);
@@ -116,7 +117,7 @@ export async function change(ctx:OrderRuntime,o:OrderDetail,raw:unknown,flight:{
     line={...quote.line,id:crypto.randomUUID()};
     key=quoteKey(e.media,e.source,line.start,line.end);
    }else{
-    const quotes=await publishedBroadcastQuotes(ctx.supabase,directory,scope,e.media,e.source,flight);
+    const quotes=await publishedBroadcastQuotes(ctx.supabase,directory,scope,e.media,e.source,quoteFlight);
     const matches=quotes.filter(q=>q.start===e.start&&q.end===e.end&&publishedSpotRate(q)!=null);
     check(matches.length===1,'Choose a unique verified rate and flight.');
     const q=matches[0];
@@ -160,7 +161,7 @@ export async function change(ctx:OrderRuntime,o:OrderDetail,raw:unknown,flight:{
  if(o.issues.length)header.number=nextNumber(o);
  const validated=cleanOrderDocument(header,o);
  const document={...doc,...Object.fromEntries(Object.keys(input.header).map(k=>[k,validated[k as keyof typeof validated]])),number:validated.number,lines};
- await verifyChangedOrderInputs(ctx.admin,ctx.supabase,directory,scope,{...document,lines:originalTerms},{...doc,lines:[...doc.lines,...restored]},market=>loadBuyingPolicy(ctx.admin,market).then(r=>r.effective),flight);
+ await verifyChangedOrderInputs(ctx.admin,ctx.supabase,directory,scope,{...document,lines:originalTerms},{...doc,lines:[...doc.lines,...restored]},market=>loadBuyingPolicy(ctx.admin,market).then(r=>r.effective),quoteFlight);
  if(input.action==='pdf'){
   const bytes=await renderOrderPdf(document,{[scope.marketId]:marketTitle(scope.marketId)},true,true);
   return new Response(new Uint8Array(bytes),{headers:{...privateHeaders,'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="Media-Order-draft.pdf"'}});

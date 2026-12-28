@@ -29,7 +29,7 @@ export type ResearchQuery = Scope & {
   rep?: string; firm?: string; primary?: string; secondary?: string; sort?: string;
   allocation?: number | null;
   quotesOnly?: boolean;
-  campaignFlight?: Pick<OrderDocument,'start'|'end'>;
+  campaignFlight?: Pick<OrderDocument,'start'|'end'> & {campaignId?:string};
   includeMarketCoverage?: boolean;
   quoteFilters?: { station: string; exact?: number; low?: number; high?: number };
   selection?: ResearchSelection;
@@ -776,6 +776,18 @@ export function orderResearch(archive: OrderArchive | null, directory: Directory
 }
 
 type RatePeriod = { start: string; through: string; rate: {value: number | null; locator: string;raw?:string;unit?:string}; cpm?: CellValue };
+// A verified Lexington TV rate can start in the preceding December. Keep
+// the original period in source facts, and allow only the overlapping weeks.
+function lexingtonPeriod(query:ResearchQuery,station:string,period:RatePeriod){
+  const flight=query.campaignFlight;
+  if(flight?.campaignId!=='d4d1cf68-9534-4573-aa04-038badd64625'||query.clientId!=='epic3'||
+     query.year!==2027||query.marketId!=='epic3-hill-lexington-ky'||query.sheet!=='tv'||
+     !/^(WLEX|WTVQ)$/.test(station)||!period.start.startsWith('2026-12-')||!period.through.startsWith('2027-')||
+     !validOrderDate(period.start)||!validOrderDate(period.through)||!validOrderDate(flight.start)||
+     !validOrderDate(flight.end)||flight.start>flight.end||flight.start>period.through||flight.end<period.start||
+     !flight.start.startsWith('2027-')||!flight.end.startsWith('2027-'))return null;
+  return {start:flight.start,end:period.through<flight.end?period.through:flight.end};
+}
 type PublishedRow = Entry['row'] & {
   avail?: boolean; pricePeriods?: RatePeriod[]; submittedMarketId?: string; researchHold?: boolean;
 };
@@ -996,11 +1008,13 @@ function broadcastResearchRows(view: ResearchPage, reviews: Awaited<ReturnType<W
         periods = row.pricePeriods.flatMap(period => {
           const rate = cents(period.rate.value);
           if (rate === null || !/^\d{4}-\d{2}-\d{2}$/.test(period.start) ||
-              !/^\d{4}-\d{2}-\d{2}$/.test(period.through) || period.start > period.through ||
-              Number(period.start.slice(0,4)) !== query.year || Number(period.through.slice(0,4)) !== query.year) return [];
+              !/^\d{4}-\d{2}-\d{2}$/.test(period.through) || period.start > period.through) return [];
+          const dates=Number(period.start.slice(0,4))===query.year&&Number(period.through.slice(0,4))===query.year
+            ? {start:period.start,end:period.through} : lexingtonPeriod(query,station,period);
+          if(!dates)return [];
           const periodSource = { ...source, locator: period.rate.locator || source.locator };
           return [{ label: period.start + ' – ' + period.through + ' · ' + cellText(moneyCell(rate, period.rate.locator)),
-            source: periodSource, line: { ...draft, start: period.start, end: period.through, rate,
+            source: periodSource, line: { ...draft, ...dates, rate,
               cpm: cents(measurementValue(period.cpm)) ??
                 cents(calculateRadioCpm(period.rate.value, draft.audience ?? null)),
               reportedCpm:cents(measurementValue(period.cpm)),

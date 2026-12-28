@@ -146,16 +146,99 @@ function kwwlListings(campaign,m,cards,decisions){
  return cards.filter(c=>!hidden.has(c)).map(c=>linked.get(c)||c);
 }
 
+// Reconcile only the audited TV stations. Keep the complete source list for
+// existing order links. Never copy a decision from one source key to another.
+function midListings(campaign,m,cards,unquoted,decisions){
+ const stations={
+  'epic3-boise':'KTVB','epic3-denver':'KCNC','epic3-hill-cincinnati':'WCPO',
+  'epic3-colorado-springs':'KKTV','epic3-des-moines':'WHO','epic3-fort-wayne':'WANE',
+  'epic3-kansas-city':'WDAF','epic3-hill-knoxville':'WBIR','epic3-hill-nashville':'WTVF'
+ };
+ const station=stations[m.id];
+ if(campaign.id!=='d4d1cf68-9534-4573-aa04-038badd64625'||campaign.year!==2027||m.region!=='Mid'||!station)
+  return {cards,unquoted};
+ const callsign=v=>String(v||'').toUpperCase().split('-')[0];
+ const time=v=>String(v||'').toLowerCase().replace(/[–—]/g,'-').replace(/\s+/g,'');
+ const title=(v,slot)=>{
+  const parts=String(v||'').split(' · ');
+  if(time(parts.at(-1))===time(slot))parts.pop();
+  return parts.join(' ').toUpperCase().replace(new RegExp('^'+station+' '),'')
+   .replace(/\bSUNDAY\b/g,'SUN').replace(/[^A-Z0-9]/g,'');
+ };
+ const isDated=c=>c.researchRowId&&c.rate>0&&!c.invalidQuoteDates&&c.quoteStart&&c.quoteEnd&&
+  c.quoteStart<=m.start&&c.quoteEnd>=m.end;
+ const used=c=>{
+  const d=decisions.get(c.key);
+  return d?.note?.trim()||d?.rate!=null||d?.approved_rate!=null;
+ };
+ const groups=new Map(),hidden=new Set(),linked=new Map();
+ for(const c of cards){
+  if(c.medium!=='TV'||callsign(c.station)!==station||!c.slot||!c.program||!c.key)continue;
+  const key=time(c.slot);
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push(c);
+ }
+ for(const group of groups.values()){
+  const sheet=group.filter(c=>c.sheetAudience>0);
+  if(!sheet.length||new Set(sheet.map(c=>c.sheetAudience)).size!==1)continue;
+  const audience=sheet[0].sheetAudience;
+  const candidates=sheet.filter(c=>c.quotedImpressionsPerSpot===audience&&isDated(c));
+  if(!candidates.length)continue;
+  if(group.some(c=>!isDated(c)||c.rate!==candidates[0].rate))continue;
+  // Prefer the exact sheet audience with Sarah's existing work. Two identical
+  // approvals may have independent notes. Retain both in the source details.
+  const saved=candidates.filter(used);
+  const winner=(saved.length?saved:candidates).slice().sort((a,b)=>a.key.localeCompare(b.key))[0];
+  const decision=decisions.get(winner.key);
+  const sameDecision=c=>{
+   const d=decisions.get(c.key);
+   return !used(c)||candidates.includes(c)&&d?.approved_rate!=null&&d.approved_rate===d.rate&&
+    d.rate===decision?.rate&&d.approved_rate===decision?.approved_rate;
+  };
+  if(!group.every(sameDecision))continue;
+  let copies=[];
+  if(station==='KTVB'){
+   if(group.length<2||group.some(c=>title(c.program,c.slot)!==title(winner.program,winner.slot)||
+     c.format!==winner.format||!/\bKTVB[- ]Avail/i.test(c.sourceName)))continue;
+   copies=group.filter(c=>c!==winner);
+  }else if(station==='KCNC'){
+   // A renewal was also submitted with the timeslot as its title.
+   if(group.length!==2||sheet.length!==2||candidates.length!==1||!used(winner))continue;
+   const other=group.find(c=>c!==winner);
+   if(used(other)||other.quotedImpressionsPerSpot!=null||time(other.program)!==time(other.slot)||
+     other.source!==winner.source||other.quoteStart!==winner.quoteStart||other.quoteEnd!==winner.quoteEnd)continue;
+   copies=[other];
+  }else{
+   if(group.length!==1)continue;
+   copies=unquoted.filter(o=>o.media==='TV'&&!o.notesOnly&&!used(o)&&callsign(o.station)===station&&
+    time(o.days)===time(winner.slot)&&o.audience===audience&&title(o.program,o.days)===title(winner.program,winner.slot)&&
+    (!o.start||o.start<=m.start)&&(!o.end||o.end>=m.end));
+   if(copies.length!==1)continue;
+  }
+  if(copies.some(c=>m.pendingChecks?.has(JSON.stringify([m.id,c.key]))))continue;
+  const alternatives=copies.map(c=>{
+   hidden.add(c);
+   const d=decisions.get(c.key);
+   return {source:c.sourceName||'Campaign placement',locator:c.locator,program:c.program,
+    placementId:c.placementId,audience:c.quotedImpressionsPerSpot??c.audience,quote:c.rate,
+    start:c.quoteStart||c.start,end:c.quoteEnd||c.end,note:d?.note,rate:d?.rate,approved:d?.approved_rate};
+  });
+  linked.set(winner,{...winner,alternatives,shortlist:group.some(c=>c.shortlist)||copies.some(c=>!c.medium)});
+ }
+ return {cards:cards.filter(c=>!hidden.has(c)).map(c=>linked.get(c)||c),unquoted:unquoted.filter(c=>!hidden.has(c))};
+}
+
 function attachOffers(m,{cards,digital:offers,unavailable,saved,unquoted,planning=[]}){
  const decisions=new Map(saved.map(d=>[d.quote_key,d]));
  m.cards=cards;
- for(const c of kwwlListings(boot,m,cards,decisions)){
+ const visible=midListings(boot,m,kwwlListings(boot,m,cards,decisions),unquoted,decisions);
+ for(const c of visible.cards){
   const start=c.quoteStart,end=c.quoteEnd;
   if(start&&m.end&&start>m.end||end&&m.start&&end<m.start)continue;
   const quote=c.rate,audience=c.quotedImpressionsPerSpot;
   const readiness=c.conflict?{kind:'review',label:'Review',help:'A report has a different saved price. Check the source records in Details before scheduling.'}:quoteStatus(c,audience);
   addOffer(m,{id:m.id+'_offer_'+c.index,key:c.key,rank:c.rank,dates:c.radioQuoteDates,media:c.medium,format:c.format,
-   show:c.program||'',station:c.station||'',hours:c.slot||'',rep:c.rep,firm:c.firm,imps:c.audience,submitted:audience,research:c.research,
+   show:c.program||'',station:c.station||'',hours:c.slot||'',rep:c.rep,firm:c.firm,imps:c.audience,submitted:audience,research:c.research,alternatives:c.alternatives,
    email:c.email,placementId:c.placementId,radioQuoteStatus:c.medium==='Radio'?c.radioQuoteStatus:undefined,
    quote,prior:c.priorImpressionsPerSpot,paid:c.priorRate,paidCPM:c.priorCpm,
    cpm:c.quotedCpm,
@@ -179,7 +262,7 @@ function attachOffers(m,{cards,digital:offers,unavailable,saved,unquoted,plannin
   plan.set(r.id,{on:false,scheduled:false,weeks:weeks.map(()=>0),count:0,edited:false});
   return r;
  });
- for(const o of unquoted){
+ for(const o of visible.unquoted){
   const d=o.media==='Digital';
   addOffer(m,{id:m.id+'_catalog_'+o.id.slice(8),key:o.key,media:o.media,sourceKey:o.id,unquoted:true,notesOnly:o.notesOnly,
    station:o.station||o.vendor||'',show:o.program,firm:o.vendor,format:o.format,hours:o.days,

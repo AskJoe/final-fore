@@ -3,7 +3,7 @@ import type {RankedSlot} from '../workbook/regions-data';
 import type {Campaign} from './data';
 
 type Row = (string|number|boolean|null)[];
-type SheetField = {id:string;market:string;medium:string;status:string;renewal:boolean;station:string;hours:string;dates:string;price:number|null};
+type SheetField = {id:string;market:string;medium:string;status:string;renewal:boolean;station:string;hours:string;dates:string;price:number|null;audience:number|null};
 type Fields = Map<string,SheetField|null>;
 const clean=(v:unknown)=>typeof v==='string'?v.trim():'';
 const station=(v:string)=>v.trim().toUpperCase().split(/\s+/)[0];
@@ -17,6 +17,7 @@ export function sheetFields(rows:Row[],markets:Set<string>):Fields{
  const key=column('Final Fore placement ID'),status=column('Radio quote status');
  if(key<0||status<0)return fields;
  const price=headers.findIndex(h=>/^\d{4} price$/.test(clean(h)));
+ const audience=headers.findIndex(h=>/^\d{4} submitted imps \/ spot$/.test(clean(h)));
  for(const row of rows.slice(1)){
   const raw=clean(row[key]);
   if(!raw)continue;
@@ -25,11 +26,12 @@ export function sheetFields(rows:Row[],markets:Set<string>):Fields{
   if(!Array.isArray(parts)||!markets.has(parts[0])||!parts.every(p=>typeof p==='string'&&p.length>0&&p.length<256)||
     !(parts.length===2||parts.length===3&&parts[1]==='radio-quote'))continue;
   const id=JSON.stringify(parts),medium=clean(row[column('Media')]);
-  const amount=row[price];
+  const amount=row[price],imps=row[audience];
   fields.set(id,fields.has(id)?null:{
    id,market:parts[0],medium,status:clean(row[status]).slice(0,600),renewal:row[column('Rank')]==='Renewal'&&medium==='Radio',
    station:station(clean(row[column('Station')])),hours:hours(clean(row[column('Quoted hours')])),
    dates:clean(row[column('Radio quote dates')]),price:typeof amount==='number'?Math.round(amount*100):null,
+   audience:typeof imps==='number'&&imps>0?imps:null,
   });
  }
  return fields;
@@ -43,16 +45,25 @@ export async function publishedFields(c:Campaign,markets:Campaign['markets']):Pr
  let timeout:ReturnType<typeof setTimeout>|undefined;
  try{
   const read=regionalSheetAccess(id).then(reader=>reader.readValues([
-   "'Negotiations'!B2:F","'Negotiations'!K2:K","'Negotiations'!U2:W"
+   "'Negotiations'!B2:F","'Negotiations'!K2:L","'Negotiations'!U2:W"
   ]));
   const [programs,prices,metadata]=await Promise.race([read,new Promise<never>((_,reject)=>{
    timeout=setTimeout(()=>reject(new Error('Sheet lookup timed out')),2800);
   })]);
-  return sheetFields(programs.map((row,i)=>[row[0],row[1],row[2],row[3],row[4],prices[i]?.[0]??null,...(metadata[i]??[])]),mid);
+  return sheetFields(programs.map((row,i)=>[row[0],row[1],row[2],row[3],row[4],prices[i]?.[0]??null,prices[i]?.[1]??null,...(metadata[i]??[])]),mid);
  }catch{
   // Quotes must stay available even if the configured spreadsheet is offline.
   return new Map();
  }finally{clearTimeout(timeout)}
+}
+
+// Only identify a previously published TV quote. Prices and approval keys
+// still come from the station and the team's saved negotiation records.
+export function tvSheetAudience(field:SheetField|null|undefined,market:string,slot:RankedSlot,price:number|null){
+ if(!field||field.market!==market||field.medium!=='TV'||slot.medium!=='TV'||!field.hours||
+    field.hours!==hours(slot.slot)||field.price!==price||!field.audience||
+    field.station.split('-')[0]!==station(slot.station).split('-')[0])return;
+ return field.audience;
 }
 
 export function placementFields(market:string,slots:RankedSlot[],fields:Fields){

@@ -1,14 +1,14 @@
 import {marketQuoteLoader} from '../broadcast/store';
 import type {Directory} from '../domain/directory';
 import {check} from '../domain/types';
-import {broadcastOrderResearch} from './sources';
+import {broadcastOrderResearch,type ResearchQuery} from './sources';
 import type {OrderRuntime} from './runtime';
 import type {OrderDocument,OrderLine} from './store';
 import {orderTime} from './order-time';
 import {verifiedInputs,type BuyingPolicy,type OrderInputScope} from './verified-inputs';
 
 export async function publishedBroadcastQuotes(
-  member:OrderRuntime['supabase'],directory:Directory,scope:OrderInputScope,media:'TV'|'Radio',rowId:string,campaignFlight?:Pick<OrderDocument,'start'|'end'>,
+  member:OrderRuntime['supabase'],directory:Directory,scope:OrderInputScope,media:'TV'|'Radio',rowId:string,campaignFlight?:ResearchQuery['campaignFlight'],
 ) {
   const load=marketQuoteLoader(member,AbortSignal.timeout(20_000),rowId);
   const page=await broadcastOrderResearch(directory,{
@@ -53,7 +53,7 @@ export async function verifyChangedOrderInputs(
   db:OrderRuntime['admin'],member:OrderRuntime['supabase'],directory:Directory,
   scope:{clientId:string;year:number},document:OrderDocument,previous?:OrderDocument,
   readPolicy=(scope:OrderInputScope)=>verifiedInputs(db,scope,'buying-policy').then(result=>result.records[0]?.payload),
-  campaignFlight?:Pick<OrderDocument,'start'|'end'>,
+  campaignFlight?:ResearchQuery['campaignFlight'],
 ) {
   const originals=new Map(previous?.lines.map(line=>[line.id,line]));
   const policies=new Map<string,BuyingPolicy|undefined>();

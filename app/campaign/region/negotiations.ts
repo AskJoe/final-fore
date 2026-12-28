@@ -8,7 +8,7 @@ import {verifiedInputs} from '@/lib/orders/verified-inputs';
 import {heatMapDataset} from '@/lib/orders/heat-map-dataset';
 import type {OrderRuntime} from '@/lib/orders/runtime';
 import {regionsOffers,negotiationLabel,negotiationRows} from '../workbook/regions-data';
-import {placementFields,type publishedFields} from './negotiation-fields';
+import {placementFields,tvSheetAudience,type publishedFields} from './negotiation-fields';
 import {rankedCpms,rankedProgram,rankedQuote} from '../workbook/regions-grid';
 import {regionalRateCards} from '../workbook/view/rep-contacts';
 import {catalogEntries,catalogLine,programSummary} from './placement-catalog';
@@ -56,7 +56,7 @@ export async function catalogue(ctx:OrderRuntime,c:Campaign,m:Market,signal:Abor
  const directoryTask=Promise.resolve(inputs?.directory??ctx.share.directory());
  const researchTask=directoryTask.then(directory=>{
   const read=(sheet:'tv'|'radio')=>broadcastOrderResearch(directory.data,{
-   ...market,workflow:'broadcast',sheet,page:1,q:'',campaignFlight:flight
+   ...market,workflow:'broadcast',sheet,page:1,q:'',campaignFlight:{...flight,campaignId:c.id}
   },load,undefined,true,false);
   return Promise.allSettled([read('tv'),read('radio')]);
  });
@@ -99,9 +99,11 @@ export async function catalogue(ctx:OrderRuntime,c:Campaign,m:Market,signal:Abor
   const slot=slots.get(card.id)!;
   const cpms=rankedCpms(slot);
   const fields=metadata.get(card.id);
+  const rate=rankedQuote(slot).rate;
+  const sheetAudience=fields&&sheet&&tvSheetAudience(sheet.get(fields.placementId),m.id,slot,rate);
   return {...card,...fields,key:quoteKey(card.medium,card.researchRowId!,card.quoteStart,card.quoteEnd),
    ...(kwwlIds?.size&&card.medium==='TV'&&card.station==='KWWL-TV'?{onKwwlSheet:kwwlIds.has(fields?.placementId??'')}:{}),
-   rank:slot.rank?negotiationLabel(slot):undefined,program:rankedProgram(slot),rate:rankedQuote(slot).rate,
+   rank:slot.rank?negotiationLabel(slot):undefined,program:rankedProgram(slot),rate,sheetAudience,
    radioQuoteDates:slot.radioQuoteDates,quotedImpressionsPerSpot:cpms.submittedImpressions,
    priorImpressionsPerSpot:cpms.priorImpressions,priorCpm:cpms.prior,quotedCpm:cpms.submitted};
  }),

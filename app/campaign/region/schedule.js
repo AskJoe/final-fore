@@ -190,6 +190,13 @@ function details(r){
  const f=facts(r),o=r.order||{};
  const entry=(k,v)=>v==null||v===''?'':'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>';
  const fields=keys=>keys.split(' ').map(k=>f[k]!=null?entry(titles[k],display(k,f[k])):'').join('');
+ const alternatives=r.alternatives?'<details><summary>Other listings for this program ('+r.alternatives.length+')</summary>'+
+  '<p>These listings are kept for reference. The main listing matches the Negotiations sheet.</p>'+
+  r.alternatives.map(q=>'<dl>'+entry('Program',q.program)+entry('Source',q.source)+entry('Source row',q.locator)+
+   entry('Placement ID',q.placementId)+entry('Dates',q.start&&q.end?q.start+' – '+q.end:'')+
+   entry('Audience',q.audience==null?'—':num(q.audience))+entry('Quote',q.quote==null?'—':money(q.quote))+
+   entry('Note',q.note)+entry('Negotiated',q.rate==null?'':money(q.rate))+
+   entry('Approved',q.approved==null?'':money(q.approved))+'</dl>').join('')+'</details>':'';
  const research=r.research?'<details><summary>Audience report ('+r.research.length+' rows)</summary>'+
   '<p>Scheduling uses the dated station offer. These rows are for reference.</p>'+
   r.research.map(q=>'<dl>'+entry('Report',q.source)+entry('Source row',q.locator)+
@@ -202,10 +209,10 @@ function details(r){
   (digital(r)?'':entry('Rep email',r.email||'—')+
    (r.media==='Radio'?entry('Radio quote status',r.radioQuoteStatus||'—'):'')+
    entry('Final Fore placement ID',r.placementId||'—'))+
-  entry('Quote details',r.readiness?.help)+fields('source file')+'</dl>'+research+'</div>');
+   entry('Quote details',r.readiness?.help)+fields('source file')+'</dl>'+research+alternatives+'</div>');
  dialog(r.m.title+' · '+name(r),'<div class="info"><p>'+esc(timing(r))+'</p>'+comparison(r)+'<dl>'+
  fields('decision negotiated note')+entry('For consideration',considered.has(r.id)?'Yes':'No')+entry('On order',line(r).on?'Yes':'No')+entry('Approved price',fieldRate(r)==null?'—':money(fieldRate(r)))+fields('spots rate total imps planned weekly days start end vendor terms target vs')+entry('Order notes',o.notes)+
- entry('Original order placement',o.program)+fields('original originalCount originalTotal quoted used rank audience rep firm email radio status')+entry('Quote details',r.readiness?.help)+fields('source file key')+
+ entry('Original order placement',o.program)+fields('original originalCount originalTotal quoted used rank audience rep firm email radio status')+entry('Quote details',r.readiness?.help)+fields('source file key')+alternatives+
  '</dl>'+research+'</div>'+(r.planning?'':'<div class="bar">'+(phase===1?'<button data-act="goNeg" data-id="'+r.id+'">Open in Negotiations</button>':'<button data-act="goPlan" data-id="'+r.id+'">'+(line(r).on?'Show on schedule':considered.has(r.id)?'Show in Make schedule':'Consider in Make schedule')+'</button>')+'</div>'),true);
 }
 const channelName={TV:'Broadcast TV',Radio:'Broadcast radio',Digital:'Digital'};
