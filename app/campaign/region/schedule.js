@@ -405,13 +405,17 @@ function stats(m){
  const rs=scheduleRows(m),total=sum(rs,cost),avail=m.sheet.budget;
  const pending=rs.some(r=>cost(r)==null);
  const datum=(label,v,cls='')=>'<div><small>'+label+'</small><b class="'+cls+'">'+v+'</b></div>';
- // The client order PDF divides each channel's fee-inclusive amount by total due.
- const mix=channels.map(t=>{
-  const lines=rs.filter(r=>r.media===t);
-  const share=total>0&&!pending?100*sum(lines,cost)/total:null;
-  const percent=share==null?'—':decimal(share)+'%';
-  return '<tr><th scope="row">'+t+'</th><td>'+totals(lines)+'</td><td class="mixPercent"><span aria-hidden="true"><i style="width:'+(share??0)+'%"></i></span>'+percent+'</td></tr>';
- }).join('');
+ const tv=rs.filter(r=>r.media==='TV'),radio=rs.filter(r=>r.media==='Radio');
+ const broadcast=[...tv,...radio],broadcastTotal=sum(broadcast,cost);
+ const mixRow=(label,lines,child=false)=>{
+  const base=child?broadcastTotal:total;
+  const share=base>0&&!pending?100*sum(lines,cost)/base:null;
+  const percent=share==null?'—':share.toFixed(2)+'%';
+  return '<tr class="'+(child?'mixChild':'mixMain')+'"><th scope="row">'+label+'</th><td>'+totals(lines)+'</td>'+
+   '<td class="mixPercent"><div><span aria-hidden="true"><i style="width:'+(share??0)+'%"></i></span>'+
+   '<b>'+percent+'</b> <small>of '+(child?'broadcast':'total')+'</small></div></td></tr>';
+ };
+ const mix=mixRow('Broadcast',broadcast)+mixRow('TV',tv,true)+mixRow('Radio',radio,true)+mixRow('Digital',rs.filter(digital));
  return '<div class="sheetStats">'+datum('Total incl. fees',totals(rs))+datum('After reserve',money(avail))+datum('Remaining',pending?'TBD':avail==null?'—':money(avail-total),avail!=null&&total>avail?'up':'')+'</div>'+
  '<table class="breakdown" aria-label="'+esc(m.title)+' media split including fees"><thead><tr><th scope="col">Media</th><th scope="col">Spend</th><th scope="col">Split</th></tr></thead><tbody>'+mix+'</tbody></table>';
 }
