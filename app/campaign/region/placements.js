@@ -102,16 +102,60 @@ document.addEventListener('scroll',hideStatusTip,true);
 window.addEventListener('resize',hideStatusTip);
 document.addEventListener('click',hideStatusTip,true);
 
+// KWWL supplied both a dated avail and a multi-period audience report.
+// Only the avail represents bookable inventory. Preserve each report observation
+// and its independent decision in Details, without copying prices between keys.
+function kwwlListings(campaign,m,cards,decisions){
+ if(campaign.id!=='d4d1cf68-9534-4573-aa04-038badd64625'||campaign.year!==2027||
+    m.id!=='epic3-iowa-city-cedar-rapids'||m.region!=='Mid')return cards;
+ const normalize=s=>String(s||'').trim().replace(/\s+/g,' ').toLowerCase();
+ const groups=new Map();
+ for(const c of cards){
+  if(c.medium!=='TV'||normalize(c.station)!=='kwwl-tv'||!c.program||!c.slot||!c.key)continue;
+  const key=JSON.stringify([normalize(c.program).replace(/^kwwl-tv /,''),normalize(c.slot),c.rate]);
+  if(!groups.has(key))groups.set(key,{avails:[],reports:[]});
+  const group=groups.get(key);
+  if(/\bTrender Report\b/i.test(c.sourceName)){
+   group.reports.push(c);
+  }else if(/\bAvails?\b/i.test(c.sourceName)&&c.researchRowId&&c.rate>0&&!c.invalidQuoteDates&&
+    c.quoteStart&&c.quoteEnd&&c.quoteStart<=m.start&&c.quoteEnd>=m.end){
+   group.avails.push(c);
+  }
+ }
+ const hidden=new Set(),linked=new Map();
+ for(const {avails,reports} of groups.values()){
+  if(avails.length!==1||!reports.length)continue;
+  const [offer]=avails;
+  const decision=decisions.get(offer.key);
+  const research=reports.map(c=>{
+   hidden.add(c);
+   const d=decisions.get(c.key);
+   return {key:c.key,source:c.sourceName,locator:c.locator,audience:c.quotedImpressionsPerSpot??c.audience,
+    note:d?.note,rate:d?.rate,approved:d?.approved_rate};
+  });
+  const conflict=research.some(q=>(q.approved!=null&&q.approved!==decision?.approved_rate)||
+   (q.rate!=null&&q.rate!==decision?.rate));
+  const hasWork=q=>q&&(q.rate!=null||q.approved_rate!=null||q.note?.trim());
+  const listed=offer.onKwwlSheet||reports.some(c=>c.onKwwlSheet);
+  const keep=listed||hasWork(decision)||research.some(q=>q.approved!=null||q.rate!=null||q.note?.trim());
+  const checked=[offer,...reports].some(q=>m.pendingChecks?.has(JSON.stringify([m.id,q.key])));
+  // Keep all unique dated offers when the optional sheet read is unavailable.
+  if(offer.onKwwlSheet===false&&!keep&&!checked)hidden.add(offer);
+  linked.set(offer,{...offer,research,conflict,shortlist:!!(keep||checked||offer.shortlist||reports.some(c=>c.shortlist))});
+ }
+ return cards.filter(c=>!hidden.has(c)).map(c=>linked.get(c)||c);
+}
+
 function attachOffers(m,{cards,digital:offers,unavailable,saved,unquoted,planning=[]}){
  const decisions=new Map(saved.map(d=>[d.quote_key,d]));
  m.cards=cards;
- for(const c of cards){
+ for(const c of kwwlListings(boot,m,cards,decisions)){
   const start=c.quoteStart,end=c.quoteEnd;
   if(start&&m.end&&start>m.end||end&&m.start&&end<m.start)continue;
   const quote=c.rate,audience=c.quotedImpressionsPerSpot;
-  const readiness=quoteStatus(c,audience);
+  const readiness=c.conflict?{kind:'review',label:'Review',help:'A report has a different saved price. Check the source records in Details before scheduling.'}:quoteStatus(c,audience);
   addOffer(m,{id:m.id+'_offer_'+c.index,key:c.key,rank:c.rank,dates:c.radioQuoteDates,media:c.medium,format:c.format,
-   show:c.program||'',station:c.station||'',hours:c.slot||'',rep:c.rep,firm:c.firm,imps:c.audience,submitted:audience,
+   show:c.program||'',station:c.station||'',hours:c.slot||'',rep:c.rep,firm:c.firm,imps:c.audience,submitted:audience,research:c.research,
    email:c.email,placementId:c.placementId,radioQuoteStatus:c.medium==='Radio'?c.radioQuoteStatus:undefined,
    quote,prior:c.priorImpressionsPerSpot,paid:c.priorRate,paidCPM:c.priorCpm,
    cpm:c.quotedCpm,

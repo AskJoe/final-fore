@@ -83,16 +83,24 @@ export async function catalogue(ctx:OrderRuntime,c:Campaign,m:Market,signal:Abor
  const slots=new Map([...offers.quoted,...offers.ranked].map(s=>[s.id,s]));
  const reviews=new Map(negotiationRows(offers,m.region==='Mid').map(s=>[s.id,s]));
  const radio=new Map(offers.radioSubmissions?.map(q=>[q.id,q.reasons.join(' ')]));
+ const sheet=await published;
  const metadata=placementFields(m.id,[...slots.values()].map(slot=>{
   const row=reviews.get(slot.id)??slot;
   return {...row,radioQuoteStatus:row.radioQuoteStatus||radio.get(row.id)};
- }),(await published)??new Map());
+ }),sheet??new Map());
+ // Use the team's placement IDs for the KWWL pilot. Neither a price nor
+ // permission to schedule can originate from the spreadsheet.
+ const kwwlIds=c.id==='d4d1cf68-9534-4573-aa04-038badd64625'&&c.year===2027&&
+  m.id==='epic3-iowa-city-cedar-rapids'&&m.region==='Mid'&&sheet?
+  new Set([...sheet.values()].flatMap(f=>f?.market===m.id&&f.medium==='TV'&&/^KWWL(?:-|$)/.test(f.station)?[f.id]:[])):undefined;
  const draft=workbookDigitalPlan(c,m.id,flight);
  const planning=draft?[{...placement(draft),key:quoteKey('Digital',draft.id,draft.start,draft.end)}]:[];
  return {unavailable,unquoted,planning,cards:cards.map(card=>{
   const slot=slots.get(card.id)!;
   const cpms=rankedCpms(slot);
-  return {...card,...metadata.get(card.id),key:quoteKey(card.medium,card.researchRowId!,card.quoteStart,card.quoteEnd),
+  const fields=metadata.get(card.id);
+  return {...card,...fields,key:quoteKey(card.medium,card.researchRowId!,card.quoteStart,card.quoteEnd),
+   ...(kwwlIds?.size&&card.medium==='TV'&&card.station==='KWWL-TV'?{onKwwlSheet:kwwlIds.has(fields?.placementId??'')}:{}),
    rank:slot.rank?negotiationLabel(slot):undefined,program:rankedProgram(slot),rate:rankedQuote(slot).rate,
    radioQuoteDates:slot.radioQuoteDates,quotedImpressionsPerSpot:cpms.submittedImpressions,
    priorImpressionsPerSpot:cpms.priorImpressions,priorCpm:cpms.prior,quotedCpm:cpms.submitted};

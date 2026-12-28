@@ -4,7 +4,10 @@ const checkKey=r=>JSON.stringify([r.m.id,r.key]);
 let positions={};
 function restoreChecks(m){
  if(!m.pendingChecks)return;
- for(const r of offersFor(m))if(m.pendingChecks.has(checkKey(r)))considered.add(r.id);
+ for(const r of offersFor(m)){
+  if(m.pendingChecks.has(checkKey(r))||r.research?.some(q=>m.pendingChecks.has(JSON.stringify([m.id,q.key]))))
+   considered.add(r.id);
+ }
  delete m.pendingChecks;
 }
 function visibleAnchor(area){
