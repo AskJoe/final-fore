@@ -195,7 +195,9 @@ function midListings(campaign,m,cards,unquoted,decisions){
    return !used(c)||candidates.includes(c)&&d?.approved_rate!=null&&d.approved_rate===d.rate&&
     d.rate===decision?.rate&&d.approved_rate===decision?.approved_rate;
   };
-  if(!group.every(sameDecision))continue;
+  // A KTVB worksheet note or counter stays on its own listing. Only other
+  // copies can introduce a competing decision.
+  if(!group.every(c=>(station==='KTVB'&&c===winner)||sameDecision(c)))continue;
   let copies=[];
   if(station==='KTVB'){
    if(group.length<2||group.some(c=>title(c.program,c.slot)!==title(winner.program,winner.slot)||
@@ -212,7 +214,8 @@ function midListings(campaign,m,cards,unquoted,decisions){
    if(group.length!==1)continue;
    copies=unquoted.filter(o=>o.media==='TV'&&!o.notesOnly&&!used(o)&&callsign(o.station)===station&&
     time(o.days)===time(winner.slot)&&o.audience===audience&&title(o.program,o.days)===title(winner.program,winner.slot)&&
-    (!o.start||o.start<=m.start)&&(!o.end||o.end>=m.end));
+    ((!o.start||o.start<=m.start)&&(!o.end||o.end>=m.end)||
+     (station==='WTVF'&&o.start>m.start&&o.start<=m.end&&o.end===m.end)));
    if(copies.length!==1)continue;
   }
   if(copies.some(c=>m.pendingChecks?.has(JSON.stringify([m.id,c.key]))))continue;

@@ -22,7 +22,8 @@ function render(id:string,cards:unknown[],saved:unknown[]=[],unquoted:unknown[]=
   const visible=offersFor(m),r=visible[0];
   const initial=[scheduleRows(m).length,considered.size];
   considered.add(r.id);
-  ({visible,initial,action:orderAction(r),weeks:flightWeeks(r),note:placementNote(r),rate:fieldRate(r)})
+  ({visible,initial,action:orderAction(r),weeks:flightWeeks(r),note:placementNote(r),rate:fieldRate(r),
+    negotiated:records[r.id]?.rate})
  `,{boot,m:{id,region:'Mid',...flight},cards,saved,unquoted,phase:1,byId:new Map(),rows:[],records:{},
   money:String,date:String,document:{...events,createElement:()=>({setAttribute(){}}),body:{append(){}}},window:events});
 }
@@ -113,4 +114,35 @@ test('Lexington accepts verified cross-year WLEX and WTVQ rates only on overlapp
   assert.equal(data.initial.join(','),'0,0');
  }
  assert.ok((await read('another')).rows.every(r=>!r.periods?.length));
+});
+
+test('KTVB keeps a worksheet note or open counter alongside unedited alternative audiences',()=>{
+ for(const decision of [{quote_key:base.key,note:'Waiting for rep'},{quote_key:base.key,note:'Asked for $350',rate:35000}]){
+  const data=render(boise,[extra,base],[decision]);
+  assert.equal(data.visible.length,1);
+  assert.equal(data.visible[0].key,base.key);
+  assert.equal(data.note,decision.note);
+  assert.equal(data.negotiated,decision.rate);
+  assert.equal(data.rate,null,'A note or open counter must not become an approved price');
+  assert.equal(data.visible[0].alternatives[0].audience,15973);
+  assert.equal(data.initial.join(','),'0,0');
+  const competing={...approved,quote_key:extra.key,rate:40000,approved_rate:40000};
+  assert.equal(render(boise,[extra,base],[decision,competing]).visible.length,2);
+  assert.equal(render(boise,[{...extra,rate:1000},base],[decision]).visible.length,2);
+ }
+});
+
+test('WTVF retains dates of an unquoted later start with the same end in Details',()=>{
+ const placeholder={id:'catalog:old',key:'old',media:'TV',program:base.program,days:base.slot,
+  audience:base.sheetAudience,start:'2027-03-22',end:flight.end};
+ const list=(row=placeholder,station='WTVF',id='epic3-hill-nashville',saved:unknown[]=[])=>
+  render(id,[{...base,station}],saved,[{...row,station}]).visible;
+ const grouped=list();
+ assert.equal(grouped.length,1);
+ assert.equal(grouped[0].alternatives[0].start,placeholder.start);
+ assert.equal(grouped[0].alternatives[0].end,placeholder.end);
+ assert.equal(list({...placeholder,end:'2027-05-23'}).length,2);
+ assert.equal(list({...placeholder,start:'2027-06-01'}).length,2);
+ assert.equal(list(placeholder,'WDAF','epic3-kansas-city').length,2);
+ assert.equal(list(placeholder,undefined,undefined,[{quote_key:placeholder.key,note:'Separate request'}]).length,2);
 });
