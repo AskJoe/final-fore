@@ -12,6 +12,17 @@ type QuoteFile={id:string;source:string;uploader:string|null;conversation:{recip
 type QuoteRows=Partial<Record<'TV'|'Radio',readonly ResearchRow[]>>;
 const fileId=/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
 
+// Both the campaign and spreadsheet use the contact for this exact quote file.
+function contactEmail(file:QuoteFile|undefined,reps:Map<string,Directory['reps'][number]>) {
+ const recipient=file?.conversation.recipient;
+ const original=emailAddress(recipient?.to??'');
+ const rep=recipient?.repId?reps.get(recipient.repId):undefined;
+ const current=rep?.firmId===recipient?.firmId?emailAddress(rep?.email??''):'';
+ const verified=file?.source==='portal'||(file?.source==='email'&&
+  [original,current].some(address=>address&&address===emailAddress(file.uploader??'')));
+ return verified?current||original:'';
+}
+
 export function attachQuoteRepContacts(offers:RegionsOffers,quotes:QuoteRows,files:QuoteFile[],directory:Directory):RegionsOffers {
  const byFile=new Map(files.map(file=>[file.id,file]));
  const reps=new Map(directory.reps.map(rep=>[rep.id,rep]));
@@ -22,15 +33,10 @@ export function attachQuoteRepContacts(offers:RegionsOffers,quotes:QuoteRows,fil
   if(!quote)return slot;
   const file=byFile.get(slot.source);
   const recipient=file?.conversation.recipient;
-  const originalEmail=emailAddress(recipient?.to??'');
-  const rep=reps.get(recipient?.repId);
-  const directoryEmail=rep?.firmId===recipient?.firmId?emailAddress(rep?.email??''):'';
-  const fromRecipient=file?.source==='portal'||(file?.source==='email'&&
-   [originalEmail,directoryEmail].some(address=>address&&address===emailAddress(file.uploader??'')));
   return {...slot,repContact:{
    firm:recipient?.firmName?.trim()||quote.firm.trim(),
    name:recipient?.name?.trim()||quote.rep.trim(),
-   email:fromRecipient?directoryEmail||originalEmail:'',
+   email:contactEmail(file,reps),
   }};
  };
  return {...offers,ranked:offers.ranked.map(attach),radioNegotiationReview:offers.radioNegotiationReview?.map(attach),
@@ -56,7 +62,7 @@ async function quoteFiles(db:ReturnType<typeof ordersAdmin>,clientId:string,ids:
 // Match the placement's actual quote or original worksheet file. A station can
 // have several reps, even for different windows of the same program.
 export async function regionalRateCards(db:ReturnType<typeof ordersAdmin>,clientId:string,dataset:HeatMapDataset,
- lines:OrderLine[],quotes:QuoteRows,includeBrowser:boolean,signal:AbortSignal){
+ lines:OrderLine[],quotes:QuoteRows,includeBrowser:boolean,signal:AbortSignal,directory?:Directory){
  const cards=new Map(dataset.cards.map(card=>[card.id,card]));
  const sources=new Map(lines.map(line=>[line.id,line]));
  const research=new Map(Object.values(quotes).flatMap(rows=>(rows??[]).map(row=>[row.id,row] as const)));
@@ -70,12 +76,15 @@ export async function regionalRateCards(db:ReturnType<typeof ordersAdmin>,client
   const link=line?.workbook?.sourceLink;
   const file=quote?.source??line?.source?.id??(link?.startsWith('/api/research/files/download?')?
    new URLSearchParams(link.split('?')[1]).get('id'):null);
-  return [{card,index,lineId,file,rep:matched?.rep.trim(),firm:matched?.firm.trim()||line?.workbook?.vendor?.trim()}];
+  return [{card,index,lineId,file,matched:!!matched,rep:matched?.rep.trim(),firm:matched?.firm.trim()||line?.workbook?.vendor?.trim()}];
  });
  const ids=[...new Set(entries.flatMap(({file})=>file&&fileId.test(file)?[file]:[]))];
- const recipients=new Map((await quoteFiles(db,clientId,ids,signal)).map(file=>[file.id,file.conversation.recipient]));
- return entries.map(({card,index,lineId,file,rep,firm})=>{
-  const recipient=file?recipients.get(file):null;
-  return {...card,index,lineId,rep:recipient?.name?.trim()||rep||'',firm:recipient?.firmName?.trim()||firm||''};
+ const files=new Map((await quoteFiles(db,clientId,ids,signal)).map(file=>[file.id,file]));
+ const reps=new Map(directory?.reps.map(rep=>[rep.id,rep]));
+ return entries.map(({card,index,lineId,file,matched,rep,firm})=>{
+  const source=file?files.get(file):undefined;
+  const recipient=source?.conversation.recipient;
+  return {...card,index,lineId,rep:recipient?.name?.trim()||rep||'',firm:recipient?.firmName?.trim()||firm||'',
+   ...(directory?{email:matched?contactEmail(source,reps):''}:{})};
  });
 }

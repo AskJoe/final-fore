@@ -112,6 +112,7 @@ function attachOffers(m,{cards,digital:offers,unavailable,saved,unquoted}){
   const readiness=quoteStatus(c,audience);
   addOffer(m,{id:m.id+'_offer_'+c.index,key:c.key,rank:c.rank,dates:c.radioQuoteDates,media:c.medium,format:c.format,
    show:c.program||'',station:c.station||'',hours:c.slot||'',rep:c.rep,firm:c.firm,imps:c.audience,submitted:audience,
+   email:c.email,placementId:c.placementId,radioQuoteStatus:c.medium==='Radio'?c.radioQuoteStatus:undefined,
    quote,prior:c.priorImpressionsPerSpot,paid:c.priorRate,paidCPM:c.priorCpm,
    cpm:c.quotedCpm,
    source:c.sourceName,locator:c.locator,quoteStart:start,quoteEnd:end,sourceKey:c.researchRowId,

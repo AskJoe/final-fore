@@ -77,6 +77,10 @@ button.approve,.primary{background:var(--green);color:white;font-weight:640;bord
 button.approve.locked{color:var(--green);background:#daf1e7;opacity:1}
 .primary:hover,button.approve:not(:disabled):hover{background:#0c4d3b;color:white;text-decoration:none}
 .extra{font-size:11px;line-height:15px;color:var(--sub)}
+#list .quoteFields{display:flex;flex-wrap:wrap;gap:3px 16px;overflow-wrap:anywhere;min-width:0;font-size:12px;line-height:17px}
+.quoteFields span{min-width:0;user-select:text}
+.quoteFields b{font-weight:600;color:var(--ink);margin-right:5px}
+.quoteFields .coverage{color:#754407}
 .empty{text-align:center;padding:28px 15px;color:var(--sub);line-height:1.6}
 .foot{display:flex;justify-content:space-between;align-items:center;padding:7px 10px;background:#faf9fb;border-top:1px solid var(--line);font-size:11.5px;color:var(--sub);gap:6px}
 .foot strong{color:var(--ink)}
@@ -456,6 +460,13 @@ function deal(r,editing=false,notesOnly=!!r.notesOnly||!r.key||!!(phase&&orderLo
  '<span class="dealActions"><button data-act="cancelDeal">Cancel</button><button data-act="save" '+(canSave?'':'disabled')+'>Save</button>'+
  (notesOnly?'':'<button data-act="approve" title="Approve this price for scheduling" class="approve '+(locked?'locked':'')+'" '+(locked||!rate?'disabled':'')+'>'+(locked?'Approved':'Approve')+'</button>')+'</span></div>';
 }
+function quoteFields(r){
+ if(phase||digital(r)||(!r.email&&!r.radioQuoteStatus))return '';
+ return '<div class="extra quoteFields">'+
+  (r.email?'<span><b>Rep email</b>'+esc(r.email)+'</span>':'')+
+  (r.radioQuoteStatus?'<span class="coverage"><b>Radio quote status</b>'+esc(r.radioQuoteStatus)+'</span>':'')+
+  '</div>';
+}
 function record(r,mode){
  const picker=mode==='picker';
  const meta=[typeof r.rank==='number'?'#'+r.rank:r.rank,r.m.title,r.media,r.rep,r.firm,r.dates].filter(Boolean).join(' · ');
@@ -469,14 +480,14 @@ function record(r,mode){
  placementPills(r)+'</div>'+
  '<div class="rowtop"><div class="left" title="'+esc(name(r)+' · '+timing(r))+'"><b class="ellipsis">'+esc(name(r))+'</b><small class="ellipsis">'+esc(timing(r))+'</small></div>'+
  stats+'</div>'+
- (phase===2?spotStrip(r,picker||!onOrder||orderLocked(r.m)):'')+comparison(r)+
+ (phase===2?spotStrip(r,picker||!onOrder||orderLocked(r.m)):'')+comparison(r)+quoteFields(r)+
  (picker?pickerActions(r):deal(r))+'</article>';
 }
 const views=['All','Saved','In negotiation','Approved'];
 const byStatus=r=>records[r.id]?.rate==null?0:records[r.id].approved?3:2;
 const matchesStatus=(r,view=views.indexOf(status))=>view===0||(view===1?hasSaved(noteSource(r).id):byStatus(noteSource(r))===view);
 function matchesSearch(r,term=query.trim().toLowerCase()){
- return !term||[r.station,r.show,r.rep,r.firm,timing(r),r.m.title].join(' ').toLowerCase().includes(term);
+ return !term||[r.station,r.show,r.rep,r.firm,timing(r),r.m.title,r.email,r.radioQuoteStatus,r.placementId].join(' ').toLowerCase().includes(term);
 }
 function negotiations(target){
  $('.negotiations').innerHTML='<div class="filters"><div class="views" role="group" aria-label="Rate status"></div>'+

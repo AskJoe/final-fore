@@ -193,6 +193,9 @@ function details(r){
  if(!phase)return dialog(r.m.title+' · '+name(r),'<div class="info"><p>'+esc(timing(r))+'</p>'+comparison(r)+'<dl>'+
   entry('For consideration',considered.has(r.id)?'Yes':'No')+fields('negotiated note')+
   entry('Approved price',fieldRate(r)==null?'—':money(fieldRate(r)))+fields('quote submitted cpm rep firm')+
+  (digital(r)?'':entry('Rep email',r.email||'—')+
+   (r.media==='Radio'?entry('Radio quote status',r.radioQuoteStatus||'—'):'')+
+   entry('Final Fore placement ID',r.placementId||'—'))+
   entry('Quote details',r.readiness?.help)+fields('source file')+'</dl></div>');
  dialog(r.m.title+' · '+name(r),'<div class="info"><p>'+esc(timing(r))+'</p>'+comparison(r)+'<dl>'+
  fields('decision negotiated note')+entry('For consideration',considered.has(r.id)?'Yes':'No')+entry('On order',line(r).on?'Yes':'No')+entry('Approved price',fieldRate(r)==null?'—':money(fieldRate(r)))+fields('spots rate total imps planned weekly days start end vendor terms target vs')+entry('Order notes',o.notes)+

@@ -7,7 +7,8 @@ import {readBroadcastSlotIdentities} from '@/lib/orders/broadcast-slot-store';
 import {verifiedInputs} from '@/lib/orders/verified-inputs';
 import {heatMapDataset} from '@/lib/orders/heat-map-dataset';
 import type {OrderRuntime} from '@/lib/orders/runtime';
-import {regionsOffers,negotiationLabel} from '../workbook/regions-data';
+import {regionsOffers,negotiationLabel,negotiationRows} from '../workbook/regions-data';
+import {placementFields,type publishedFields} from './negotiation-fields';
 import {rankedCpms,rankedProgram,rankedQuote} from '../workbook/regions-grid';
 import {regionalRateCards} from '../workbook/view/rep-contacts';
 import {catalogEntries,catalogLine,programSummary} from './placement-catalog';
@@ -44,14 +45,15 @@ export function marketInputs(ctx:OrderRuntime,c:Campaign,m:Market,directory:Retu
  return {directory,saved:decisions(ctx,c,m),entries:catalogEntries(ctx,c,m.id,true),
   paid:verifiedInputs(ctx.admin,{clientId:c.clientId,year:c.year-1,marketId:m.id},'past-broadcast')};
 }
-export async function catalogue(ctx:OrderRuntime,c:Campaign,m:Market,signal:AbortSignal,inputs?:ReturnType<typeof marketInputs>){
+export async function catalogue(ctx:OrderRuntime,c:Campaign,m:Market,signal:AbortSignal,inputs?:ReturnType<typeof marketInputs>,published?:ReturnType<typeof publishedFields>){
  const market={clientId:c.clientId,marketId:m.id,year:c.year};
  const prior={...market,year:c.year-1};
  const flight={start:m.start||c.year+'-01-01',end:m.end||c.year+'-12-31'};
  const load=marketQuoteLoader(ctx.supabase,signal);
  const paid=inputs?.paid??verifiedInputs(ctx.admin,prior,'past-broadcast');
  const spots=verifiedInputs(ctx.admin,prior,'past-broadcast-placement');
- const researchTask=Promise.resolve(inputs?.directory??ctx.share.directory()).then(directory=>{
+ const directoryTask=Promise.resolve(inputs?.directory??ctx.share.directory());
+ const researchTask=directoryTask.then(directory=>{
   const read=(sheet:'tv'|'radio')=>broadcastOrderResearch(directory.data,{
    ...market,workflow:'broadcast',sheet,page:1,q:'',campaignFlight:flight
   },load,undefined,true,false);
@@ -71,17 +73,23 @@ export async function catalogue(ctx:OrderRuntime,c:Campaign,m:Market,signal:Abor
  const dataset=heatMapDataset({...flight,lines:[],number:'',date:'',clientName:'',vendor:'',rep:'',buyer:'',buyerEmail:'',billing:'',terms:'',notes:''},
   {market:m.title,marketId:m.id,year:c.year,budget:m.available??0,campaign:c.id,orderId:'',revision:0,
    sheets,identities,priorRates,priorPlacements:placements.records.map(r=>r.payload),unavailable});
- const cards=await regionalRateCards(ctx.admin,c.clientId,dataset,[],{TV:sheets.TV?.rows,Radio:sheets.Radio?.rows},true,signal);
+ const cards=await regionalRateCards(ctx.admin,c.clientId,dataset,[],{TV:sheets.TV?.rows,Radio:sheets.Radio?.rows},true,signal,(await directoryTask).data);
  const unquoted=entries.map(entry=>{
   const line=catalogLine(entry,m.id);
   return {...placement(line),notesOnly:programSummary(entry),vendor:entry.details.vendor,key:quoteKey(line.media,line.id,line.start,line.end)};
  });
  const offers=regionsOffers(dataset);
  const slots=new Map([...offers.quoted,...offers.ranked].map(s=>[s.id,s]));
+ const reviews=new Map(negotiationRows(offers,m.region==='Mid').map(s=>[s.id,s]));
+ const radio=new Map(offers.radioSubmissions?.map(q=>[q.id,q.reasons.join(' ')]));
+ const metadata=placementFields(m.id,[...slots.values()].map(slot=>{
+  const row=reviews.get(slot.id)??slot;
+  return {...row,radioQuoteStatus:row.radioQuoteStatus||radio.get(row.id)};
+ }),(await published)??new Map());
  return {unavailable,unquoted,cards:cards.map(card=>{
   const slot=slots.get(card.id)!;
   const cpms=rankedCpms(slot);
-  return {...card,key:quoteKey(card.medium,card.researchRowId!,card.quoteStart,card.quoteEnd),
+  return {...card,...metadata.get(card.id),key:quoteKey(card.medium,card.researchRowId!,card.quoteStart,card.quoteEnd),
    rank:slot.rank?negotiationLabel(slot):undefined,program:rankedProgram(slot),rate:rankedQuote(slot).rate,
    radioQuoteDates:slot.radioQuoteDates,quotedImpressionsPerSpot:cpms.submittedImpressions,
    priorImpressionsPerSpot:cpms.priorImpressions,priorCpm:cpms.prior,quotedCpm:cpms.submitted};

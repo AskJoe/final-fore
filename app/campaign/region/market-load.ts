@@ -3,6 +3,7 @@ import type {OrderRuntime} from '@/lib/orders/runtime';
 import {orderView, readMarket, type Campaign} from './data';
 import {catalogue, decisions, marketFor, marketInputs} from './negotiations';
 import {scheduleLinks} from './schedule-links';
+import {publishedFields} from './negotiation-fields';
 
 // One authenticated request for the active market or a small background batch.
 // Nothing is cached across users or requests. Negotiations never reads orders.
@@ -12,9 +13,10 @@ export async function loadMarkets(ctx:OrderRuntime,c:Campaign,query:URLSearchPar
  check(ids.length>0&&ids.length<=3&&new Set(ids).size===ids.length,'Choose up to three distinct markets.');
  const markets=ids.map(id=>marketFor(c,id));
  const directory=mode==='schedule'?undefined:ctx.share.directory();
+ const fields=directory?publishedFields(c,markets):undefined;
  return Promise.all(markets.map(async m=>{
   const inputs=directory?marketInputs(ctx,c,m,directory):undefined;
-  const offers=inputs&&Promise.all([catalogue(ctx,c,m,signal,inputs),inputs.saved])
+  const offers=inputs&&Promise.all([catalogue(ctx,c,m,signal,inputs,fields),inputs.saved])
    .then(([quotes,saved])=>({...quotes,saved}));
   async function snapshot(){
    if(!m.orderId)return {id:m.id,ambiguous:m.ambiguous};

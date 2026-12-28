@@ -7,6 +7,7 @@ import {campaign,readMarket,orderView} from './data';
 import {catalogue,decisions,marketFor,negotiate} from './negotiations';
 import {scheduleLinks} from './schedule-links';
 import {loadMarkets} from './market-load';
+import {publishedFields} from './negotiation-fields';
 import {change} from './changes';
 import template from './workspace.generated.mjs';
 
@@ -26,7 +27,7 @@ export async function GET(request:Request){
   const id=query.get('market');
   if(id){
    const m=marketFor(c,id);
-   const [quotes,saved]=await Promise.all([catalogue(ctx,c,m,request.signal),decisions(ctx,c,m)]);
+   const [quotes,saved]=await Promise.all([catalogue(ctx,c,m,request.signal,undefined,publishedFields(c,[m])),decisions(ctx,c,m)]);
    return json({...quotes,saved});
   }
   if(scheduling){
