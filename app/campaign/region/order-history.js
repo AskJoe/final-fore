@@ -27,6 +27,7 @@ function captureOrder(m){
   const s=line(r),f=facts(r);
   const weekly=!digital(r)&&!fixed(r)&&(s.edited||!r.lineId&&!r.restore)?Object.fromEntries(s.weeks.flatMap((v,i)=>v?[[offsetDate(m,i),v]]:[])):undefined;
   return {lineId:r.lineId,restore:r.restore,media:r.media,source:r.sourceKey,start:r.quoteStart||f.start,end:r.quoteEnd||f.end,
+   scheduleStart:f.start,scheduleEnd:f.end,
    rate:fixed(r)?r.order.rate:f.rate??null,total:f.total,weekly,approval:fieldRate(r)!=null?r.sharedQuote?.key??r.key:undefined};
  });
  return {lines,removed:pool(m).filter(r=>r.lineId&&!line(r).on).map(r=>r.lineId),header:m.changes};

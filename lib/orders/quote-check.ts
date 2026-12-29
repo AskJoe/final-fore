@@ -5,6 +5,7 @@ import {broadcastOrderResearch,type ResearchQuery} from './sources';
 import type {OrderRuntime} from './runtime';
 import type {OrderDocument,OrderLine} from './store';
 import {orderTime} from './order-time';
+import {quoteScheduleWindow} from './quote-flight';
 import {verifiedInputs,type BuyingPolicy,type OrderInputScope} from './verified-inputs';
 
 export async function publishedBroadcastQuotes(
@@ -94,9 +95,15 @@ export async function verifyChangedOrderInputs(
     const source=line.source?.kind==='broadcast'&&line.source.researchRowId;
     check(source,missing);
     const quotes=await publishedBroadcastQuotes(member,directory,market,line.media,source,campaignFlight);
-    const quote=quotes.find(item=>identityFields.every(key=>item[key]===line[key])&&item.source?.id===line.source?.id&&
-      item.source?.locator===line.source?.locator&&publishedSpotRate(item)===line.rate&&line.rate!==null&&
-      line.start&&line.end&&item.start<=line.start&&item.end>=line.end);
+    const quote=quotes.find(item=>{
+      const tieredQuote=item.source?.facts?.some(f=>f.label==='Selected period start');
+      const window=campaignFlight
+        ? quoteScheduleWindow(campaignFlight,{quoteStart:item.start,quoteEnd:item.end,tieredQuote})
+        : item;
+      return identityFields.every(key=>item[key]===line[key])&&item.source?.id===line.source?.id&&
+        item.source?.locator===line.source?.locator&&publishedSpotRate(item)===line.rate&&line.rate!==null&&
+        line.start&&line.end&&window.start<=line.start&&window.end>=line.end;
+    });
     check(quote&&line.audience===quote.audience&&(!line.noCharge)&&line.feeBasisPoints==null&&
       (line.amount==null||line.amount===line.rate!*(line.quantity??0)||
         line.amount===quote.amount&&line.quantity===quote.quantity&&line.start===quote.start&&line.end===quote.end)&&

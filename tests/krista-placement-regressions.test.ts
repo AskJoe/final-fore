@@ -63,14 +63,14 @@ test('a quote’s recovered News/Talk format drives its rank and negotiations fl
   assert.equal(negotiationPicks(offers)[0]?.radioGenre,'Talk - News/Talk');
 });
 
-test('Kansas City submitted news and sports rates with insufficient flight coverage stay visible for review',()=>{
+test('Kansas City flat proposals qualify across the campaign and incomplete rate cards remain in review',()=>{
   const marketId='epic3-kansas-city';
-  const expired={start:'2027-03-01',end:'2027-03-07'};
+  const proposed={start:'2027-03-01',end:'2027-03-07'};
   const columns=['Station','Daypart','Program','AQH (people)','Spot rate','Source type'].map(label=>({label,width:100}));
   const rows=[
-    {id:'news',station:'KMBZ-FM',genre:'News/Talk',period:expired,price:55,audience:4400,kind:'Katz market proposal'},
+    {id:'news',station:'KMBZ-FM',genre:'News/Talk',period:proposed,price:55,audience:4400,kind:'Katz market proposal'},
     {id:'rate-card',station:'WHB-AM',genre:'Sports',period:{start:'2027-01-04',end:'2027-12-26'},price:80,audience:null,kind:'Radio rate card'},
-    {id:'music',station:'KCMO-FM',genre:'Classic Hits',period:expired,price:100,audience:6500,kind:'Katz market proposal'},
+    {id:'music',station:'KCMO-FM',genre:'Classic Hits',period:proposed,price:100,audience:6500,kind:'Katz market proposal'},
   ].map(({id,station,genre,period,price,audience,kind})=>({
     id,marketId,market:'Kansas City',program:'M-F 7a-10a',rep:'',firm:'',source:null,radioDisplayGenre:genre,
     cells:[station,'M-F 7a-10a','M-F 7a-10a',audience,{value:price,unit:'USD',raw:String(price),locator:'E10'},kind],
@@ -82,9 +82,9 @@ test('Kansas City submitted news and sports rates with insufficient flight cover
       sheets:{TV:null,Radio:{columns,rows,total:3,page:1,pageCount:1,groupOptions:[],filterOptions:{market:[],client:[],rep:[],firm:[]},
         marketCoverage:undefined,quoteFacets:undefined,availability:'available'}}});
   const offers=regionsOffers(data);
-  assert.deepEqual(negotiationPicks(offers),[]);
+  assert.deepEqual(negotiationPicks(offers).map(slot=>slot.station),['KMBZ-FM']);
   assert.deepEqual(negotiationRows(offers).map(slot=>[slot.station,slot.rate,slot.radioQuoteDates,slot.radioQuoteStatus,slot.reviewOnly]),[
-    ['KMBZ-FM',5500,'2027-03-01 – 2027-03-07','Needs new flight dates',true],
+    ['KMBZ-FM',5500,'2027-03-01 – 2027-03-07','Confirm flight inventory',undefined],
     ['WHB-AM',8000,'2027-01-04 – 2027-12-26','Rate card · confirm inventory · No matching audience estimate',true],
   ]);
   const market={id:marketId,title:'Kansas City',region:'Mid',current:[],proposed:[],digital:false};
@@ -95,6 +95,6 @@ test('Kansas City submitted news and sports rates with insufficient flight cover
   const [news,sports]=update.rows.slice(2);
   assert.equal(news.values[8].userEnteredValue?.numberValue,55);
   assert.equal(news.values[18].userEnteredValue?.stringValue,'2027-03-01 – 2027-03-07');
-  assert.equal(news.values[19].userEnteredValue?.stringValue,'Needs new flight dates');
+  assert.equal(news.values[19].userEnteredValue?.stringValue,'Confirm flight inventory');
   assert.equal(sports.values[11].userEnteredValue,undefined);
 });

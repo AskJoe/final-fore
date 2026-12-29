@@ -223,8 +223,10 @@ export class CampaignPlanner {
         /\b(?:news|sports)\b/i.test(station.format))};
     });
     const candidates: Spot[] = cards.flatMap(card => {
-      if (card.id.startsWith('saved:') || card.invalidQuoteDates || (allowed && !allowed.includes(card.medium))) return [];
-      const quoteStart=card.quoteStart??null, quoteEnd=card.quoteEnd??null;
+      if (card.id.startsWith('saved:') || card.tieredQuote&&card.invalidQuoteDates || (allowed && !allowed.includes(card.medium))) return [];
+      const fullFlight=card.tieredQuote===false&&card.publishedRate;
+      const quoteStart=fullFlight?flight?.start??null:card.quoteStart??null;
+      const quoteEnd=fullFlight?flight?.end??null:card.quoteEnd??null;
       if (quoteStart && quoteEnd && !intersectFlight(flight, quoteStart, quoteEnd)) return [];
       const linked = savedBroadcast.filter(line => identities&&saved
         ? !!card.slotId&&identities.order(line,{orderId:saved.id,revision:saved.revision})?.id===card.slotId

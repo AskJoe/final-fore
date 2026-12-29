@@ -57,7 +57,7 @@ function card(input:{id:string;medium:Medium;station:string;program:string;slot:
  sourceType?:string;quotedImpressionsPerSpot?:number;submittedBasis?:string;radioDisplayGenre?:string;
  comparisonPaid?:{rate:number;cpm:number|null;impressionsPerSpot:number|null};
  negotiation?:OrderLine['negotiation'];repRate?:number|null;repQuoteId?:string;repImpressions?:number|null;
- slotId?:string;priorRateId?:string;priorImpressionsPerSpot?:number|null;invalidQuoteDates?:boolean}){
+ slotId?:string;priorRateId?:string;priorImpressionsPerSpot?:number|null;invalidQuoteDates?:boolean;publishedRate?:boolean}){
  const {window,quoted,reason,...fields}=input;
  return {...fields,...window,quote:quoted,negotiated:input.approvedRate??(quoted!=null&&input.rate!=null&&input.rate<quoted?input.rate:null),
   negotiationTarget:input.approvedRate==null&&input.priorRate!=null&&input.rate!=null&&input.rate>input.priorRate?input.priorRate:null,
@@ -74,7 +74,8 @@ function placementQuote(quotes:Offer[],line:OrderLine,flight:Pick<OrderDocument,
   reviewedId?q.id===reviewedId:source?.researchRowId&&source.researchRowId===q.researchRowId&&
    source.id===q.source&&source.locator===q.locator&&(!q.slotId||!slotId||q.slotId===slotId)));
  const start=line.start||flight.start,end=line.end||flight.end;
- const applicable=candidates.filter(q=>!q.invalidQuoteDates&&(!q.quoteStart||q.quoteStart<=start)&&(!q.quoteEnd||end&&q.quoteEnd>=end));
+ const applicable=candidates.filter(q=>q.tieredQuote===false||
+  !q.invalidQuoteDates&&(!q.quoteStart||q.quoteStart<=start)&&(!q.quoteEnd||end&&q.quoteEnd>=end));
  const first=applicable[0];
  return first&&applicable.every(q=>q.rate===first.rate&&submittedImpressions(q)===submittedImpressions(first))?first:null;
 }
@@ -143,7 +144,8 @@ export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
       ...(medium==='Radio'&&{submittedBasis:text(value('Coverage')),radioDisplayGenre:row.radioDisplayGenre,
         ...(grossImpressions&&weeklySpots&&{quotedImpressionsPerSpot:grossImpressions/weeklySpots})}),
       invalidQuoteDates:!!statedDates&&!(line?.start&&line.end),
-      tieredQuote:choices.length>1,
+      tieredQuote:!!row.periods?.length,
+      publishedRate:!!line,
       priorRate:prior?.rate??null,priorCpm:prior?.cpm??null,priorRateSource:prior?.source,
       slotId:identity?.id,priorRateId:matched?.id,priorImpressionsPerSpot:prior?.impressionsPerSpot,
       onPriorOrder:identities?identities.onPriorOrder(identity):!!prior||onPriorOrder(medium,station,program,line?.days??'',slot),

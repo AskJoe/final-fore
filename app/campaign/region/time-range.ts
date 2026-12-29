@@ -1,8 +1,9 @@
 import {check} from '../../../lib/domain/types';
+import {quoteScheduleWindow} from '../../../lib/orders/quote-flight';
 
 export type RangeSource={
  key:string;rangeToken?:string;medium:'TV'|'Radio';station:string;program:string;format?:string;
- quoteStart?:string;quoteEnd?:string;rate:number|null;invalidQuoteDates?:boolean;
+ quoteStart?:string;quoteEnd?:string;rate:number|null;invalidQuoteDates?:boolean;tieredQuote?:boolean;publishedRate?:boolean;
  researchRowId?:string;days:number[];start:number;end:number;slot:string;ratingDemo?:string;
  quotedImpressionsPerSpot?:number|null;sourceName?:string;locator?:string;rep?:string;firm?:string;
 };
@@ -15,13 +16,14 @@ export const rangeClock=(minute:number)=>{
 };
 const norm=(s?:string)=>s?.trim().toUpperCase().replace(/\s+/g,' ')||'';
 export function rangeEligible(c:RangeSource){
- return !!(c.researchRowId&&c.station&&c.days.length&&c.end>c.start&&c.quoteStart&&c.quoteEnd&&
-  !c.invalidQuoteDates&&c.rate&&c.rate>0&&c.quotedImpressionsPerSpot&&c.quotedImpressionsPerSpot>0);
+ return !!(c.researchRowId&&c.station&&c.days.length&&c.end>c.start&&c.publishedRate!==false&&
+  (c.tieredQuote===false||c.quoteStart&&c.quoteEnd&&!c.invalidQuoteDates)&&
+  c.rate&&c.rate>0&&c.quotedImpressionsPerSpot&&c.quotedImpressionsPerSpot>0);
 }
 export function compatibleSources(a:RangeSource,b:RangeSource){
  return rangeEligible(a)&&rangeEligible(b)&&a.medium===b.medium&&norm(a.station)===norm(b.station)&&
   a.days.join()===b.days.join()&&norm(a.format)===norm(b.format)&&norm(a.ratingDemo)===norm(b.ratingDemo)&&
-  a.quoteStart!<=b.quoteEnd!&&b.quoteStart!<=a.quoteEnd!;
+  (a.tieredQuote===false||b.tieredQuote===false||a.quoteStart!<=b.quoteEnd!&&b.quoteStart!<=a.quoteEnd!);
 }
 export function summarizeRange(cards:RangeSource[],flight:Flight){
  check(cards.length>=2,'Choose at least two programs.');
@@ -29,8 +31,8 @@ export function summarizeRange(cards:RangeSource[],flight:Flight){
  const first=sources[0],last=sources[sources.length-1];
  check(sources.every(s=>compatibleSources(first,s)),'Use the same station, medium, run days, audience and spot length.');
  check(last.end-first.start<1440,'Use a time range shorter than one day.');
- const start=[flight.start,...sources.map(c=>c.quoteStart!)].sort().at(-1)!;
- const end=[flight.end,...sources.map(c=>c.quoteEnd!)].sort()[0];
+ const {start,end}=sources.reduce<Flight>((window,card)=>
+  quoteScheduleWindow(window,{...card,tieredQuote:card.tieredQuote!==false}),flight);
  check(start<=end,'These programs have no shared flight dates.');
  const gaps:string[]=[];
  for(let i=1;i<sources.length;i++){

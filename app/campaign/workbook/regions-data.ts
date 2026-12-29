@@ -193,7 +193,7 @@ export function regionsOffers(dataset:HeatMapDataset,proposed?:HeatMapDataset):R
     const outside=start&&end&&(end<flight.start||start>flight.end);
     const quoteDates=[start,end].filter(Boolean).join(' – ');
     const status=[
-      outside?'Needs new flight dates':!start||!end?'Quote dates needed':
+      card.tieredQuote===false?'':outside?'Needs new flight dates':!start||!end?'Quote dates needed':
         start>flight.start||end<flight.end?'Needs dates for the rest of the flight':'',
       duration&&duration!=='30 sec'?duration+' quote':'',
       quote.sourceType==='Radio rate card'?'Rate card · confirm inventory':'',
@@ -208,8 +208,8 @@ export function regionsOffers(dataset:HeatMapDataset,proposed?:HeatMapDataset):R
   const radioNegotiationReview=kansasCity||reviewFlightCoverage?quoted.flatMap(card=>{
     const quote=byId.get(card.id);
     if(!quote||quote.ranked)return [];
-    const needsFlightCoverage=!quote.quoteStart||!quote.quoteEnd||
-      quote.quoteStart>flight.start||quote.quoteEnd<flight.end;
+    const needsFlightCoverage=card.tieredQuote!==false&&(!quote.quoteStart||!quote.quoteEnd||
+      quote.quoteStart>flight.start||quote.quoteEnd<flight.end);
     const orderedRateIncrease=card.slotId&&orderedSlots.has(card.slotId)&&
       card.priorRateId&&card.priorRate!=null&&quote.rate>card.priorRate;
     const include=kansasCity?(isNewsOrSports(card)||orderedRateIncrease):needsFlightCoverage;

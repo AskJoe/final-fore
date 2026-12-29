@@ -22,6 +22,7 @@ type BroadcastCandidate = {
   quoteStart?:string|null;
   quoteEnd?:string|null;
   invalidQuoteDates?:boolean;
+  tieredQuote?:boolean;
 };
 type Flight = {start:string;end:string};
 
@@ -42,13 +43,14 @@ export function isNewsOrSports({medium,program,genre=''}:Pick<BroadcastCandidate
 }
 
 function currentForFlight(spot:BroadcastCandidate,flight:Flight|null) {
-  if (!flight) return true;
+  if (!flight || spot.tieredQuote===false) return true;
   return (!spot.quoteEnd || !validOrderDate(spot.quoteEnd) || spot.quoteEnd>=flight.start) &&
     (!spot.quoteStart || !validOrderDate(spot.quoteStart) || spot.quoteStart<=flight.end);
 }
 
 function coversFlight(spot:BroadcastCandidate,flight:Flight|null) {
-  return Boolean(flight && spot.quoteStart && spot.quoteEnd && spot.quoteStart<=flight.start && spot.quoteEnd>=flight.end);
+  return Boolean(flight && (spot.tieredQuote===false ||
+    spot.quoteStart && spot.quoteEnd && spot.quoteStart<=flight.start && spot.quoteEnd>=flight.end));
 }
 
 export function broadcastShortlist<T extends BroadcastCandidate>(candidates:readonly T[],flight:Flight|null) {

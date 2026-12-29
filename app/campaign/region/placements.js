@@ -36,13 +36,13 @@ function addOffer(m,r,shortlist,decision){
 }
 // Quote readiness and the buyer's negotiation decision are independent.
 function quoteStatus(c,audience){
- if(!c.researchRowId||!(c.rate>0)){
+ if(!c.researchRowId||!(c.rate>0)||c.publishedRate===false){
   return {label:'Review',kind:'review',help:'This placement has no usable spot rate linked to a rep quote. Check the source in Details.'};
  }
- if(c.invalidQuoteDates||!c.quoteStart||!c.quoteEnd){
+ if(c.tieredQuote!==false&&(c.invalidQuoteDates||!c.quoteStart||!c.quoteEnd)){
   return {label:'Review',kind:'review',help:'The schedule needs dates before this rate can be used.'+(c.flight?' The source lists '+c.flight+'.':'')};
  }
- const availability='Applies '+date(c.quoteStart)+' – '+date(c.quoteEnd)+'.';
+ const availability=c.tieredQuote?'Applies '+date(c.quoteStart)+' – '+date(c.quoteEnd)+'.':'Single rate for the campaign flight.';
  const missing=audience>0?'':' No audience was supplied, so CPM is unavailable.';
  if(c.status==='Negotiate'||c.negotiationTarget!=null){
   const reason=c.priorRate!=null&&c.rate>c.priorRate?'The quote of '+money(c.rate)+' is above last year’s '+money(c.priorRate)+'. ':'';
@@ -238,7 +238,10 @@ function attachOffers(m,{cards,digital:offers,unavailable,saved,unquoted,plannin
  for(const range of ranges)attachRange(m,range,decisions.get(range.key));
  for(const c of visible.cards){
   const start=c.quoteStart,end=c.quoteEnd;
-  if(start&&m.end&&start>m.end||end&&m.start&&end<m.start)continue;
+  const booking=c.tieredQuote===false?{start:m.start,end:m.end}:{
+   start:start&&start>m.start?start:m.start,end:end&&end<m.end?end:m.end,
+  };
+  if(booking.start>booking.end)continue;
   const quote=c.rate,audience=c.quotedImpressionsPerSpot;
   const readiness=c.conflict?{kind:'review',label:'Review',help:'A report has a different saved price. Check the source records in Details before scheduling.'}:quoteStatus(c,audience);
   addOffer(m,{id:m.id+'_offer_'+c.index,key:c.key,rank:c.rank,dates:c.radioQuoteDates,media:c.medium,format:c.format,
@@ -247,8 +250,8 @@ function attachOffers(m,{cards,digital:offers,unavailable,saved,unquoted,plannin
    email:c.email,placementId:c.placementId,radioQuoteStatus:c.medium==='Radio'?c.radioQuoteStatus:undefined,
    quote,prior:c.priorImpressionsPerSpot,paid:c.priorRate,paidCPM:c.priorCpm,
    cpm:c.quotedCpm,
-   source:c.sourceName,locator:c.locator,quoteStart:start,quoteEnd:end,sourceKey:c.researchRowId,
-   status:readiness.label,readiness,start:start&&start>m.start?start:m.start,end:end&&end<m.end?end:m.end,
+   source:c.sourceName,locator:c.locator,quoteStart:start,quoteEnd:end,sourceKey:c.researchRowId,quoteCard:c,
+   status:readiness.label,readiness,start:booking.start,end:booking.end,
    unavailable:readiness.kind==='review'},c.shortlist,decisions.get(c.key));
  }
  offers.forEach((o,i)=>{

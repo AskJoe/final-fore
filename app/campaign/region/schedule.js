@@ -74,8 +74,15 @@ const scheduleRows=m=>pool(m).filter(r=>line(r).on).sort((a,b)=>(a.pos??1e6)-(b.
 const offsetDate=(m,i)=>new Date(Date.parse(m.anchor)+i*604800000).toISOString().slice(0,10);
 function flightWeeks(r){
  if(!r.m.anchor)return [];
- const start=r.order?.start||r.start||r.m.start,end=r.order?.end||r.end||r.m.end;
+ const {start,end}=scheduleWindow(r);
  return weeks.map((_,i)=>i).filter(i=>offsetDate(r.m,i)<=end&&offsetDate(r.m,i+1)>start);
+}
+function scheduleWindow(r){
+ const saved={start:r.order?.start||r.start||r.m.start,end:r.order?.end||r.end||r.m.end};
+ const card=r.quoteCard||r.sharedQuote?.quoteCard;
+ if(!card||!r.order||fixed(r)||r.m.locked)return saved;
+ const flight={start:r.m.header?.start||r.m.start,end:r.m.header?.end||r.m.end};
+ return scheduleLink.editableQuoteWindow(flight,saved,card);
 }
 function scheduleMetrics(s){
  const active=s.weeks.filter(n=>n>0);
@@ -90,7 +97,7 @@ function facts(r){
  const audience=r.order?o.audience:r.submitted??r.imps;
  const imps=d?r.order?.imps??r.imps:fixed(r)?o.imps??null:r.order&&(!s.edited||o.count===spots(r))?o.imps:audience!=null?Math.round(audience*spots(r)):null;
  const planned=unchanged&&o.originalCpm!=null?o.originalCpm:imps>0&&base!=null?Math.round(base*1000/imps):null;
- const start=o.start||r.start||r.m.start,end=o.end||r.end||r.m.end;
+ const {start,end}=s.edited?scheduleWindow(r):{start:o.start||r.start||r.m.start,end:o.end||r.end||r.m.end};
  return {placement:o.title||name(r),media:r.media,vendor:o.vendor||r.firm||r.station,rate:d?null:rate,spots:quantity(r),total,imps,
   gross:unchanged?o.gross:net?null:base,net:unchanged?o.net:net?base:base!=null?Math.round(base*.85):null,fee:unchanged?o.fee:net&&total!=null?total-base:null,planned,
   start,end,flightDates:start+' / '+end,days:o.days||r.hours,format:d?o.pattern||r.format:null,

@@ -10,9 +10,11 @@ export function radioSubmissions(cards:Card[],flight:Flight,rankedIds:Set<string
     const reasons:string[]=[];
     const outsideFlight=Boolean(card.quoteStart&&card.quoteEnd&&
       (card.quoteEnd<flight.start||card.quoteStart>flight.end));
-    if(outsideFlight)reasons.push('Quote dates fall outside the campaign flight.');
-    else if(!card.quoteStart||!card.quoteEnd)reasons.push('Confirm the dates covered by the quoted price.');
-    else if(card.quoteStart>flight.start||card.quoteEnd<flight.end)reasons.push('Confirm prices for the rest of the campaign flight.');
+    if(card.tieredQuote!==false){
+      if(outsideFlight)reasons.push('Quote dates fall outside the campaign flight.');
+      else if(!card.quoteStart||!card.quoteEnd)reasons.push('Confirm the dates covered by the quoted price.');
+      else if(card.quoteStart>flight.start||card.quoteEnd<flight.end)reasons.push('Confirm prices for the rest of the campaign flight.');
+    }
     if(card.sourceType==='Radio rate card')reasons.push('Confirm available spots at the rate-card price.');
     const audience=card.quotedImpressionsPerSpot??card.submitted;
     const basis=card.submittedBasis||card.book;
