@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import orderTemplate from '../epic3/order-template.json';
 import {clientBroadcast} from '../lib/orders/client-broadcast';
 import {orderPdfMarkup,type PrintOrder} from '../lib/orders/print-markup';
 
@@ -70,7 +71,7 @@ test('draft and final group consecutive stations only, preserve data, escape tit
     assert.doesNotMatch(html,/Var\.|Weekly 1 \/|Broadcast Radio|Digital buys|<script>/);
     assert.match(html,/\$1,480\.00/);
     assert.equal(html.includes('Draft for client review'),draft);
-    assert.equal(html.includes('Please sign and date below'),!draft);
+    assert.ok(html.includes('<p class="legal">'+orderTemplate.acceptance+'</p>'));
   }
   assert.deepEqual(doc,original);
 });

@@ -149,7 +149,7 @@ export function topcoPrint(doc:PrintOrder,logo:string,market:string,draft:boolea
  '<div class="due"><span>'+money(total)+'</span>'+(topco?'TOPCO TOTAL DUE':'TOTAL DUE')+'</div><div class="lower"><div>'+
  (zipCheck?zipCheck+'<p>I confirm the service ZIP codes for this market are correct. Initials ______________</p>':'')+'</div>'+
  table([46,31,23],[],[tv,radio,digital,a].map((b,i)=>row([['TV','Radio','Digital','Media'][i],money(sum(b,'media')),(media?100*sum(b,'media')/media:0).toFixed(2)+'%'])).join(''),'split')+
- '</div><p class="legal">'+(draft?'Please review the proposed placements and budget. Final Fore Media will provide the final order for signature after review.':terms)+'</p>'+
+ '</div><p class="legal">'+(draft&&draftLabel?'Please review the proposed placements and budget. Final Fore Media will provide the final order for signature after review.':terms)+'</p>'+
  '<div class="sign"><div>'+(draft?'Signature on final order':'Signature')+'</div><div>Date</div></div></footer>';
  return html+'</body></html>';
 }
