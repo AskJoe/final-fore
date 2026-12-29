@@ -54,6 +54,10 @@ function schedule(line:Line,doc:PrintOrder,days:number[]){
   if(values.length===1 && gaps.length===1 && days.length===1 && valid &&
      skipped>=Date.parse(start) && skipped<=Date.parse(end)){
     note='Skip '+monthDay.format(skipped);
+    const lastAiring=anchor+(last*7+days[0])*dayMs;
+    if(!pending && gaps[0]>last && lastAiring>=Date.parse(start) && lastAiring<=Date.parse(end)){
+      to=iso(lastAiring);
+    }
   }else{
     if(valid){
       if(first>0)from=iso(anchor+first*7*dayMs);
