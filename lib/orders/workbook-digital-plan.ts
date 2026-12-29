@@ -58,29 +58,26 @@ const workbook='https://docs.google.com/spreadsheets/d/11LP9gLEhMNgz02JWC9PXfzOv
 const products = {
   "Streaming radio":{vendor:"iHeart",format:"Streaming audio",cpm:1600,feeBasisPoints:null,days:"M-Su",start:"2027-03-08",end:"2027-05-02"},
   "Premium CTV":{vendor:"MNTN",format:"Premium connected TV",cpm:5800,feeBasisPoints:1500,days:"M-Su",start:"2027-03-08",end:"2027-05-30"},
-  "Core Display":{vendor:"iHeart",format:"Web and app display",cpm:1150,feeBasisPoints:null,days:"M-Su",start:"2027-03-08",end:"2027-05-30"},
   "YouTube Video":{vendor:"iHeart",format:"In-stream / in-feed / Shorts",cpm:1400,feeBasisPoints:null,days:"M-Su",start:"2027-03-08",end:"2027-05-30"},
   "YouTube TV":{vendor:"Jellyfish",format:":15 / :30 reserved sports",cpm:5500,feeBasisPoints:1500,days:"Event dates",start:"2027-03-16",end:"2027-04-03"},
   "ESPN Pushdown Display":{vendor:"ESPN",format:"Expandable web display",cpm:360,feeBasisPoints:1500,days:"M-Su",start:"2027-03-08",end:"2027-05-30"},
   "ESPN In-App":{vendor:"ESPN",format:"In-app banner / rectangle",cpm:360,feeBasisPoints:1500,days:"M-Su",start:"2027-03-08",end:"2027-05-30"},
 };
 type Product=keyof typeof products;
-const markets:Record<string,{tab:string;sheetId:number;firstRow:number;budgets:[Product,number][]}>={
+// Only the placements specified in the workbook update are included here.
+const markets:Record<string,{tab:string;sheetId:number;budgets:[Product,number,number][]}>={
   'epic3-hill-cincinnati': {
-    tab:"Cincinnati",sheetId:14237005,firstRow:24,
-    budgets:[["Streaming radio",500000], ["Premium CTV",3100000]],
-  },
-  'epic3-hill-lexington-ky': {
-    tab:"Lexington, KY",sheetId:14237019,firstRow:26,
-    budgets:[["Core Display",1000000], ["Premium CTV",500000], ["Streaming radio",1200000]],
+    tab:"Cincinnati",sheetId:14237005,
+    budgets:[["Premium CTV",500000,27],["Streaming radio",500000,28]],
   },
   'epic3-hill-memphis': {
-    tab:"Memphis",sheetId:14237022,firstRow:25,
-    budgets:[["Premium CTV",550000], ["Streaming radio",500000], ["YouTube Video",1650000]],
+    tab:"Memphis",sheetId:14237022,
+    budgets:[["YouTube Video",272000,26],["Streaming radio",500000,27],["Premium CTV",550000,28]],
   },
   'epic3-hill-nashville': {
-    tab:"Nashville",sheetId:14237025,firstRow:22,
-    budgets:[["Premium CTV",700000], ["Streaming radio",500000], ["ESPN Pushdown Display",500000], ["ESPN In-App",200000], ["YouTube Video",500000], ["YouTube TV",2775000]],
+    tab:"Nashville",sheetId:14237025,
+    budgets:[["Premium CTV",700000,23],["Streaming radio",500000,24],["YouTube TV",580000,25],
+      ["ESPN Pushdown Display",500000,26],["ESPN In-App",200000,27],["YouTube Video",500000,28]],
   },
 };
 
@@ -96,10 +93,9 @@ export function workbookDigitalPlans(
   const market=markets[marketId];
   if(!market||!flight.start||!flight.end)return [];
   if(market.budgets.some(([program])=>products[program].start<flight.start||products[program].end>flight.end))return [];
-  return market.budgets.map(([program,cap],index)=>{
+  return market.budgets.map(([program,cap,row])=>{
     const {vendor,format,cpm,feeBasisPoints,days,start,end}=products[program];
-    const row=market.firstRow+index;
-    const id=midPrefix+marketId+':'+program.replaceAll(' ','-').toLowerCase();
+    const id=midPrefix+marketId+':'+program.replaceAll(' ','-').toLowerCase()+':line-update';
     const amount=feeBasisPoints==null?cap:splitInclusiveBudget(cap,feeBasisPoints).base;
     return {
       id,marketId,media:'Digital' as const,station:vendor,program,format,days,start,end,

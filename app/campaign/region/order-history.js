@@ -48,18 +48,30 @@ function editHeader(m){
 }
 function applyDigitalWorkbookPlan(m,planned){
  if(orderLocked(m)||orderDirty(m)||saveJobs.has(scheduleKey(m)))return;
+ const placementKey=r=>[r.order?.station??r.station,r.order?.program??r.show].map(s=>s.trim().toLowerCase()).join('\u0000');
+ const active=scheduleRows(m).filter(digital);
+ const changes=planned.filter(r=>!line(r).on).map(r=>({
+  placement:r,previous:active.filter(saved=>placementKey(saved)===placementKey(r)&&
+   (saved.order?.start??saved.start)<=r.end&&(saved.order?.end??saved.end)>=r.start)
+ }));
+ if(!changes.length)return;
+ if(changes.some(({previous})=>previous.length>1))return message('Review the overlapping digital placements before applying the workbook changes.');
  const rows=planned.map(r=>'<div class="bar"><span>'+esc(name(r))+'</span><strong>'+money(rateOf(r))+'</strong></div>').join('');
- const total=planned.reduce((sum,r)=>sum+rateOf(r),0);
  dialog('Apply workbook digital plan · '+m.title,rows+
-  '<p>This replaces the digital lines in the saved draft with '+money(total)+' in workbook planning allocations.</p>'+
+  '<p>This updates the listed digital placements in the saved draft.</p>'+
   '<div class="bar"><button type="button" data-act="cancel">Cancel</button>'+
   '<button type="button" class="primary" id="saveDigitalWorkbookPlan">Apply and save draft</button></div>');
  $('#saveDigitalWorkbookPlan').onclick=()=>{
   modal.close();
-  for(const r of pool(m).filter(digital)){
-   const state=line(r);
-   state.on=planned.includes(r);
-   if(state.on)state.scheduled=true;
+  if(orderLocked(m)||orderDirty(m)||saveJobs.has(scheduleKey(m)))return;
+  for(const {placement,previous:[prior]} of changes){
+   if(prior){
+    line(prior).on=false;
+    placement.pos=prior.pos;
+   }
+   const state=line(placement);
+   state.on=true;
+   state.scheduled=true;
   }
   void performOrder(m,'save');
  };
@@ -76,8 +88,7 @@ function orderControls(m){
  }
  const dirty=orderDirty(m),locked=orderLocked(m);
  const planned=m.planningRows?.filter(r=>r.midDigitalPlan)??[];
- const showPlan=!locked&&planned.length>0&&
-  (planned.some(r=>!line(r).on)||scheduleRows(m).some(r=>digital(r)&&!planned.includes(r)));
+ const showPlan=!locked&&planned.some(r=>!line(r).on);
  const historyLabel=m.issues.every(i=>i.sent)?'Sent PDFs':'Issued PDFs';
  const state=locked?(m.sent?'Sent':'Issued'):dirty?'Unsaved changes':m.number!==m.header.number?'Revision draft':'Saved';
  const action=(key,label,disabled=false,cls='')=>'<button type="button" data-order-action="'+key+'" class="'+cls+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
