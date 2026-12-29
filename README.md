@@ -24,7 +24,9 @@ The runtime uses the local URL and publishable key in ignored `.env.local`. The 
 
 Incoming files opens PDFs and Excel workbooks (`.xlsx` and `.xls`) in a drawer. Excel previews use LibreOffice Calc to render a PDF when a member opens a workbook. The original stays in private Storage and **Download original** is available from the drawer. Preview generation is separate from uploads and needs no database migration.
 
-For local development, install LibreOffice and make `soffice` available on `PATH`, or set `FINAL_FORE_SOFFICE_PATH` to its executable. On the Render Node runtime, the existing `npm ci && npm run build` command uses `prebuild` to unpack a checksum-verified LibreOffice release and its Debian dependencies. The build checks that it can generate a PDF. The existing `node scripts/start-hosted-test.mjs` start command uses that bundled executable when it is present.
+For local development, install LibreOffice and make `soffice` available on `PATH`, or set `FINAL_FORE_SOFFICE_PATH` to its executable. On Render, `prebuild` verifies and unpacks the vendored Debian 12 amd64 LibreOffice archive, then checks that it can generate a PDF. This step uses the same archive on each deployment and needs no LibreOffice package server. `node scripts/start-hosted-test.mjs` uses the bundled executable.
+
+For a planned upgrade, run `scripts/prepare-render-libreoffice.sh` with an output tar path in a fresh Debian 12 amd64 environment with APT and CA certificates. The script downloads signed Debian packages and records their versions and copyright notices in the archive. Compress the tar with `xz`, replace `vendor/render/libreoffice-bookworm-amd64.tar.xz`, and update its SHA-256 in `scripts/install-render-libreoffice.mjs`. Verify the bundle on Linux using the Render prebuild step and compare an exported workbook PDF with the original workbook before shipping it.
 
 ## Review before applying Supabase changes
 
