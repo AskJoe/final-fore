@@ -1,10 +1,10 @@
-import type {OrderDetail,OrderLine} from '@/lib/orders/store';
+import type {RegionalOrder,OrderLine} from '@/lib/orders/store';
 import type {OrderRuntime} from '@/lib/orders/runtime';
 import {readBroadcastSlotIdentities} from '@/lib/orders/broadcast-slot-store';
 import {verifiedInputs} from '@/lib/orders/verified-inputs';
 import {pilotCampaign} from '../workbook/hosted';
 import {reviewedRenewalQuotes} from '../workbook/renewal-quotes';
-import {removedPlacements,type Campaign} from './data';
+import type {Campaign} from './data';
 import {decisions,marketFor,quoteKey,type marketInputs} from './negotiations';
 import {isDeepStrictEqual} from 'node:util';
 import {description,catalogEntries,programSummary} from './placement-catalog';
@@ -12,16 +12,16 @@ import {canSaveBroadcastSchedule} from '@/lib/orders/spot-assignments';
 import {isWorkbookDigitalPlan} from '@/lib/orders/workbook-digital-plan';
 
 // Match imported placements only through reviewed identities. Never join on a program name or a price.
-export async function scheduleLinks(ctx:OrderRuntime,c:Campaign,o:OrderDetail,inputs?:ReturnType<typeof marketInputs>){
+export async function scheduleLinks(ctx:OrderRuntime,c:Campaign,o:RegionalOrder,inputs?:ReturnType<typeof marketInputs>){
  const history={clientId:c.clientId,year:c.year-1,marketId:o.marketIds[0]};
  const paid=inputs?.paid??verifiedInputs(ctx.admin,history,'past-broadcast');
+ const lines=[...o.document.lines,...o.removed];
  const [identities,entries,approved]=await Promise.all([
   paid.then(p=>readBroadcastSlotIdentities(ctx.admin,history,p.records)),
   inputs?.entries??catalogEntries(ctx,c,o.marketIds[0],true),
-  [...o.document.lines,...removedPlacements(o)].some(l=>l.rateApproval||l.source?.id.startsWith('rotation:'))?
+  lines.some(l=>l.rateApproval||l.source?.id.startsWith('rotation:'))?
    inputs?.saved??decisions(ctx,c,marketFor(c,o.marketIds[0])):[]
  ]);
- const lines=[...o.document.lines,...removedPlacements(o)];
  const sameDetails=(item:typeof entries[number],line:OrderLine)=>isDeepStrictEqual(
   {...item.details,audience:item.details.audience??null},{...description(line),audience:line.audience??null});
  const direct=(line:OrderLine)=>{

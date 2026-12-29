@@ -415,7 +415,9 @@ async function render(){
   else if(explicit)document.getElementById('m-'+explicit.id)?.scrollIntoView({block:'start'});
   else restoreList($('#list'),positions.list);
  }
- void loadRemaining(current);
+ // Make order displays one market. Let the selected order's request run without
+ // competing with background quote and schedule reads for the rest of the region.
+ if(phase!==2)void loadRemaining(current);
 }
 // Work in cents. Use the original paid and audience figures before rounding the result.
 function matchPriorCPM(r){

@@ -7,14 +7,14 @@ import {renderOrderPdf} from '@/lib/orders/pdf';
 import {checkBuyingPolicy,publishedBroadcastQuotes,publishedSpotRate,verifyChangedOrderInputs} from '@/lib/orders/quote-check';
 import type {OrderRuntime} from '@/lib/orders/runtime';
 import {canSaveBroadcastSchedule,projectBroadcastSchedule,spotAssignmentsSchema} from '@/lib/orders/spot-assignments';
-import {cleanOrderDocument,type OrderDetail,type OrderLine} from '@/lib/orders/store';
+import {cleanOrderDocument,type RegionalOrder,type OrderLine} from '@/lib/orders/store';
 import {decisions,marketFor,quoteKey,catalogue} from './negotiations';
 import {scheduleLinks} from './schedule-links';
 import {catalogEntries,catalogLine} from './placement-catalog';
 import {matchQuote} from './match-quote';
 import {rangeLine} from './range-record';
 import {marketTitle} from '../workbook/hosted';
-import {type Campaign,digitalQuotes,nextNumber,orderView,removedPlacements} from './data';
+import {type Campaign,digitalQuotes,nextNumber,orderView} from './data';
 import {checkWorkbookDigitalPlanAvailable,workbookDigitalPlans} from '@/lib/orders/workbook-digital-plan';
 import {editableQuoteWindow,quoteScheduleWindow} from '@/lib/orders/quote-flight';
 
@@ -43,13 +43,13 @@ const edit=z.object({
 const draft=z.object({action:z.enum(['save','pdf']),lines:z.array(edit).max(200),removed:z.array(z.string()).max(200),
  header:z.object({number:z.string(),date:z.string(),buyer:z.string(),buyerEmail:z.string(),billing:z.string(),terms:z.string()}).partial()});
 
-export async function change(ctx:OrderRuntime,o:OrderDetail,raw:unknown,flight:{start:string;end:string},campaign:Campaign){
+export async function change(ctx:OrderRuntime,o:RegionalOrder,raw:unknown,flight:{start:string;end:string},campaign:Campaign){
  const parsed=draft.safeParse(raw);
  check(parsed.success,'Check the order fields, rates and spot counts.');
  const input=parsed.data,doc=o.document;
  const scope={clientId:o.clientId,year:o.year,marketId:o.marketIds[0]};
  const persist=async(document:typeof doc)=>{
-  const saved=await ctx.orders.command(ctx.user.id,'saveOrder',{operationId:crypto.randomUUID(),id:o.id,expectedRevision:o.revision,document});
+  const saved=await ctx.orders.saveRegionalOrder(ctx.user.id,{operationId:crypto.randomUUID(),id:o.id,expectedRevision:o.revision,document});
   return json(orderView(saved));
  };
  const market=marketFor(campaign,scope.marketId);
@@ -60,7 +60,7 @@ export async function change(ctx:OrderRuntime,o:OrderDetail,raw:unknown,flight:{
  const checkLinks=existing&&(approvals.size||input.lines.some(e=>e.approval||e.weekly));
  const links=checkLinks?await scheduleLinks(ctx,campaign,o):{};
  const needRanges=input.lines.some(e=>e.source?.startsWith('rotation:'))||
-  [...doc.lines,...removedPlacements(o)].some(l=>l.source?.id.startsWith('rotation:'));
+  [...doc.lines,...o.removed].some(l=>l.source?.id.startsWith('rotation:'));
  const offers=checkLinks||needRanges?await catalogue(ctx,campaign,market,AbortSignal.timeout(20000)):undefined;
  const cards=offers?.cards??[];
  const originalTerms:OrderLine[]=[];
@@ -84,7 +84,7 @@ export async function change(ctx:OrderRuntime,o:OrderDetail,raw:unknown,flight:{
  const byId=new Map(doc.lines.map(l=>[l.id,l]));
  const removed=new Set(input.removed);
  const lines:OrderLine[]=[],restored:OrderLine[]=[];
- const reusable=new Map(removedPlacements(o).map(l=>[l.id,l]));
+ const reusable=new Map(o.removed.map(l=>[l.id,l]));
  const directory=(await ctx.share.directory()).data;
  for(const e of input.lines){
   let key:string|undefined;

@@ -113,6 +113,9 @@ export type OrderDetail = OrderSummary & {
   issues: OrderIssue[];
   seed: Record<string, unknown> | null;
 };
+export type RegionalOrder = Pick<OrderDetail, keyof OrderSummary | 'document' | 'issues'> & {
+  removed: OrderLine[];
+};
 export const deadlineStatuses = ['Not started', 'In progress', 'Complete', 'Not doing', 'Needs decision'] as const;
 export type DeadlineStatus = typeof deadlineStatuses[number];
 export type DeadlineStep = 'tv' | 'radio' | 'digital' | 'copy';
@@ -370,11 +373,21 @@ export function orderStore(db: Pick<SupabaseClient, 'rpc'>) {
     readOrder(id: string) {
       return rpc<OrderDetail | null>('ff_orders_detail', { p_id: id });
     },
+    readRegionalOrder(id: string) {
+      return rpc<RegionalOrder | null>('ff_orders_regional_detail', { p_id: id });
+    },
     readCalendar(id: string) {
       return rpc<Calendar | null>('ff_order_calendar_detail', { p_id: id });
     },
     command<Action extends OrderAction>(actorId: string, action: Action, input: Record<string, unknown>) {
       return rpc<OrderResult<Action>>('ff_orders_command', { p_actor_id: actorId, p_action: action, p_input: input });
+    },
+    saveRegionalOrder(actorId: string, input: {
+      operationId: string; id: string; expectedRevision: number; document: OrderDocument;
+    }) {
+      return rpc<RegionalOrder>('ff_orders_command', {
+        p_actor_id: actorId, p_action: 'saveOrder', p_input: input, p_regional: true,
+      });
     },
   };
 }

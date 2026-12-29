@@ -4,7 +4,7 @@ import {weeklyAssignmentCounts} from '@/lib/orders/spot-assignments';
 import {calculatedOrderCpm,orderLineCharges} from '@/lib/orders/metrics';
 import type {OrderRuntime} from '@/lib/orders/runtime';
 import {verifiedDigitalResearch} from '@/lib/orders/sources';
-import type {OrderDetail,OrderLine} from '@/lib/orders/store';
+import type {OrderLine,RegionalOrder} from '@/lib/orders/store';
 import {verifiedInputs} from '@/lib/orders/verified-inputs';
 import {marketTitle} from '../workbook/hosted';
 
@@ -36,13 +36,13 @@ export type Campaign=Awaited<ReturnType<typeof campaign>>;
 export async function readMarket(ctx:OrderRuntime,c:Campaign,id:string){
  const market=c.markets.find(m=>m.id===id);
  check(market?.orderId&&!market.ambiguous,'This market needs a unique saved order.');
- const o=await ctx.orders.readOrder(market.orderId);
+ const o=await ctx.orders.readRegionalOrder(market.orderId);
  if(!o||o.clientId!==c.clientId||o.year!==c.year||o.workflow!=='broadcast'||!isMarketOrder(o)||
     o.marketIds[0]!==id||o.document.lines.some(l=>l.marketId!==id)||new Set(o.document.lines.map(l=>l.id)).size!==o.document.lines.length)
   throw new Conflict('Order ownership could not be verified.');
  return o;
 }
-export function nextNumber(order:OrderDetail){
+export function nextNumber(order:RegionalOrder){
  const last=order.issues.slice().sort((a,b)=>b.revision-a.revision)[0];
  if(!last||order.currentIssue)return order.document.number;
  const suffix=/-V(\d+)$/.exec(last.number);
@@ -63,27 +63,11 @@ export function placement(l:OrderLine){
   terms:l.workbook?.terms,pattern:l.media==='Digital'?l.format:l.workbook?.approved?.schedule,
   negotiation:l.negotiation,approved:l.rateApproval?.rate,source:l.source?.label,sourceId:l.source?.id,researchRowId:l.source?.researchRowId,locator:l.source?.locator};
 }
-// A removed placement is read from the same order's saved history, never from a client-supplied copy.
-export function removedPlacements(order:OrderDetail){
- const seen=new Set(order.document.lines.map(l=>l.id)),removed:OrderLine[]=[];
- for(const event of (order.history??[]).filter(e=>e.type==='saved').sort((a,b)=>b.revision-a.revision)){
-  const prior=event.detail.before as OrderDetail['document']|undefined;
-  const after=event.detail.after as OrderDetail['document']|undefined;
-  if(!prior?.lines||!after?.lines)continue;
-  if(after.lines.length&&!after.lines.some(l=>prior.lines.some(p=>p.id===l.id)))break;
-  for(const l of prior.lines){
-   if(l.marketId!==order.marketIds[0]||seen.has(l.id)||after.lines.some(n=>n.id===l.id))continue;
-   seen.add(l.id);
-   removed.push(l);
-  }
- }
- return removed;
-}
-export function orderView(order:OrderDetail){
+export function orderView(order:RegionalOrder){
  const {lines,...header}=order.document;
  return {revision:order.revision,header,number:nextNumber(order),locked:!!order.currentIssue,issueId:order.currentIssue?.id,
   sent:order.currentIssue?.sent,issues:order.issues.map(i=>({id:i.id,number:i.number,at:i.issuedAt,version:i.revision,sent:i.sent})),
-  placements:lines.map(placement),removed:removedPlacements(order).map(placement)};
+  placements:lines.map(placement),removed:order.removed.map(placement)};
 }
 export async function digitalQuotes(ctx:OrderRuntime,scope:{clientId:string;marketId:string;year:number}){
  const {records}=await verifiedInputs(ctx.admin,scope,'digital-quote');
