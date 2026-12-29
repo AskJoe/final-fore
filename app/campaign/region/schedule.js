@@ -171,7 +171,7 @@ function changeSpots(el,tr,r){
  }else{
   s.weeks[Number(k.slice(1))]=v;s.count=sum(s.weeks,x=>x);
  }
- s.edited=true;updateLine(tr,r);
+ s.edited=true;queueSchedule(r.m);updateLine(tr,r);
 }
 function toggleWeeks(btn,r){
  const row=btn.closest('tr'),open=row.nextElementSibling?.classList.contains('weekDetail');
@@ -596,7 +596,7 @@ function openPlacementNote(btn,r){
  if(!source.key)return dialog('Order notes','<div class="info"><p class="fullNote">'+esc(original)+'</p></div>');
  const open=$('#selectedList [data-item="'+r.id+'"] .dealEditor textarea');
  if(open&&!$('#picks').hidden){open.focus({preventScroll:true});return}
- if(drafts[r.id])return message('Finish the open edit for this placement first.');
+ if(drafts[source.id]?.rateEdited||drafts[r.id]?.rateEdited)return message('Finish the open rate edit for this placement first.');
  const panel=document.createElement('form');
  panel.id='placementNote';panel.popover='auto';
  panel.innerHTML='<strong>'+esc(name(r))+'</strong>'+
@@ -604,18 +604,27 @@ function openPlacementNote(btn,r){
   '<label>Placement note<textarea maxlength="5000" rows="4" placeholder="Add note"></textarea></label>'+
   '<div class="bar"><button type="button">Cancel</button><button class="primary">Save</button></div>';
  const text=panel.querySelector('textarea'),version=records[source.id]?.version??0;
- text.value=placementNote(r);
+ text.value=drafts[source.id]?.note??placementNote(r);
+ text.oninput=()=>{
+  drafts[source.id]={value:records[source.id]?.rate?decimal(records[source.id].rate/100):'',note:text.value,rateEdited:false};
+  cacheNegotiation(source);
+ };
+ const discard=()=>{
+  if(!drafts[source.id])return;
+  delete drafts[source.id];cacheNegotiation(source);
+ };
  const close=()=>{panel.hidePopover();panel.remove()};
- panel.querySelector('button').onclick=close;
+ panel.querySelector('button').onclick=()=>{discard();close()};
  panel.ontoggle=e=>{if(e.newState==='closed')panel.remove()};
  panel.onsubmit=async e=>{
   e.preventDefault();
-  if(text.value===placementNote(r))return close();
+  if(text.value===placementNote(r)){discard();return close()}
   if(!text.value.trim()&&!placementNote(r))return message('Enter a note.');
   if(source.saving)return;
   panel.inert=true;
   try{
    await persistDecision(source,{version,note:text.value,approve:false});
+   discard();
    refreshSharedNote(source);
    close();message('Note saved.');
   }catch(error){message(error.message)}
@@ -662,12 +671,13 @@ function scheduleClick(btn,act,r,market){
   if(entry.on===adding||adding&&(r.notesOnly||r.unavailable||r.unquoted&&!r.order&&fieldRate(r)==null))return;
   if(phase===2&&(!m||r.m!==m||!(r.planning||orderEligible(r))))return;
   entry.on=adding;
-  if(!adding){considered.add(r.id);revealPlacement(r);schedMedia.add(r.media);$('#schedMedia').innerHTML=mediaControls()}
+  setConsidered(r,true);
+  if(!adding){revealPlacement(r);schedMedia.add(r.media);$('#schedMedia').innerHTML=mediaControls()}
   if(adding){
    entry.scheduled=true;
-   considered.add(r.id);
    if(!digital(r)&&!fixed(r)&&!entry.count&&!r.restore)distribute(entry,flightWeeks(r).slice(0,1),1);
   }
+  queueSchedule(r.m);
   if(phase===2){orderViewer.membership(r,adding);return}
   const section=document.getElementById('section-'+r.m.id);
   section.innerHTML=orderSheet(r.m);summary();
@@ -680,7 +690,7 @@ function scheduleClick(btn,act,r,market){
  }
  if(act==='goPlan'||act==='goNeg'){
   modal.close();const item=byId.get(btn.dataset.id);findRow=act==='goNeg'?noteSource(item).id:item.id;chosen.add(item.m.id);
-  if(act==='goPlan'){considered.add(item.id);schedMedia.add(item.media);picksHidden=false;location.hash=region+'/1'}
+  if(act==='goPlan'){setConsidered(item,true);schedMedia.add(item.media);picksHidden=false;location.hash=region+'/1'}
   else{
    scope='Combined';collapsed.clear();schedMedia.add(item.media);
    if(!matchesSearch(item))query='';

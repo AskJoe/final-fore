@@ -55,7 +55,7 @@ function statusPill(label,kind,help,extra=''){
 }
 function decisionPill(r){
  const saved=records[r.id];
- if(drafts[r.id])return statusPill('Unsaved','pending','Your changes have not been saved.',' state');
+ if(drafts[r.id])return statusPill('Private draft','pending','Save or approve to share this edit.',' state');
  if(saved?.approved)return statusPill('Approved','eligible','This rate is approved for scheduling.',' state');
  if(saved?.rate!=null)return statusPill('In negotiation','negotiate',saved.approvedRate!=null?
   'Saved and awaiting approval. Scheduling still uses '+money(saved.approvedRate)+'.':
@@ -289,9 +289,11 @@ async function loadBatch(batch,mode){
  for(const m of batch){
   const {quotes,order}=result.find(item=>item.id===m.id);
   if(quotes&&!m.loaded){
+   loadWork(m,quotes.work||[]);
    attachOffers(m,quotes);
    m.loaded=true;
    restoreChecks(m);
+   restoreWork(m);
   }
   if(order&&!m.ready){
    attachSchedule(m,order);

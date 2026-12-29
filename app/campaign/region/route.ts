@@ -9,6 +9,7 @@ import {scheduleLinks} from './schedule-links';
 import {loadMarkets} from './market-load';
 import {publishedFields} from './negotiation-fields';
 import {change} from './changes';
+import {saveWork} from './work-state';
 import template from './workspace.generated.mjs';
 
 export const dynamic='force-dynamic';
@@ -60,7 +61,9 @@ export async function POST(request:Request){
   const ctx=await orderRuntime(),input=await request.json();
   const query=new URL(request.url).searchParams;
   const proposal=query.get('negotiation')==='1';
-  const c=await campaign(ctx,query.get('campaignId'),!proposal);
+  const work=query.get('work')==='1';
+  const c=await campaign(ctx,query.get('campaignId'),!proposal&&!work);
+  if(work)return json(await saveWork(ctx,c,input,request.signal));
   if(proposal)return json(await negotiate(ctx,c,input,request.signal));
   const order=await readMarket(ctx,c,input.market);
   if(order.id!==input.id||order.revision!==input.revision||order.currentIssue)

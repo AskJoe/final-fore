@@ -32,6 +32,9 @@ button,select{white-space:nowrap}select,input,textarea,.btn{background:white;bor
 .campaignLinks{margin-left:auto;display:flex;align-items:center;gap:9px;font-size:12px;color:var(--sub)}
 .campaignLinks span{border-left:1px solid var(--line);padding-left:9px}
 #app{height:100dvh;display:flex;flex-direction:column}
+#saveState{color:var(--green);font-size:12px;font-weight:600}
+#saveState.failed{color:var(--red);overflow-wrap:anywhere}
+#saveState button{margin-left:8px;text-decoration:underline}
 .pane{display:flex;flex-direction:column;border:1px solid var(--line);min-height:0;min-width:0;border-radius:6px;background:white;overflow:hidden;container-type:inline-size}
 .tools{padding:9px 10px;gap:6px;min-height:51px;border-bottom:1px solid var(--line)}
 .tools h2{margin-right:auto}
@@ -342,13 +345,14 @@ const approved=()=>saved().filter(r=>records[r.id].approved);
 const digital=r=>r.media==='Digital';
 /*SCHEDULE*/
 /*MAKE_ORDER*/
+/*AUTOSAVE*/
 const flight=m=>!m.start||!m.end?'—':date(m.start)+' – '+date(m.end);
 const delta=(a,b)=>a==null||b==null?null:a-b;
 const deltaHTML=(v,alert=false)=>v==null?'<span class="dash">—</span>':'<span class="'+(v>0||alert?'up':'')+'">'+(v>0?'+':'')+money(v)+'</span>';
 const program=r=>r.show.toUpperCase().startsWith(r.station.toUpperCase()+' ')?r.show.slice(r.station.length+1):r.show;
 const name=r=>r.station+' · '+program(r);
 const timing=r=>digital(r)?flight(r)+' · '+r.format:[r.hours,r.start&&r.end&&(r.start!==r.m.start||r.end!==r.m.end)?flight(r):''].filter(Boolean).join(' · ');
-const navigation='<div class="campaignLinks"><a href="/campaigns">Campaigns</a><a href="/campaign.html?workflow=broadcast&amp;plan=1&amp;id='+encodeURIComponent(boot.id)+'">Campaign plan</a></div>';
+const navigation='<div id="saveState" role="status" hidden><span></span><button type="button" hidden>Retry</button></div><div class="campaignLinks"><a href="/campaigns">Campaigns</a><a href="/campaign.html?workflow=broadcast&amp;plan=1&amp;id='+encodeURIComponent(boot.id)+'">Campaign plan</a></div>';
 let renderId=0;
 function message(text){$('#toast').textContent=text;$('#toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('#toast').hidden=true,2500)}
 function campaign(){
@@ -386,6 +390,8 @@ async function render(){
  '<nav class="phases" aria-label="Campaign phases">'+phases.map((s,i)=>'<a href="#'+region+'/'+i+'" '+(phase===i?'aria-current="page"':'')+'><i>'+(i+1)+'</i>'+s+'</a>').join('')+'</nav>'+navigation+'</header>'+
  (!phase?'<main class="pane negotiations" aria-label="Negotiations"></main>':'<main></main>');
  $('#region').onchange=e=>location.hash=e.target.value+'/'+phase;
+ $('#saveState button').onclick=()=>flushWrites(true);
+ if(saveJobs.size)showSaveState();
  const target=explicit||byId.get(findRow)?.m||visibleMarkets().find(m=>m.id===(phase?focusMarket:positions.list?.market))||visibleMarkets()[0];
  if(target&&loadMode(target,!!phase)){
   $('main').innerHTML='<p class="empty" role="status">'+(phase?'Loading schedule…':'Loading quotes…')+'</p>';
@@ -446,7 +452,7 @@ function deal(r,editing=false,notesOnly=!!r.notesOnly||!r.key||!!(phase&&orderLo
  if(!editing){
   const preview=note?'<div class="noteBox"><span class="noteText" title="'+esc(note)+'">'+esc(note)+'</span><button type="button" class="moreNote" data-act="moreNote" aria-expanded="false" aria-label="Expand negotiation note">More</button></div>':
    '<div class="noteBox"><button type="button" class="startNote" data-act="addNote" aria-label="Add note for '+esc(name(r))+'">Add note</button></div>';
-  const price=draft?'Unsaved':saved?money(saved.rate):'—';
+  const price=draft?'Private draft':saved?money(saved.rate):'—';
   return '<div class="deal dealSummary">'+preview+
    '<span class="dealPrice">'+(notesOnly&&!saved?.rate?'':'Negotiated <b>'+price+'</b>')+'</span>'+
    '<span class="placementActions"><button data-act="detail" aria-label="Details for '+esc(name(r))+'" title="Placement details">Details</button>'+
@@ -672,6 +678,7 @@ async function persistDecision(source,values){
   const result=await sendRequest('/campaign/region?'+new URLSearchParams({campaignId:boot.id,negotiation:1}),
    {market:source.m.id,key:source.key,...values});
   rememberDecision(source,result);
+  if(values.approve&&source.m.ready&&pool(source.m).some(r=>(r===source||r.sharedQuote===source)&&line(r).on&&priceChanged(r)))queueSchedule(source.m);
   if(!phase&&region===source.m.region)focusMarket=source.m.id;
   return result;
  }finally{source.saving=false}
@@ -690,6 +697,7 @@ async function write(r,approve,original){
  try{
   const result=await persistDecision(source,{version:records[source.id]?.version??0,rate:noteOnly?undefined:Math.round(Number(value)*100),note,approve});
   delete drafts[r.id];
+  cacheNegotiation(r);
   if(original.isConnected){
    if(original.id==='orderEditor')orderViewer.finishRate(r,approve);
    else finishInlineDeal(original,r,approve);
@@ -721,13 +729,14 @@ document.addEventListener('input',e=>{
  const value=card.querySelector('.dealEditor input')?.value||'',note=card.querySelector('textarea').value;
  const saved=records[noteSource(r).id];
  drafts[r.id]={value,note,rateEdited:el.matches('input')||!!drafts[r.id]?.rateEdited};
+ cacheNegotiation(r);
  if(phase===2)orderControls(r.m);
  card.querySelector('[data-act=save]').disabled=!(drafts[r.id].rateEdited&&value.trim()||note.trim()||saved?.note);
  const locked=!!saved?.approved&&Math.round(Number(value)*100)===saved.rate;
  const b=card.querySelector('[data-act=approve]');
  if(b){b.disabled=locked||!(Number(value)>0);b.textContent=locked?'Approved':'Approve';b.classList.toggle('locked',locked)}
  const state=card.querySelector('.state');
- if(state&&drafts[r.id].rateEdited&&!state.classList.contains('pending')){
+ if(state&&!state.classList.contains('pending')){
   if(r.readiness?.kind!=='review')card.querySelector('.readiness')?.remove();
   state.outerHTML=decisionPill(r);
  }
@@ -754,6 +763,7 @@ document.addEventListener('click',e=>{
  }
  if(act==='cancelDeal'){
   delete drafts[r.id];
+  cacheNegotiation(r);
   if(card.id==='orderEditor')orderViewer.finishRate(r);
   else finishInlineDeal(card,r);
  }
@@ -782,7 +792,7 @@ document.addEventListener('click',e=>{
   list(true);
  }
  if(act==='pick'){
-  if(considered.has(r.id))considered.delete(r.id);else considered.add(r.id);
+  setConsidered(r,!considered.has(r.id));
   picksHidden=false;
   if(considered.has(r.id))focusMarket=r.m.id;
   message(considered.has(r.id)?'Selected for consideration.':'Removed from consideration.');

@@ -1,15 +1,14 @@
-// Draft edits are isolated by market. Only an explicit action can write an order.
+// Draft edits are isolated by market. Issuing an order always requires an explicit action.
 let orderWorking=false;
 const orderLocked=m=>!!m?.locked;
 const orderNumber=m=>m.changes?.number??m.number??'';
 const orderDirty=m=>Object.keys(m.changes).length>0||pool(m).some(r=>line(r).on!==!!r.lineId||line(r).on&&(line(r).edited||priceChanged(r)));
-const pendingRate=m=>pool(m).some(r=>drafts[r.id]);
 const localDate=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York'}).format(new Date());
 function startWorkbook(){
  for(const m of markets)m.changes={};
  window.addEventListener('hashchange',render);
  window.addEventListener('beforeunload',event=>{
-  if(markets.some(m=>orderDirty(m)||pendingRate(m))){event.preventDefault();event.returnValue=true}
+  if(saveJobs.size||markets.some(m=>orderDirty(m))){event.preventDefault();event.returnValue=true}
  });
  render();
 }
@@ -42,6 +41,7 @@ function editHeader(m){
   e.preventDefault();
   const values=Object.fromEntries(new FormData(e.currentTarget));
   m.changes=Object.fromEntries(Object.entries(values).filter(([k,v])=>v!==m.header[k]));
+  queueSchedule(m);
   modal.close();jumpTo(m.id);
  };
 }
@@ -87,15 +87,17 @@ function orderControls(m){
   performOrder(m,key);
  };
 }
-function applySaved(m,result){
- const scheduled=scheduleRows(m);
- for(const r of pool(m))if(!line(r).on&&r.lineId){r.restore=r.lineId;r.origin="Removed";delete r.lineId}
+function applySaved(m,result,snapshot){
+ const scheduled=snapshot?.rows??scheduleRows(m);
+ const sent=new Set(scheduled);
+ for(const r of pool(m))if(!sent.has(r)&&r.lineId){r.restore=r.lineId;r.origin="Removed";delete r.lineId}
  result.placements.forEach((o,i)=>{
   const r=scheduled[i];
   r.order=o;r.lineId=o.id;delete r.restore;delete r.origin;r.pos=i;
-  line(r).edited=false;
+  line(r).edited=!!snapshot&&line(r).weeks.some((v,j)=>v!==snapshot.weeks[i][j]);
  });
- Object.assign(m,result,{changes:{}});
+ const changes=snapshot&&snapshot.changes!==m.changes?m.changes:{};
+ Object.assign(m,result,{changes});
  try{sessionStorage.setItem(removedKey(m),JSON.stringify(pool(m).flatMap(r=>r.restore?[r.restore]:[])))}catch{}
 }
 function reflectIssue(m,result){
@@ -105,6 +107,12 @@ function reflectIssue(m,result){
 }
 async function performOrder(m,action,issue,send){
  if(orderWorking)return;
+ const pending=saveJobs.get(scheduleKey(m));
+ if(pending){
+  if(action==='save'){pending.error='';void flushJob(pending);showSaveState()}
+  else message('Wait for your order changes to finish saving.');
+  return;
+ }
  orderWorking=true;app.inert=true;
  const progress=$('#orderProgress');
  if(progress)progress.textContent=action==='pdf'?'Preparing PDF…':'Saving…';
