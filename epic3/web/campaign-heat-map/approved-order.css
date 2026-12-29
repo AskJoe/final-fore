@@ -1,18 +1,7 @@
-/* The client document owns the layout and colors. Only enlarge type and add controls on screen. */
-html{padding:28px 42.6667px}
-body{font-size:8.25pt;line-height:1.2;zoom:.95}
-h1{font-size:17pt}
-aside,small{font-size:7.2pt}
-h2{font-size:11pt}
-h3{font-size:8.25pt}
-table.buy{font-size:8pt;line-height:1.16}
-.buy th,.summary th{font-size:7pt}
-.buy:not(.air) td:nth-child(2),.buy tr.subtotal td{font-size:7.75pt}
-.summary,.split,.lower{font-size:7.8pt}
-.due{font-size:9.5pt}
-.legal{font-size:7.4pt}
-.sign div:before{height:23pt}
-.order-edit{appearance:none;background:none;border:0;color:#0759b2;cursor:pointer;font:inherit;padding:0;text-decoration:underline;text-underline-offset:2px}
+/* Same 90% Letter content width and typography as the PDF, before viewer zoom. */
+body{padding:31.1111px 47.4074px;zoom:.9;min-height:1173.33px}
+.order-edit{appearance:none;background:none;border:0;color:inherit;cursor:pointer;font:inherit;padding:0}
+.order-edit:hover,.order-edit:focus-visible{color:#0759b2;text-decoration:underline;text-underline-offset:2px}
 .order-negotiation{appearance:none;background:none;border:0;color:#214583;cursor:pointer;font:700 1.1em/1 Arial,sans-serif;margin-inline-start:3px;padding:0;vertical-align:middle}
 .order-edit:focus-visible,.order-negotiation:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 @media print{

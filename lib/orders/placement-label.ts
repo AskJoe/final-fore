@@ -3,6 +3,7 @@ import type { OrderLine } from './store';
 // Reviewed 2027 station submissions for legacy daypart-only drafts.
 // Exact market, call sign, saved daypart and run days. No rate or schedule overrides.
 const reviewed = new Map<string,string>();
+const affiliations = new Map<string,Set<string>>();
 function key(...parts:string[]) { return JSON.stringify(parts); }
 for (const [market, station, program, days, title, flag] of [
   ["epic3-rochester","WHAM-ABC","M-F 6-7P News","M-F","13WHAM News at 6P / ABC News · M-F 6-7P",""],
@@ -113,6 +114,18 @@ for (const [market, station, program, days, title, flag] of [
   ["epic3-springfield-ozarks","KYTV-NBC","SU 7-8A","SU","Sunday Ozarks Today · SU 7-8A",""]
 ]) {
   reviewed.set(key(market,station,program,days),flag ? title+' · '+flag : title);
+  const call = station.match(/^([A-Z]{3,5})-(ABC|NBC|CBS|FOX|CW)$/)?.[1];
+  if (call) {
+    const id=key(market,call);
+    if (!affiliations.has(id)) affiliations.set(id,new Set());
+    affiliations.get(id)!.add(station);
+  }
+}
+
+// Only expand a bare call sign with one reviewed affiliation for this market.
+export function clientStation(market:string,station:string,year:number) {
+  const matches=year===2027 && affiliations.get(key(market,station.toUpperCase()));
+  return matches && matches.size===1 ? [...matches][0] : station;
 }
 
 type Placement = Pick<OrderLine,'marketId'|'station'|'media'|'program'|'days'|'source'>;

@@ -52,6 +52,9 @@ export function placement(l:OrderLine){
  const charges=orderLineCharges(l);
  return {id:l.id,media:l.media,station:l.station,program:l.program,days:l.days,format:l.format,start:l.start,end:l.end,
   assignments:l.spotAssignments?weeklyAssignmentCounts(l.spotAssignments):undefined,
+  pendingSpots:l.spotAssignments?.pending,spotsPerDay:l.spotsPerDay,
+  printFacts:l.source?.facts?.filter(f=>/^(?:(?:show|program)(?: name| title)?|schedule|daypart|genre|station format)$/i.test(f.label))
+    .map(({label,value})=>({label,value})),
   gross:l.feeBasisPoints==null?charges.due:null,
   net:l.feeBasisPoints!=null?charges.media:charges.due==null?null:Math.round(charges.due*85/100),
   count:l.quantity,rate:l.rate,total:charges.due,fee:charges.fee,cap:l.inclusiveCapCents,bp:l.feeBasisPoints,amount:charges.media,

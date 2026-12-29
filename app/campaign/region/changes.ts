@@ -12,6 +12,7 @@ import {decisions,marketFor,quoteKey,catalogue} from './negotiations';
 import {scheduleLinks} from './schedule-links';
 import {catalogEntries,catalogLine} from './placement-catalog';
 import {matchQuote} from './match-quote';
+import {rangeLine} from './range-record';
 import {marketTitle} from '../workbook/hosted';
 import {type Campaign,digitalQuotes,nextNumber,orderView,removedPlacements} from './data';
 import {checkWorkbookDigitalPlanAvailable,workbookDigitalPlan} from '@/lib/orders/workbook-digital-plan';
@@ -56,7 +57,10 @@ export async function change(ctx:OrderRuntime,o:OrderDetail,raw:unknown,flight:{
  const existing=input.lines.some(e=>e.lineId||e.restore);
  const checkLinks=existing&&(approvals.size||input.lines.some(e=>e.approval));
  const links=checkLinks?await scheduleLinks(ctx,campaign,o):{};
- const cards=checkLinks?(await catalogue(ctx,campaign,market,AbortSignal.timeout(20000))).cards:[];
+ const needRanges=input.lines.some(e=>e.source?.startsWith('rotation:'))||
+  [...doc.lines,...removedPlacements(o)].some(l=>l.source?.id.startsWith('rotation:'));
+ const offers=checkLinks||needRanges?await catalogue(ctx,campaign,market,AbortSignal.timeout(20000)):undefined;
+ const cards=offers?.cards??[];
  const originalTerms:OrderLine[]=[];
  const keyFor=(line:OrderLine)=>matchQuote(links[line.id],line.media,line.start||doc.start,line.end||doc.end,cards);
  const assigned=new Set<string>();
@@ -71,7 +75,7 @@ export async function change(ctx:OrderRuntime,o:OrderDetail,raw:unknown,flight:{
  const originalKeys=new Map(o.document.lines.map(line=>[line.id,linkedKey(line)]));
  const catalog=input.lines.some(e=>!e.lineId&&!e.restore&&e.source?.startsWith('catalog:'))?
   await catalogEntries(ctx,campaign,market.id):[];
- const policy=catalog.length?(await loadBuyingPolicy(ctx.admin,scope)).effective:undefined;
+ const policy=catalog.length||needRanges?(await loadBuyingPolicy(ctx.admin,scope)).effective:undefined;
  // Accept line references and explicit schedule edits only. Never replace a stored
  // source, historical schedule or approval with the display model from the browser.
  const byId=new Map(doc.lines.map(l=>[l.id,l]));
@@ -94,7 +98,15 @@ export async function change(ctx:OrderRuntime,o:OrderDetail,raw:unknown,flight:{
    restored.push(line);
   }else{
    check(e.source,'Choose a verified placement.');
-   if(e.source.startsWith('workbook-plan:')){
+   if(e.source.startsWith('rotation:')){
+    const range=offers?.ranges.find(r=>r.id===e.source);
+    check(range&&range.media===e.media&&range.start===e.start&&range.end===e.end,'Review this negotiated range and its flight.');
+    const approval=approvals.get(range.key);
+    check(approval?.approved_rate&&approval.media===e.media&&'rotation:'+approval.id===range.id,'Approve this range before scheduling.');
+    check(e.weekly&&Object.values(e.weekly).some(n=>n>0),'Schedule at least one spot for this range.');
+    line=rangeLine(range,market.id,approval.approved_rate);
+    key=range.key;
+   }else if(e.source.startsWith('workbook-plan:')){
     const planned=workbookDigitalPlan(campaign,market.id,flight);
     check(planned&&e.source===planned.id&&e.media===planned.media&&
      e.start===planned.start&&e.end===planned.end,'Select the workbook draft in its original market and flight.');
@@ -139,7 +151,18 @@ export async function change(ctx:OrderRuntime,o:OrderDetail,raw:unknown,flight:{
   }
   // Validate the published placement and weekly schedule first. Only a stored
   // approval for this exact quote may replace its price in the outgoing draft.
-  if(newCatalogLine){
+  if(line.source?.id.startsWith('rotation:')){
+   const sourceId=line.source.id;
+   const range=offers?.ranges.find(r=>r.id===sourceId);
+   const approval=range&&approvals.get(range.key);
+   check(range&&approval?.approved_rate&&'rotation:'+approval.id===range.id&&approval.media===line.media&&
+    range.start===line.start&&range.end===line.end&&range.days===line.days&&range.station===line.station&&
+    range.program===line.program&&range.format===line.format&&range.audience===line.audience,
+    'Review the original programs and approved terms for this range.');
+   check(!lines.some(l=>l.source?.id===range.id),'This time range is already on the order.');
+   key=range.key;
+   checkBuyingPolicy(policy,line,line.workbook?.weekly?.split(' ').map(Number).filter(Boolean));
+  }else if(newCatalogLine){
    // A catalog description has no published price. The price comes exclusively
    // from the member approval above, with the normal media and schedule policy.
    checkBuyingPolicy(policy,line,Object.values(e.weekly??{}).filter(n=>n>0));

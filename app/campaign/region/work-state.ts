@@ -39,7 +39,7 @@ export async function saveWork(ctx:OrderRuntime,c:Campaign,raw:unknown,signal:Ab
  // Updates can only touch a previously validated key in this same scope.
  if(v.version===0){
   const offers=await catalogue(ctx,c,m,signal);
-  check([...offers.cards,...offers.unquoted,...offers.digital].some(o=>o.key===v.key),
+  check([...offers.cards,...offers.unquoted,...offers.digital,...offers.ranges].some(o=>o.key===v.key),
    'This placement is unavailable in this market.');
  }
  const where={...scope(c,m.id),quote_key:v.key,owner_key:v.kind==='consider'?'shared':ctx.user.id};

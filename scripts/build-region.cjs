@@ -44,6 +44,8 @@ function workbookOrder(){
 const workbook=workbookOrder();
 const links=buildSync({entryPoints:['match-quote.ts'],bundle:true,format:'iife',globalName:'scheduleLink',write:false}).outputFiles[0].text;
 const html=fs.readFileSync('workspace.html','utf8').replace('/*PLACEMENTS*/',()=>fs.readFileSync('placements.js','utf8')+'\n'+fs.readFileSync('view-state.js','utf8')).replace('/*MAKE_ORDER*/',()=>workbook.js+'\n'+fs.readFileSync('order-history.js','utf8')+'\n'+fs.readFileSync('negotiation-metrics.js','utf8')).replace('/*SCHEDULE*/',()=>links+'\n'+fs.readFileSync('schedule.js','utf8')).replace('/*STYLES*/',()=>workbook.css+fs.readFileSync('schedule.css','utf8')+fs.readFileSync('make-order.css','utf8')+fs.readFileSync('negotiation-metrics.css','utf8'));
-const workspace=html.replace('/*AUTOSAVE*/',()=>fs.readFileSync('autosave.js','utf8'));
+const workspace=html.replace('/*AUTOSAVE*/',()=>fs.readFileSync('autosave.js','utf8'))
+ .replace('/*TIME_RANGE*/',()=>fs.readFileSync('range-editor.js','utf8'))
+ .replace('/*RANGE_STYLE*/',()=>fs.readFileSync('time-range.css','utf8'));
 new Function(workspace.split('<script>')[1].split('</script>')[0]);
 fs.writeFileSync('workspace.generated.mjs','export default '+JSON.stringify(workspace)+';\n');

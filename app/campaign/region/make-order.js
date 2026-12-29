@@ -1,6 +1,7 @@
 // The workbook owns the client document. Only adapt the regional schedule to its PrintOrder input.
 const previewPane=`<section class="pane" id="orders" aria-label="Media order preview">
  <div class="orderHead"><strong id="orderTitle">Media Order</strong>/*ZOOM*/</div>
+ <div id="orderAdd" hidden></div>
  <div id="orderEditor" hidden></div>
  /*DOCUMENT*/
 </section></div><div class="foot"><a id="backSchedule" href="#">Make schedule</a><span id="sum"></span><strong id="orderProgress" role="status"></strong></div>`;
@@ -13,14 +14,17 @@ function disposeOrder(){
 function clientLine(r){
  const f=facts(r),o=r.order||r.terms||{},w=line(r).weeks,d=digital(r);
  const bp=d?o.bp??null:null;
- const first=w.findIndex(Boolean), last=w.findLastIndex(Boolean);
- const weekly=!line(r).edited&&o.weekly?o.weekly:!d&&first>=0&&f.weekCount?w.slice(first,last+1).join(' '):'';
+ const weekly=!line(r).edited&&r.order?o.weekly||'':!d&&f.weekCount?
+  flightWeeks(r).map(i=>w[i]).join(' '):'';
  return {
   id:r.id,marketId:r.m.id,media:r.media,station:o.station||r.station||'',
-  program:o.program||[program(r),!d&&r.hours].filter(Boolean).join(' · '),
+  program:o.program||r.show||'',
+  source:{facts:o.printFacts},spotsPerDay:line(r).edited?null:o.spotsPerDay,
+  pendingSpots:line(r).edited?0:o.pendingSpots,
   days:f.days||'',format:f.format||'',start:f.start,end:f.end,
   quantity:f.spots,rate:f.rate,audience:o.audience??r.imps??null,impressions:f.imps??null,
-  spotsPerWeek:typeof f.perWeek==='number'?f.perWeek:null,weeks:f.weekCount??null,
+  spotsPerWeek:line(r).edited||!r.order?(typeof f.perWeek==='number'?f.perWeek:null):o.spotsPerWeek,
+  weeks:line(r).edited||!r.order?f.weekCount:o.weeks,
   amount:d&&o.total===f.total?o.amount:bp!=null&&f.total!=null?Math.round(f.total*10000/(10000+bp)):d||fixed(r)?f.total:null,
   feeBasisPoints:bp,inclusiveCapCents:d&&o.total===f.total?o.cap:bp!=null?f.total:null,noCharge:false,notes:'',
   workbook:{weekly,terms:o.terms||'',approved:{schedule:o.pattern||''}}
@@ -67,39 +71,20 @@ function mountOrder(m){
  if(host.shadowRoot)host.replaceWith(host.cloneNode(false));
  $('#orderScroller').scrollTo(0,0);
  const controller=new AbortController(),signal=controller.signal;
- const editor={zoom:orderZoom,proposal:false},market=m?.title||'';
  const locked=orderLocked(m);
+ const editor={zoom:orderZoom,proposal:false,draft:!locked},market=m?.title||'';
  const data={order:{...m?.header,...m?.changes,number:m?orderNumber(m):''},campaign:m||{}};
  /*WORKBOOK_VIEWER*/
  const panel=$('#orderEditor');
  const empty=$('#orderEmpty');
- const addLink=t=>'<a href="#modal" aria-haspopup="dialog" class="lineAdd" data-insert="'+t+'" aria-label="Add '+channelName[t]+' line">+ Add line</a>';
+ const groups=['Radio','TV','Digital'];
+ const addLink=(t,label='+ Add line')=>'<a href="#modal" aria-haspopup="dialog" class="lineAdd" data-insert="'+t+'" aria-label="Add '+channelName[t]+' line">'+label+'</a>';
  function decorate(){
   const sheet=orderRoot.querySelector('.order-sheet');
   if(!sheet||sheet.dataset.editable)return;
   sheet.dataset.editable='true';
-  // Only change displayed numbers. Preserve fractional CPMs, audience values and underlying cents.
-  const text=document.createTreeWalker(sheet,NodeFilter.SHOW_TEXT);
-  while(text.nextNode()){
-   const node=text.currentNode;
-   if(node.data.includes('.00'))node.data=node.data.replace(/(\d)\.00(?=%|[^\d.]|$)/g,'$1');
-  }
   if(locked)return;
-  const headings=[...sheet.querySelectorAll('h2')];
-  const groups=['Radio','TV','Digital'];
-  const label=t=>t==='Digital'?'Digital buys':'Broadcast '+t;
-  for(const t of groups){
-   let heading=headings.find(h=>h.dataset.media===t);
-   if(!heading){
-    heading=document.createElement('h2');
-    heading.className='emptySection';
-    heading.textContent=label(t);
-    const next=t==='Radio'&&headings.find(h=>h.dataset.media==='TV');
-    const before=next||(t!=='Digital'&&(sheet.querySelector('.next')||headings.find(h=>h.dataset.media==='Digital')))||sheet.querySelector('footer');
-    before.before(heading);
-   }
-   heading.insertAdjacentHTML('beforeend',addLink(t));
-  }
+  // Keep editing actions out of the printed columns and omit unused sections.
   // Match the workbook's printed order, including separate gross and net digital tables.
   const printed=groups.flatMap(t=>orderLines.filter(l=>l.media===t)
    .sort((a,b)=>Number(a.feeBasisPoints!=null)-Number(b.feeBasisPoints!=null)));
@@ -118,7 +103,8 @@ function mountOrder(m){
    if(digital(r)&&r.key)editable(cells.length-2,'rate','Edit flight total');
    else if(!digital(r)&&!fixed(r))editable(4,'perWeek','Edit spots per week');
    const remove=document.createElement('a');
-   remove.href='#picks';remove.className='lineRemove';remove.textContent='− Remove';
+   remove.href='#picks';remove.className='lineRemove';remove.textContent='×';
+   remove.title='Remove '+name(r)+' from order';
    remove.setAttribute('aria-label','Remove '+name(r)+' from order');
    cells[cells.length-1].append(remove);
   });
@@ -129,6 +115,9 @@ function mountOrder(m){
   orderLines=rs.map(clientLine);
   orderActions=locked?new Map():new Map(orderLines.flatMap((l,i)=>fixed(rs[i])?[]:[[l.id,{rate:i,spots:i,target:null}]]));
   drawOrder();
+  const add=$('#orderAdd');
+  add.hidden=locked||!orderLines.length;
+  if(!add.hidden)add.innerHTML='Add line '+groups.map(t=>addLink(t,channelName[t])).join('');
   if(orderLines.length)decorate();
   else{
    orderRoot.replaceChildren();
@@ -206,6 +195,7 @@ function mountOrder(m){
  }
  orderRoot.addEventListener('click',handleClick,{signal});
  empty.addEventListener('click',handleClick,{signal});
+ $('#orderAdd').addEventListener('click',handleClick,{signal});
  panel.addEventListener('click',event=>{
   if(event.target.closest('[data-act=editOrderRate]'))editLine(byId.get(panel.dataset.item),'rate');
  },{signal});

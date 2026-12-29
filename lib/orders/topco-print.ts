@@ -1,4 +1,5 @@
 import {programRates} from './program-rates';
+import {clientBroadcast} from './client-broadcast';
 import type {PrintOrder} from './print-markup';
 import {orderLineCharges} from './metrics';
 import {clientOrderPlacement} from '../../epic3/web/client-order-labels.js';
@@ -19,19 +20,8 @@ function table(widths:number[],headers:string[],body:string,cls=''){
  (headers.length?'<thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead>':'')+'<tbody>'+body+'</tbody></table>';
 }
 const subtotal=(a:Line[],cols:number,title:string)=>'<tr class="subtotal"><td colspan="'+(cols-2)+'">'+title+'</td><td>'+money(sum(a))+'</td><td>'+imp(a)+'</td></tr>';
-function program(l:Line){
- const title=l.source?.facts?.find(f=>/^(?:show|program)(?: name| title)?$/i.test(f.label))?.value;
- const day=l.program;
- if(title&&typeof title==='string'&&!day.includes(title))return '<strong>'+publicText(title)+'</strong><br>'+publicText(day);
- const [show,...times]=day.split(' · ');
- if(times.length)return '<strong>'+publicText(show)+'</strong><br>'+publicText(times.join(' · '));
- if(l.media==='Radio'&&/^M-F\s+\d/i.test(day)){
-  const hour=Number(day.match(/\d+/)?.[0]);
-  if(!/^(?:M-F) (?:[1-9]|1[0-2])(?:[ap]|[–-]|\s)/i.test(day))return publicText(day);
-  return '<strong>'+(hour>=6&&hour<10?'Morning drive':hour>=10?'Midday':'Afternoon drive')+'</strong><br>'+publicText(day);
- }
- return '<strong>'+publicText(day)+'</strong>';
-}
+const clientNames:Record<string,string>={'epic3-hill-houston':'Houston North','epic3-hill-tampa':'Tampa East','epic3-hill-san-antonio':'San Antonio','epic3-arkansas-nwa':'Northwest Arkansas','epic3-dallas-fort-worth-weatherford':'Dallas, Fort Worth & Weatherford'};
+export const clientMarketName=(id:string,title:string)=>clientNames[id]??title;
 /* The workbook and PDF use the same Austin client order. The editor only adds controls. */
 const css=`
 @page {size:letter;margin:21pt 32pt}
@@ -66,6 +56,7 @@ td:first-child,th:first-child,.buy tr:not(.subtotal)>:nth-child(2){text-align:le
 .buy tr:not(.subtotal)>:nth-child(n+3):nth-child(-n+5),.air tr:not(.subtotal)>:nth-child(n+6):nth-child(-n+8){text-align:center}
 .buy tr:not(.subtotal)>:nth-child(n+3){white-space:nowrap}
 .buy tr:not(.subtotal)>:nth-child(4){white-space:normal;overflow-wrap:anywhere}
+.air tr:not(.subtotal)>:nth-child(5){white-space:normal;overflow-wrap:anywhere}
 .buy:not(.air) tr:not(.subtotal)>:nth-child(4){padding-left:3.2%}
 .buy:not(.air) tr:not(.subtotal)>:nth-child(3){white-space:normal;overflow-wrap:anywhere}
 .buy:not(.air){margin-top:6pt}
@@ -113,22 +104,26 @@ export function topcoPrint(doc:PrintOrder,logo:string,market:string,draft:boolea
   const weeks=lines[0].weeks;
   const duration=!isTV&&weeks&&lines.every(l=>l.weeks===weeks)?' · '+weeks+(weeks===1?' week':' weeks'):'';
   html+='<h2 data-media="'+kind+'">Broadcast '+kind+duration+'</h2><h3>Gross</h3>';
-  const widths=[10.6,18.4,8,4.6,6.8,4,13.6,4.4,6.2,5.1,9.5,8.8];
+  const widths=[10.6,19.6,6.8,4.6,6.8,4,13.6,4.4,6.2,5.1,9.5,8.8];
+  let previousStation='';
   html+=table(widths,[isTV?'Station':'Station/genre','Program / time',':30 rate','Run<br>days','Spots<br>/ wk','Sched.<br>wks','Start / end','Total<br>spots','CPM','Aud.<br>(000s)','Total $','TOTAL IMPs'],lines.map(l=>{
-   const weekly=l.workbook?.weekly?.split(' ').filter(Boolean)||[];
-   const varying=new Set(weekly).size>1;
+   const item=clientBroadcast(l,doc);
+   const stationKey=JSON.stringify([l.marketId,item.station,item.genre]);
+   const repeat=stationKey===previousStation;
+   previousStation=stationKey;
    const programs=l.rate==null?programRates(l.workbook?.approved?.schedule,l.quantity,sum([l])):[];
    const spotPrice=programs.length?programs.map(p=>p.spots+' × '+money(p.rate)).join('<br>'):
     l.quantity==null&&l.rate===l.amount?'—':money(l.rate);
    const mixed=l.workbook?.approved?.schedule?.match(/1\/week × (\d+) at \$(\d+(?:\.\d+)?)\b/g);
    const rates=mixed?.map(x=>x.split(' at $')).map(([q,p])=>[Number(q.split('× ')[1]),Number(p)]);
    const split=rates&&rates.length>1&&rates.reduce((n,[q,p])=>n+q*p*100,0)===sum([l])&&rates.reduce((n,[q])=>n+q,0)===l.quantity;
-   const [station,...genre]=l.station.trim().split(/\s+/);
-   const stationLabel=(isTV?publicText(station):'<strong>'+publicText(station)+'</strong>')+(!isTV&&genre.length?'<br><small>'+publicText(genre.join(' '))+'</small>':'');
-   return row([stationLabel,program(l)+(varying?'<br><small>Weekly '+esc(weekly.join(' / '))+'</small>':''),
-    split?rates.map(([q,p])=>q+' × '+money(p*100)).join('<br>'):spotPrice,esc(l.days.startsWith('Sun ')?'Su':l.days),
-    split?1:varying?'Var.':l.spotsPerWeek??weekly[0]??'',l.weeks??(split?l.quantity!:''),
-    flight(l),l.quantity??'',l.impressions?money(sum([l])*1000/l.impressions):'TBD',
+   const stationLabel=repeat?'':isTV?publicText(item.station):'<strong>'+publicText(item.station)+'</strong>'+
+    (item.genre?'<br><small>'+publicText(item.genre)+'</small>':'');
+   const program='<strong>'+publicText(item.title)+'</strong>'+(item.detail?'<br><small>'+publicText(item.detail)+'</small>':'');
+   return row([stationLabel,program,
+    split?rates.map(([q,p])=>q+' × '+money(p*100)).join('<br>'):spotPrice,esc(item.run),
+    split?1:item.frequency,item.weeks!==''?item.weeks:split?l.quantity!:'',
+    date(item.start)+'<br>'+date(item.end),l.quantity??'',l.impressions?money(sum([l])*1000/l.impressions):'TBD',
     l.audience?(l.audience/1000).toFixed(1):l.quantity&&l.impressions?(l.impressions/l.quantity/1000).toFixed(1):'',money(sum([l])),count(l.impressions)]);
   }).join('')+subtotal(lines,widths.length,kind.toUpperCase()+' TOTAL'),'air buy');
  }

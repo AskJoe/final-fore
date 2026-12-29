@@ -14,6 +14,7 @@ import {regionalRateCards} from '../workbook/view/rep-contacts';
 import {catalogEntries,catalogLine,programSummary} from './placement-catalog';
 import {digitalQuotes,placement,type Campaign} from './data';
 import {workbookDigitalPlan} from '@/lib/orders/workbook-digital-plan';
+import {checkRangeNote,createRangeInput,rangeKey,rangeOffer,rangeToken,resolveRange,savedRanges} from './range-record';
 
 type Market=Campaign['markets'][number];
 type Medium='TV'|'Radio'|'Digital';
@@ -95,7 +96,7 @@ export async function catalogue(ctx:OrderRuntime,c:Campaign,m:Market,signal:Abor
   new Set([...sheet.values()].flatMap(f=>f?.market===m.id&&f.medium==='TV'&&/^KWWL(?:-|$)/.test(f.station)?[f.id]:[])):undefined;
  const draft=workbookDigitalPlan(c,m.id,flight);
  const planning=draft?[{...placement(draft),key:quoteKey('Digital',draft.id,draft.start,draft.end)}]:[];
- return {unavailable,unquoted,planning,cards:cards.map(card=>{
+ const priced=cards.map(card=>{
   const slot=slots.get(card.id)!;
   const cpms=rankedCpms(slot);
   const fields=metadata.get(card.id);
@@ -106,7 +107,9 @@ export async function catalogue(ctx:OrderRuntime,c:Campaign,m:Market,signal:Abor
    rank:slot.rank?negotiationLabel(slot):undefined,program:rankedProgram(slot),rate,sheetAudience,
    radioQuoteDates:slot.radioQuoteDates,quotedImpressionsPerSpot:cpms.submittedImpressions,
    priorImpressionsPerSpot:cpms.priorImpressions,priorCpm:cpms.prior,quotedCpm:cpms.submitted};
- }),
+ }).map(card=>({...card,rangeToken:rangeToken(card)}));
+ const rotations=savedRanges(await (inputs?.saved??decisions(ctx,c,m)),priced,{...m,...flight});
+ return {unavailable,unquoted,planning,cards:priced,ranges:rotations.ranges,missingRanges:rotations.unavailable,
   digital:digital.map(q=>({...placement(q.line),vendor:q.firm,key:quoteKey('Digital',q.line.id,q.line.start,q.line.end)}))};
 }
 
@@ -114,10 +117,28 @@ const input=z.object({market:z.string(),key:z.string().max(1200),version:z.numbe
  rate:z.number().int().positive().max(100_000_000_000).optional(),note:z.string().max(5000),approve:z.boolean()}).strict()
  .refine(v=>v.rate!==undefined||(!v.approve&&(v.version>0||v.note.trim().length>0)));
 export async function negotiate(ctx:OrderRuntime,c:Campaign,raw:unknown,signal:AbortSignal){
+ if(raw&&typeof raw==='object'&&'range' in raw){
+  const parsed=createRangeInput.safeParse(raw);
+  check(parsed.success,'Choose 2–17 programs, enter a positive rate and check the impressions.');
+  const {market,range,rate,note,approve}=parsed.data,m=marketFor(c,market);
+  const offers=await catalogue(ctx,c,m,signal);
+  const key=rangeKey(range),combined=resolveRange(key,offers.cards,{...m,start:m.start||c.year+'-01-01',end:m.end||c.year+'-12-31'});
+  check(!combined.gaps.length||parsed.data.confirmGap,'Confirm the full negotiated time window.');
+  checkRangeNote(combined,note);
+  check(!offers.ranges.some(r=>r.key===key),'This range already exists. Edit its negotiated price instead.');
+  const decision=await saveDecision(ctx,c,m,combined.media,{market,key,rate,note,approve,version:0});
+  return {decision,offer:rangeOffer(combined,decision.id)};
+ }
  const parsed=input.safeParse(raw);
  check(parsed.success,'Check the negotiated price and note.');
  const v=parsed.data,m=marketFor(c,v.market);
  const offers=await catalogue(ctx,c,m,signal);
+ const range=offers.ranges.find(r=>r.key===v.key);
+ if(range){
+  check(v.version>0,'Create the negotiated range from its source programs.');
+  checkRangeNote(resolveRange(v.key,offers.cards,m),v.note);
+  return saveDecision(ctx,c,m,range.media,v);
+ }
  if(v.rate!==undefined)check(!offers.unquoted.some(o=>o.key===v.key&&o.notesOnly),'Edit individual program rates separately.');
  const matches=[...offers.cards.filter(o=>o.key===v.key).map(o=>o.medium),
   ...[...offers.digital,...offers.unquoted].filter(o=>o.key===v.key).map(o=>o.media)];

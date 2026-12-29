@@ -1,4 +1,4 @@
-import { topcoPrint } from './topco-print';
+import { clientMarketName, topcoPrint } from './topco-print';
 import originalTemplate from '../../epic3/order-template.json';
 import { clientOrderPlacement, clientOrderText, isInternalOrderVendor } from '../../epic3/web/client-order-labels.js';
 import type { OrderLine } from './store';
@@ -15,6 +15,8 @@ type PrintLine = {
   workbook?: OrderLine['workbook']; inclusiveCapCents?: number;
   priorFlight?: string;
   source?: OrderLine['source'];
+  pendingSpots?: number;
+  spotAssignments?: OrderLine['spotAssignments'];
 };
 
 export type PrintOrder = {
@@ -34,8 +36,7 @@ export function orderPdfMarkup(doc: PrintOrder, logo: string, markets: Readonly<
   const escape = (value: unknown) => escapeHtml(clientOrder ? clientOrderText(value) : value);
   const orderMarkets = [...new Set(doc.lines.map(line => markets[line.marketId]).filter(Boolean))];
   if (clientOrder && doc.clientName.trim() && doc.lines.every(l=>['TV','Radio','Digital'].includes(l.media))) {
-    const names:Record<string,string>={'epic3-hill-houston':'Houston North','epic3-hill-tampa':'Tampa East','epic3-hill-san-antonio':'San Antonio','epic3-arkansas-nwa':'Northwest Arkansas','epic3-dallas-fort-worth-weatherford':'Dallas, Fort Worth & Weatherford'};
-    const titles = [...new Set(doc.lines.map(l=>names[l.marketId]||markets[l.marketId]||l.marketId))];
+    const titles = [...new Set(doc.lines.map(l=>clientMarketName(l.marketId,markets[l.marketId]||l.marketId)))];
     if (!titles.length && draftLabel) titles.push(...Object.values(markets));
     return topcoPrint(doc,logo,titles.join(', '),draft,draftLabel);
   }

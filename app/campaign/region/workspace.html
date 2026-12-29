@@ -309,6 +309,7 @@ dialog input[type=search]{width:100%}
 }
 @container(max-width:480px){.record .meta{gap:4px;flex-wrap:wrap}.meta .who{flex:1 1 92px}.statusPill{padding-inline:5px}}
 
+/*RANGE_STYLE*/
 </style>
 <div id="app"></div><dialog id="modal"></dialog><div role="status" id="toast" hidden></div>
 <script>
@@ -346,6 +347,7 @@ const digital=r=>r.media==='Digital';
 /*SCHEDULE*/
 /*MAKE_ORDER*/
 /*AUTOSAVE*/
+/*TIME_RANGE*/
 const flight=m=>!m.start||!m.end?'—':date(m.start)+' – '+date(m.end);
 const delta=(a,b)=>a==null||b==null?null:a-b;
 const deltaHTML=(v,alert=false)=>v==null?'<span class="dash">—</span>':'<span class="'+(v>0||alert?'up':'')+'">'+(v>0?'+':'')+money(v)+'</span>';
@@ -426,6 +428,8 @@ function matchPriorCPM(r){
 }
 function comparison(r){
  const metric=(a,b)=>'<span><small>'+a+'</small>'+b+'</span>';
+ if(r.range)return '<div class="metrics rangeMetrics">'+metric('Source programs',r.range.evidence.length)+
+  metric('Program average',num(r.range.average))+metric(r.range.reported?'Buyer supplied':'Imps/spot',num(r.range.audience))+'</div>';
  if(digital(r)){
   const f=phase&&line(r).on?facts(r):null;
   const media=f?f.gross??f.net:r.amount;
@@ -483,7 +487,7 @@ function record(r,mode){
  const stats=digital(r)?'<div><small>'+(onOrder?'Order total':'Flight total')+'</small>'+money(usedRate)+'</div>':
   '<div><small>Audience</small>'+num(current.audience)+'</div><div><small>'+(onOrder?'Order rate':'Rate')+'</small>'+(phase&&fixed(r)?spotRates(r):money(usedRate))+'</div><div><small>CPM</small>'+money(usedCPM)+'</div>';
  return '<article class="record'+(digital(r)?' digitalRow':'')+(onOrder?' ordered':'')+'" data-item="'+r.id+'"><div class="meta">'+check+'<span class="who" title="'+esc(meta)+'">'+esc(meta)+'</span>'+
- placementPills(r)+'</div>'+
+ placementPills(r)+(!phase&&r.rangeSource?'<button class="rangeStart" data-act="range" aria-label="Add negotiated time range for '+esc(name(r))+'">+ Time range</button>':'')+'</div>'+
  '<div class="rowtop"><div class="left" title="'+esc(name(r)+' · '+timing(r))+'"><b class="ellipsis">'+esc(name(r))+'</b><small class="ellipsis">'+esc(timing(r))+'</small></div>'+
  stats+'</div>'+
  (phase===2?spotStrip(r,picker||!onOrder||orderLocked(r.m)):'')+comparison(r)+quoteFields(r)+
@@ -678,6 +682,7 @@ async function persistDecision(source,values){
   const result=await sendRequest('/campaign/region?'+new URLSearchParams({campaignId:boot.id,negotiation:1}),
    {market:source.m.id,key:source.key,...values});
   rememberDecision(source,result);
+  if(source.range&&values.approve)setConsidered(source,true);
   if(values.approve&&source.m.ready&&pool(source.m).some(r=>(r===source||r.sharedQuote===source)&&line(r).on&&priceChanged(r)))queueSchedule(source.m);
   if(!phase&&region===source.m.region)focusMarket=source.m.id;
   return result;
@@ -750,6 +755,7 @@ document.addEventListener('click',e=>{
  const btn=e.target.closest('[data-act]');
  if(!btn)return;
  const {act,market,side}=btn.dataset,card=btn.closest('[data-item]'),r=byId.get(card?.dataset.item||btn.closest('[data-order]')?.dataset.order);
+ if(act==='range'&&!phase&&r?.rangeSource)return openRange(r);
  if(phase&&r&&orderLocked(r.m)&&['approve','pick'].includes(act))return;
  scheduleClick(btn,act,r,market);
  if(act==='editDeal'||act==='addNote'){

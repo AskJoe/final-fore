@@ -1,4 +1,5 @@
 export {programRates} from '../../../lib/orders/program-rates';
+export {rangeEligible,compatibleSources,rangeClock,summarizeRange} from './time-range';
 type Link={key?:string;source?:string;slot?:string;reviewed?:string};
 type Offer={key:string;medium:string;id:string;researchRowId?:string;slotId?:string;quoteStart?:string;quoteEnd?:string;rate?:number|null;audience?:number|null};
 // Use an exact source or a reviewed slot. Multiple submissions can represent

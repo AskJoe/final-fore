@@ -1,4 +1,4 @@
-import {topcoPrint} from '../../../lib/orders/topco-print';
+import {clientMarketName,topcoPrint} from '../../../lib/orders/topco-print';
 import type {PrintOrder} from '../../../lib/orders/print-markup';
 import {orderLineCharges} from '../../../lib/orders/metrics';
 
@@ -16,8 +16,9 @@ export function totalDue(lines: PrintOrder['lines']) {
 }
 
 export function markup(order: PrintOrder, logo: string, market: string, style: string,
-    actions: ReadonlyMap<string,BroadcastActions>, proposal = false) {
-  const print = topcoPrint(order, logo, market, proposal, proposal?'Frankie’s Proposed Order':undefined);
+    actions: ReadonlyMap<string,BroadcastActions>, proposal = false, draft = false) {
+  const name=clientMarketName(order.lines[0]?.marketId,market);
+  const print = topcoPrint(order, logo, name, draft||proposal, proposal?'Frankie’s Proposed Order':undefined);
   const sheet = new DOMParser().parseFromString(print, 'text/html');
   sheet.title = proposal?'Frankie’s Proposed Order':'Client Media Order';
   sheet.body.className = '';

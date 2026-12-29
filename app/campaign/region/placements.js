@@ -231,16 +231,18 @@ function midListings(campaign,m,cards,unquoted,decisions){
  return {cards:cards.filter(c=>!hidden.has(c)).map(c=>linked.get(c)||c),unquoted:unquoted.filter(c=>!hidden.has(c))};
 }
 
-function attachOffers(m,{cards,digital:offers,unavailable,saved,unquoted,planning=[]}){
+function attachOffers(m,{cards,digital:offers,unavailable,saved,unquoted,planning=[],ranges=[],missingRanges=0}){
  const decisions=new Map(saved.map(d=>[d.quote_key,d]));
  m.cards=cards;
  const visible=midListings(boot,m,kwwlListings(boot,m,cards,decisions),unquoted,decisions);
+ for(const range of ranges)attachRange(m,range,decisions.get(range.key));
  for(const c of visible.cards){
   const start=c.quoteStart,end=c.quoteEnd;
   if(start&&m.end&&start>m.end||end&&m.start&&end<m.start)continue;
   const quote=c.rate,audience=c.quotedImpressionsPerSpot;
   const readiness=c.conflict?{kind:'review',label:'Review',help:'A report has a different saved price. Check the source records in Details before scheduling.'}:quoteStatus(c,audience);
   addOffer(m,{id:m.id+'_offer_'+c.index,key:c.key,rank:c.rank,dates:c.radioQuoteDates,media:c.medium,format:c.format,
+   rangeSource:c.rangeToken&&!c.conflict?c:undefined,
    show:c.program||'',station:c.station||'',hours:c.slot||'',rep:c.rep,firm:c.firm,imps:c.audience,submitted:audience,research:c.research,alternatives:c.alternatives,
    email:c.email,placementId:c.placementId,radioQuoteStatus:c.medium==='Radio'?c.radioQuoteStatus:undefined,
    quote,prior:c.priorImpressionsPerSpot,paid:c.priorRate,paidCPM:c.priorCpm,
@@ -274,6 +276,7 @@ function attachOffers(m,{cards,digital:offers,unavailable,saved,unquoted,plannin
   },true,decisions.get(o.key));
  }
  m.notice=unavailable?.length?unavailable.join(', ')+' quotes unavailable':'';
+ if(missingRanges)m.notice+=' Review '+missingRanges+' negotiated range(s) with changed or unavailable sources.';
 }
 // Keep in-flight and completed reads on the market, never on a tab's DOM.
 // A phase switch can join a quote request and then fetch only its missing order.

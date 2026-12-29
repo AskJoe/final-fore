@@ -18,7 +18,8 @@ export async function scheduleLinks(ctx:OrderRuntime,c:Campaign,o:OrderDetail,in
  const [identities,entries,approved]=await Promise.all([
   paid.then(p=>readBroadcastSlotIdentities(ctx.admin,history,p.records)),
   inputs?.entries??catalogEntries(ctx,c,o.marketIds[0],true),
-  o.document.lines.some(l=>l.rateApproval)?inputs?.saved??decisions(ctx,c,marketFor(c,o.marketIds[0])):[]
+  [...o.document.lines,...removedPlacements(o)].some(l=>l.rateApproval||l.source?.id.startsWith('rotation:'))?
+   inputs?.saved??decisions(ctx,c,marketFor(c,o.marketIds[0])):[]
  ]);
  const lines=[...o.document.lines,...removedPlacements(o)];
  const sameDetails=(item:typeof entries[number],line:OrderLine)=>isDeepStrictEqual(
@@ -35,6 +36,10 @@ export async function scheduleLinks(ctx:OrderRuntime,c:Campaign,o:OrderDetail,in
   if(research||slot||reviewed)return {source:research,slot:slot?.id,reviewed};
  };
  function link(line:OrderLine){
+  if(line.source?.id.startsWith('rotation:')){
+   const decision=approved.find(d=>'rotation:'+d.id===line.source?.id&&d.media===line.media);
+   return decision?{key:decision.quote_key}:undefined;
+  }
   if(isWorkbookDigitalPlan(line))return {key:quoteKey('Digital',line.source!.id,line.start,line.end)};
   if(line.media!=='Digital'&&!canSaveBroadcastSchedule(line))return;
   const decision=approved.find(d=>d.id===line.rateApproval?.recordId&&d.media===line.media);

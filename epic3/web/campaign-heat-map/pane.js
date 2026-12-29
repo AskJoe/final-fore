@@ -202,7 +202,7 @@ function drawOrder() {
     ...data.order, start: data.order.start || data.campaign.start,
     end: data.order.end || data.campaign.end, lines:orderLines,
   };
-  const rendered=new DOMParser().parseFromString(heatMapOrder.markup(order,orderAssets.logo,market,orderAssets.style,orderActions,editor.proposal),'text/html');
+  const rendered=new DOMParser().parseFromString(heatMapOrder.markup(order,orderAssets.logo,market,orderAssets.style,orderActions,editor.proposal,editor.draft),'text/html');
   const style=document.createElement('style');
   style.textContent=Array.from(rendered.head.querySelectorAll('style'),node=>node.textContent)
     .join('\n').replace(/\b(?:html|body)\b/g,'.order-sheet');
