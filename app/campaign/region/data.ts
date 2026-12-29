@@ -72,5 +72,5 @@ export function orderView(order:RegionalOrder){
 export async function digitalQuotes(ctx:OrderRuntime,scope:{clientId:string;marketId:string;year:number}){
  const {records}=await verifiedInputs(ctx.admin,scope,'digital-quote');
  return records.flatMap(record=>verifiedDigitalResearch([record],{...scope,sheet:'digital',workflow:'broadcast',page:1,q:''},true)
-  .rows.flatMap(row=>row.line?[{line:row.line,firm:row.firm}]:[]));
+ .rows.flatMap(row=>row.line?[{line:row.line,firm:row.firm,replacesLineId:record.payload.replacesLineId}]:[]));
 }

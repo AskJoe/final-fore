@@ -127,7 +127,7 @@ export async function change(ctx:OrderRuntime,o:RegionalOrder,raw:unknown,flight
     line={...base,id:crypto.randomUUID(),rate:e.media==='Digital'?null:approval.approved_rate};
     newCatalogLine=true;
    }else if(e.media==='Digital'){
-    const quote=(await digitalQuotes(ctx,scope)).find(q=>q.line.id===e.source);
+    const quote=(await digitalQuotes(ctx,scope)).find(q=>q.line.id===e.source&&!q.replacesLineId);
     check(quote,'This digital quote is unavailable.');
     line={...quote.line,id:crypto.randomUUID()};
     key=quoteKey(e.media,e.source,line.start,line.end);

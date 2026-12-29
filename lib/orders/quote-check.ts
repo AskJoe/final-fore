@@ -79,6 +79,7 @@ export async function verifyChangedOrderInputs(
       check(quote&&line.program===quote.product&&line.format===quote.format&&
         line.start===quote.start&&line.end===quote.end&&line.amount===quote.amount&&
         line.feeBasisPoints===quote.feeBasisPoints&&line.impressions===quote.impressions&&
+        (!quote.replacesLineId||prior?.id===quote.replacesLineId&&line.station===quote.vendor)&&
         line.rate===null&&line.quantity===null&&!line.noCharge&&line.inclusiveCapCents==null,missing);
       checkBuyingPolicy(policy,line);
       continue;

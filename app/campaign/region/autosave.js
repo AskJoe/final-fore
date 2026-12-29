@@ -49,7 +49,8 @@ function queueSchedule(m){
   const rows=scheduleRows(m);
   const snapshot={rows,weeks:rows.map(r=>line(r).weeks.slice()),changes:m.changes};
   const result=await requestChange(m,{action:'save',...captureOrder(m)});
-  if(result.placements?.length!==rows.length||!(result.revision>m.revision))
+  if(result.placements?.length!==rows.length||
+    (result.revision!==m.revision&&result.revision!==m.revision+1))
    throw Error('Unexpected save response. Keep this tab open.');
   applySaved(m,result,snapshot);
   if(phase===2&&focusMarket===m.id)orderControls(m);

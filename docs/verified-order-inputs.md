@@ -8,7 +8,7 @@ The migration creates `ff_verified_order_inputs`, a service-role-only table for 
 | --- | --- |
 | `past-broadcast` | `media` (TV or Radio), `station`, `program`, `days`, `format`, `rate`. Optional `quantity` and `impressions`. Use the year the order ran. |
 | `past-digital` | `product`, `vendor`, `format`, `start`, `end`, `amount`, `feeBasisPoints`, `impressions`. Use the year the order ran. |
-| `digital-quote` | Same fields as prior Digital. Use the year and exact dates for the current quote. |
+| `digital-quote` | Same fields as prior Digital. Use the year and exact dates for the current quote. Set `replacesLineId` to publish revised terms for a specific saved digital placement. Review and apply those terms in the regional Make order view. |
 | `broadcast-rate` | `lineId`, `start`, `end`, `rate`. Use the saved line ID and the dates covered by the confirmed price. |
 | `buying-policy` | Optional `audience`, `ratingPeriod`, `ratingProvider`, `minimumRadioMinutes`, `minimumRadioSpotsPerWeek`, and `allowedMedia`. One record per client, market, and year. |
 

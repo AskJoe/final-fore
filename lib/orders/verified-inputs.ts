@@ -21,7 +21,7 @@ const schemas={
     cpmCents:cents.optional(),schedule:broadcastSchedule.optional()}),
   'past-broadcast-placement':broadcastPlacement,
   'past-digital':digital,
-  'digital-quote':digital,
+  'digital-quote':digital.extend({replacesLineId:text.optional()}),
   'broadcast-rate':period.extend({lineId:text,rate:cents}),
   'buying-policy':z.object({
     audience:text.optional(),ratingPeriod:text.optional(),ratingProvider:text.optional(),

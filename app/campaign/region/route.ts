@@ -9,6 +9,7 @@ import {scheduleLinks} from './schedule-links';
 import {loadMarkets} from './market-load';
 import {publishedFields} from './negotiation-fields';
 import {change} from './changes';
+import {applyDigitalTerms} from './digital-terms';
 import {saveWork} from './work-state';
 import template from './workspace.generated.mjs';
 
@@ -68,6 +69,7 @@ export async function POST(request:Request){
   const order=await readMarket(ctx,c,input.market);
   if(order.id!==input.id||order.revision!==input.revision||order.currentIssue)
    return json({error:'Order changed or locked. Review the latest saved copy before editing.'},409);
+  if(input.action==='applyDigitalTerms')return json(await applyDigitalTerms(ctx,c,order,input.quotes));
   return await change(ctx,order,input,marketFlight(order,c.markets.find(m=>m.id===input.market)),c);
  }catch(e){return failure(e)}
 }

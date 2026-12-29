@@ -24,7 +24,8 @@ export async function loadOrderResearch(directory:Directory,params:URLSearchPara
   const digital=sheet==='digital'||sheet==='digital-history';
   const published=digital?await verifiedInputs(ordersAdmin(),{...scope,year:scope.year-Number(sheet==='digital-history')},
     sheet==='digital'?'digital-quote':'past-digital'):null;
-  const research=published?verifiedDigitalResearch(published.records,query,published.available):
+  const research=published?verifiedDigitalResearch(
+    published.records.filter(record=>!('replacesLineId' in record.payload)),query,published.available):
     workflow==='broadcast'&&sheet!=='station-history'?
       await broadcastOrderResearch(directory,query,(name,input)=>loadWorkbookPage(name,input,memberClient,researchApiKey)):
       orderResearch(await loadOrderArchive(),directory,query);

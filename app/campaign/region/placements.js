@@ -231,9 +231,10 @@ function midListings(campaign,m,cards,unquoted,decisions){
  return {cards:cards.filter(c=>!hidden.has(c)).map(c=>linked.get(c)||c),unquoted:unquoted.filter(c=>!hidden.has(c))};
 }
 
-function attachOffers(m,{cards,digital:offers,unavailable,saved,unquoted,planning=[],ranges=[],missingRanges=0}){
+function attachOffers(m,{cards,digital:offers,digitalAmendments=[],unavailable,saved,unquoted,planning=[],ranges=[],missingRanges=0}){
  const decisions=new Map(saved.map(d=>[d.quote_key,d]));
  m.cards=cards;
+ m.digitalAmendments=digitalAmendments;
  const visible=midListings(boot,m,kwwlListings(boot,m,cards,decisions),unquoted,decisions);
  for(const range of ranges)attachRange(m,range,decisions.get(range.key));
  for(const c of visible.cards){

@@ -112,7 +112,8 @@ export async function catalogue(ctx:OrderRuntime,c:Campaign,m:Market,signal:Abor
  }).map(card=>({...card,rangeToken:rangeToken(card)}));
  const rotations=savedRanges(await (inputs?.saved??decisions(ctx,c,m)),priced,{...m,...flight});
  return {unavailable,unquoted,planning,cards:priced,ranges:rotations.ranges,missingRanges:rotations.unavailable,
-  digital:digital.map(q=>({...placement(q.line),vendor:q.firm,key:quoteKey('Digital',q.line.id,q.line.start,q.line.end)}))};
+  digital:digital.filter(q=>!q.replacesLineId).map(q=>({...placement(q.line),vendor:q.firm,key:quoteKey('Digital',q.line.id,q.line.start,q.line.end)})),
+  digitalAmendments:digital.flatMap(q=>q.replacesLineId?[{...placement(q.line),vendor:q.firm,replacesLineId:q.replacesLineId}]:[])};
 }
 
 const input=z.object({market:z.string(),key:z.string().max(1200),version:z.number().int().nonnegative(),
