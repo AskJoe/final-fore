@@ -119,9 +119,16 @@ export function isWorkbookDigitalPlan(line: OrderLine) {
   return line.media === 'Digital' && (line.source?.id === sourceId || isMidWorkbookDigitalPlanId(line.source?.id));
 }
 
+export function supersedesWorkbookYouTubePlan(plan:OrderLine,verified:OrderLine) {
+  const product=verified.program==='YouTube TV - Live Sports'?'YouTube TV':verified.program;
+  return verified.media==='Digital'&&verified.source?.id.startsWith('verified-digital:')&&
+    (product==='YouTube Video'||product==='YouTube TV')&&plan.program===product&&
+    plan.marketId===verified.marketId&&plan.start<=verified.end&&plan.end>=verified.start;
+}
+
 export function checkWorkbookDigitalPlanAvailable(plan: OrderLine, lines: OrderLine[]) {
   check(!lines.some(line => line.media === 'Digital' &&
-    (line.source?.id === plan.id ||
+    (line.source?.id === plan.id || supersedesWorkbookYouTubePlan(plan,line) ||
       (line.station.trim().toLowerCase() === plan.station.toLowerCase() &&
        line.program.trim().toLowerCase() === plan.program.toLowerCase() &&
        line.start <= plan.end && line.end >= plan.start))),

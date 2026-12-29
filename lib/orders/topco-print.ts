@@ -139,7 +139,7 @@ export function topcoPrint(doc:PrintOrder,logo:string,market:string,draft:boolea
     product==='YouTube Video'&&/^In-stream\s*[/,]/i.test(l.format)?'In-stream, in-feed + Shorts':publicText(l.format.replace(' (confirm)',' (proposed)'));
    const weeks=Math.ceil(((Date.parse(l.end||doc.end)-Date.parse(l.start||doc.start))/86400000+1)/7);
    const c=orderLineCharges(l);
-   return row(['<strong>'+publicText(product)+'</strong>',format+(display&&topco?'<br>Prospecting 80%, Retargeting 20%':''),esc(l.days),!weeks?'—':weeks,flight(l),money(c.media),charged?'<span title="Management fee '+((l.feeBasisPoints??0)/100)+'%">'+money(c.fee)+'</span>':money(c.fee),money(c.due),count(l.impressions)],product==='YouTube TV'?'youtube':'');
+   return row(['<strong>'+publicText(product)+'</strong>',format+(display&&topco?'<br>Prospecting 80%, Retargeting 20%':''),esc(l.days),!weeks?'—':weeks,flight(l),money(c.media),charged?'<span title="Management fee '+((l.feeBasisPoints??0)/100)+'%">'+money(c.fee)+'</span>':money(c.fee),money(c.due),count(l.impressions)],product.startsWith('YouTube TV')?'youtube':'');
   }).join('')+subtotal(lines,9,label.toUpperCase()+' DIGITAL TOTAL'),'buy');
  }
  if(digital.length)html+='</section>';

@@ -11,6 +11,7 @@ export function clientOrderText(value) {
 }
 
 function youtubeProduct(name) {
+  if (/^\s*youtube[\s-]*tv\s*[-–—·:]\s*live sports\s*$/i.test(name)) return 'YouTube TV - Live Sports';
   if (/\byoutube[\s-]*tv\b/i.test(name)) return 'YouTube TV';
   if (/\byoutube\b/i.test(name)) return 'YouTube Video';
 }

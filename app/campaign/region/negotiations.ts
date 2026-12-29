@@ -13,7 +13,7 @@ import {rankedCpms,rankedProgram,rankedQuote} from '../workbook/regions-grid';
 import {regionalRateCards} from '../workbook/view/rep-contacts';
 import {catalogEntries,catalogLine,programSummary} from './placement-catalog';
 import {digitalQuotes,placement,type Campaign} from './data';
-import {isMidWorkbookDigitalPlanId,workbookDigitalPlans} from '@/lib/orders/workbook-digital-plan';
+import {isMidWorkbookDigitalPlanId,supersedesWorkbookYouTubePlan,workbookDigitalPlans} from '@/lib/orders/workbook-digital-plan';
 import {checkRangeNote,createRangeInput,rangeKey,rangeOffer,rangeToken,resolveRange,savedRanges} from './range-record';
 
 type Market=Campaign['markets'][number];
@@ -94,7 +94,9 @@ export async function catalogue(ctx:OrderRuntime,c:Campaign,m:Market,signal:Abor
  const kwwlIds=c.id==='d4d1cf68-9534-4573-aa04-038badd64625'&&c.year===2027&&
   m.id==='epic3-iowa-city-cedar-rapids'&&m.region==='Mid'&&sheet?
   new Set([...sheet.values()].flatMap(f=>f?.market===m.id&&f.medium==='TV'&&/^KWWL(?:-|$)/.test(f.station)?[f.id]:[])):undefined;
- const planning=workbookDigitalPlans(c,m.id,flight).map(draft=>({
+ const planning=workbookDigitalPlans(c,m.id,flight)
+  .filter(draft=>!digital.some(q=>q.replacesLineId&&supersedesWorkbookYouTubePlan(draft,q.line)))
+  .map(draft=>({
   ...placement(draft),key:quoteKey('Digital',draft.id,draft.start,draft.end),
   midDigitalPlan:isMidWorkbookDigitalPlanId(draft.id),
  }));
