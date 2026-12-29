@@ -46,6 +46,24 @@ function editHeader(m){
   modal.close();jumpTo(m.id);
  };
 }
+function applyDigitalWorkbookPlan(m,planned){
+ if(orderLocked(m)||orderDirty(m)||saveJobs.has(scheduleKey(m)))return;
+ const rows=planned.map(r=>'<div class="bar"><span>'+esc(name(r))+'</span><strong>'+money(rateOf(r))+'</strong></div>').join('');
+ const total=planned.reduce((sum,r)=>sum+rateOf(r),0);
+ dialog('Apply workbook digital plan · '+m.title,rows+
+  '<p>This replaces the digital lines in the saved draft with '+money(total)+' in workbook planning allocations.</p>'+
+  '<div class="bar"><button type="button" data-act="cancel">Cancel</button>'+
+  '<button type="button" class="primary" id="saveDigitalWorkbookPlan">Apply and save draft</button></div>');
+ $('#saveDigitalWorkbookPlan').onclick=()=>{
+  modal.close();
+  for(const r of pool(m).filter(digital)){
+   const state=line(r);
+   state.on=planned.includes(r);
+   if(state.on)state.scheduled=true;
+  }
+  void performOrder(m,'save');
+ };
+}
 function orderControls(m){
  const bar=$('#orderControls');
  if(!bar)return;
@@ -57,16 +75,21 @@ function orderControls(m){
   return;
  }
  const dirty=orderDirty(m),locked=orderLocked(m);
+ const planned=m.planningRows?.filter(r=>r.midDigitalPlan)??[];
+ const showPlan=!locked&&planned.length>0&&
+  (planned.some(r=>!line(r).on)||scheduleRows(m).some(r=>digital(r)&&!planned.includes(r)));
  const historyLabel=m.issues.every(i=>i.sent)?'Sent PDFs':'Issued PDFs';
  const state=locked?(m.sent?'Sent':'Issued'):dirty?'Unsaved changes':m.number!==m.header.number?'Revision draft':'Saved';
  const action=(key,label,disabled=false,cls='')=>'<button type="button" data-order-action="'+key+'" class="'+cls+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
  bar.innerHTML='<div class="orderIdentity"><b>'+esc(orderNumber(m)||'Unassigned')+'</b><span class="'+(locked?'sentStatus':dirty?'dirtyStatus':'')+'">'+state+'</span></div>'+
-  '<div class="orderActions">'+(locked?action('edit','Edit',false,'btn'):action('details','Order details')+action('save','Save order',!dirty&&m.number===m.header.number,'primary'))+
+  '<div class="orderActions">'+(showPlan?action('workbookDigital','Apply workbook digital plan',dirty,'btn'):'')+
+   (locked?action('edit','Edit',false,'btn'):action('details','Order details')+action('save','Save order',!dirty&&m.number===m.header.number,'primary'))+
    (!m.sent?action('sent','Mark sent',dirty||m.number!==m.header.number||!scheduleRows(m).length,'btn'):'')+
    action('pdf','Download PDF')+(m.issues.length?action('history',historyLabel):'')+'</div>';
  bar.onclick=e=>{
   const key=e.target.closest('[data-order-action]')?.dataset.orderAction;
   if(!key)return;
+  if(key==='workbookDigital')return applyDigitalWorkbookPlan(m,planned);
   if(key==='details')return editHeader(m);
   if(key==='history'){
    dialog(historyLabel+' · '+m.title,m.issues.slice().sort((a,b)=>b.version-a.version).map(item=>'<div class="bar"><div><b>'+esc(item.number)+'</b><br><small>'+new Date(item.at).toLocaleDateString('en-US')+'</small></div><button data-version="'+item.version+'">Download PDF</button></div>').join(''));

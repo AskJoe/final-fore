@@ -15,7 +15,7 @@ import {matchQuote} from './match-quote';
 import {rangeLine} from './range-record';
 import {marketTitle} from '../workbook/hosted';
 import {type Campaign,digitalQuotes,nextNumber,orderView,removedPlacements} from './data';
-import {checkWorkbookDigitalPlanAvailable,workbookDigitalPlan} from '@/lib/orders/workbook-digital-plan';
+import {checkWorkbookDigitalPlanAvailable,workbookDigitalPlans} from '@/lib/orders/workbook-digital-plan';
 import {editableQuoteWindow,quoteScheduleWindow} from '@/lib/orders/quote-flight';
 
 export function priceForSchedule(line:OrderLine,approval:{id:string;approved_rate:number|null}){
@@ -110,7 +110,7 @@ export async function change(ctx:OrderRuntime,o:OrderDetail,raw:unknown,flight:{
     line=rangeLine(range,market.id,approval.approved_rate);
     key=range.key;
    }else if(e.source.startsWith('workbook-plan:')){
-    const planned=workbookDigitalPlan(campaign,market.id,flight);
+    const planned=workbookDigitalPlans(campaign,market.id,flight).find(candidate=>candidate.id===e.source);
     check(planned&&e.source===planned.id&&e.media===planned.media&&
      e.start===planned.start&&e.end===planned.end,'Select the workbook draft in its original market and flight.');
     checkWorkbookDigitalPlanAvailable(planned,[...lines,...byId.values()].filter(l=>!removed.has(l.id)));

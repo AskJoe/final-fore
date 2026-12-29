@@ -262,7 +262,7 @@ function attachOffers(m,{cards,digital:offers,unavailable,saved,unquoted,plannin
    start:o.start,end:o.end},true,decisions.get(o.key));
  });
  m.planningRows=planning.map(o=>{
-  const r={id:m.id+'_planning_'+o.id,m,planning:true,planKey:o.key,sourceKey:o.id,terms:o,media:'Digital',
+  const r={id:m.id+'_planning_'+o.id,m,planning:true,midDigitalPlan:o.midDigitalPlan,planKey:o.key,sourceKey:o.id,terms:o,media:'Digital',
    station:o.station,show:o.program,format:o.format,firm:o.vendor,imps:o.imps,amount:o.amount,fee:o.fee,
    quote:o.total,cpm:o.originalCpm,hours:o.days,source:o.source,locator:o.locator,
    readiness:{kind:'review',label:'Planning draft',help:o.notes},start:o.start,end:o.end};

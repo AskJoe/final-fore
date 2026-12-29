@@ -338,7 +338,7 @@ export function validateOrderForIssue(document: OrderDocument, clientOrder = fal
     'Enter buyer and billing contacts and the order terms before finalizing.');
   check(document.lines.length > 0, 'Add at least one placement before finalizing.');
   for (const line of document.lines) {
-    check(!isWorkbookDigitalPlan(line), 'Replace the Jellyfish planning draft with verified booking terms before issuing.');
+    check(!isWorkbookDigitalPlan(line), 'Replace the workbook planning allocation with verified booking terms before issuing.');
     check(!!line.program || !!line.station, 'Enter a station or placement name on every line.');
     check(!!(line.start || document.start) && !!(line.end || document.end), 'Enter flight dates for every placement.');
     check(orderLineAmount(line) !== null, 'Price every placement or mark it no charge before finalizing.');
