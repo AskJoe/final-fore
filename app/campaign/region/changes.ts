@@ -40,17 +40,22 @@ const edit=z.object({
  scheduleStart:z.string().optional(),scheduleEnd:z.string().optional(),
  weekly:z.record(z.string(),z.number().int()).optional()
 });
-const draft=z.object({action:z.enum(['save','pdf']),lines:z.array(edit).max(200),removed:z.array(z.string()).max(200),
+export const draft=z.object({action:z.enum(['save','pdf']),lines:z.array(edit).max(200),removed:z.array(z.string()).max(200),
  header:z.object({number:z.string(),date:z.string(),buyer:z.string(),buyerEmail:z.string(),billing:z.string(),terms:z.string()}).partial()});
 
-export async function change(ctx:OrderRuntime,o:RegionalOrder,raw:unknown,flight:{start:string;end:string},campaign:Campaign){
+export async function change(ctx:OrderRuntime,o:RegionalOrder,raw:unknown,flight:{start:string;end:string},campaign:Campaign,
+ recovery?:{operationId:string;tabRevision:number}){
  const parsed=draft.safeParse(raw);
  check(parsed.success,'Check the order fields, rates and spot counts.');
  const input=parsed.data,doc=o.document;
  const scope={clientId:o.clientId,year:o.year,marketId:o.marketIds[0]};
  const persist=async(document:typeof doc)=>{
-  const saved=await ctx.orders.saveRegionalOrder(ctx.user.id,{operationId:crypto.randomUUID(),id:o.id,expectedRevision:o.revision,document});
-  return json(orderView(saved));
+  const saved=await ctx.orders.saveRegionalOrder(ctx.user.id,{operationId:recovery?.operationId??crypto.randomUUID(),id:o.id,expectedRevision:o.revision,document});
+  const view=orderView(saved);
+  // Already-open clients accept exactly one increment per successful save.
+  // Keep the real database version separate from the tab's local counter.
+  return json(recovery?{...view,savedRevision:saved.revision,
+   revision:recovery.tabRevision+(saved.revision-o.revision)}:view);
  };
  const market=marketFor(campaign,scope.marketId);
  const quoteFlight={...flight,campaignId:campaign.id};

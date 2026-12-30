@@ -9,6 +9,7 @@ import {scheduleLinks} from './schedule-links';
 import {loadMarkets} from './market-load';
 import {publishedFields} from './negotiation-fields';
 import {change} from './changes';
+import {recoverSchedule} from './recover-schedule';
 import {applyDigitalTerms} from './digital-terms';
 import {saveDisplayEstimate} from './core-display';
 import {applyBudgetFees,reviewBudgetFees} from './budget-fees';
@@ -72,6 +73,10 @@ export async function POST(request:Request){
   if(work)return json(await saveWork(ctx,c,input,request.signal));
   if(proposal)return json(await negotiate(ctx,c,input,request.signal));
   const order=await readMarket(ctx,c,input.market);
+  if(order.id===input.id&&!order.currentIssue&&input.action==='save'&&order.revision!==input.revision){
+   const recovered=await recoverSchedule(ctx,c,order,input);
+   if(recovered)return recovered;
+  }
   if(order.id!==input.id||order.revision!==input.revision||order.currentIssue)
    return json({error:'Order changed or locked. Review the latest saved copy before editing.'},409);
   if(input.action==='applyDigitalTerms')return json(await applyDigitalTerms(ctx,c,order,input.quotes));

@@ -26,7 +26,8 @@ export async function readWork(ctx:OrderRuntime,c:Campaign,market:string){
    .match(scope(c,market)).in('owner_key',['shared',ctx.user.id])
    .order('owner_key').order('quote_key').range(offset,offset+499);
   if(error)throw new StorageError('Could not load consideration checks and private drafts.');
-  rows.push(...data as Entry[]);
+  // Recovery snapshots are private order data, never negotiation cards.
+  rows.push(...(data as Entry[]).filter(row=>!row.quote_key.startsWith('order-recovery:')));
   if(data.length<500)return rows;
  }
 }
@@ -35,6 +36,7 @@ export async function saveWork(ctx:OrderRuntime,c:Campaign,raw:unknown,signal:Ab
  const parsed=edit.safeParse(raw);
  check(parsed.success,'Check the placement and draft fields.');
  const v=parsed.data,m=marketFor(c,v.market);
+ check(!v.key.startsWith('order-recovery:'),'Choose a placement.');
  // A new key must identify a published placement in this campaign and market.
  // Updates can only touch a previously validated key in this same scope.
  if(v.version===0){
