@@ -11,6 +11,7 @@ import {publishedFields} from './negotiation-fields';
 import {change} from './changes';
 import {applyDigitalTerms} from './digital-terms';
 import {applyBudgetFees,reviewBudgetFees} from './budget-fees';
+import {importWorkbookDraft} from './workbook-drafts';
 import {saveWork} from './work-state';
 import template from './workspace.generated.mjs';
 
@@ -74,6 +75,8 @@ export async function POST(request:Request){
    return json({error:'Order changed or locked. Review the latest saved copy before editing.'},409);
   if(input.action==='applyDigitalTerms')return json(await applyDigitalTerms(ctx,c,order,input.quotes));
   if(input.action==='applyBudgetFees')return json(await applyBudgetFees(ctx,c,order));
+  if(input.action==='reviewWorkbookDraft'||input.action==='saveWorkbookDraft')
+   return json(await importWorkbookDraft(ctx,c,order,input.plan,input.action==='saveWorkbookDraft'));
   return await change(ctx,order,input,marketFlight(order,c.markets.find(m=>m.id===input.market)),c);
  }catch(e){return failure(e)}
 }

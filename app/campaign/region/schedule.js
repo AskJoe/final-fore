@@ -261,7 +261,7 @@ let findRow='',leftRatio=null,resizeWatch,picksHidden=false;
 function schedule(jump){
  const preview=phase===2;
  const root=$('main');root.className=preview?'planner makeOrder':'planner';
- const feeControl=preview&&boot.budgetFeeReview?'<button class="btn" type="button" id="reviewCampaignFees">Review campaign fees</button>':'';
+ const feeControl=preview&&boot.budgetFeeReview?'<button class="btn" type="button" id="reviewCampaignFees">Review campaign fees</button><button class="btn" type="button" id="workbookDrafts">Review workbook drafts</button>':'';
  root.innerHTML='<div class="scheduleTools"><button class="btn" data-act="markets" id="markets">'+filter+' Markets '+chosen.size+'/'+roster().length+'</button><select id="jump" aria-label="Jump to market">'+visibleMarkets().map(m=>'<option value="'+m.id+'">'+esc(m.title)+'</option>').join('')+'</select><details class="mediaChoices" id="schedMedia">'+mediaControls()+'</details>'+feeControl+'</div>'+
  (preview?'<div id="orderControls" hidden></div>':'')+
  '<div class="workbench"><section class="pane" id="picks" aria-label="'+(preview?'Scheduled spots':'Placements for consideration')+'"></section><div role="separator" id="scheduleDivider" aria-controls="picks" aria-orientation="vertical" tabindex="0"><i aria-hidden="true"></i></div>'+
@@ -269,6 +269,7 @@ function schedule(jump){
  '<div class="foot"><a href="#'+region+'/0">Negotiations</a><span id="sum"></span><a href="#'+region+'/2">Make order '+next+'</a></div>');
  $('#jump').onchange=e=>selectMarket(e.target.value);
  if(feeControl)$('#reviewCampaignFees').onclick=event=>reviewCampaignFees(event.currentTarget);
+ if(feeControl)$('#workbookDrafts').onclick=reviewWorkbookDrafts;
  $('#schedMedia').ontoggle=e=>{
   const menu=e.currentTarget;
   if(menu.open)for(const input of menu.querySelectorAll('input'))input.checked=schedMedia.has(input.value);

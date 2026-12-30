@@ -91,6 +91,61 @@ function confirmDigitalTerms(m,terms){
  };
 }
 const pendingOrderEdits=()=>orderWorking||saveJobs.size||markets.some(m=>orderDirty(m));
+function reviewWorkbookDrafts(){
+ if(pendingOrderEdits())return message('Save pending edits before reviewing workbook drafts.');
+ dialog('Review workbook drafts',
+  '<p>Choose the reviewed December 30 Weed Man draft file. This updates Austin and Oklahoma City schedules and selected digital lines. Mid broadcast stays unchanged.</p>'+
+  '<label>Workbook draft file <input type="file" accept=".json" id="draftFile"></label>'+
+  '<div id="draftReview" class="choices"></div><p role="status" id="draftStatus"></p>'+
+  '<div class="bar"><button data-act="cancel">Cancel</button><button class="primary" id="saveDraftImport" disabled>Save reviewed drafts</button></div>',true);
+ const file=$('#draftFile'),review=$('#draftReview'),state=$('#draftStatus'),save=$('#saveDraftImport');
+ const send=(plan,action)=>requestChange({orderId:plan.orderId,id:plan.market,revision:plan.revision},{plan,action});
+ let plans=[];
+ file.onchange=async()=>{
+  save.disabled=true;file.disabled=true;review.textContent='';plans=[];
+  try{
+   const input=file.files[0];
+   if(!input||input.size>250000)throw Error('Select the reviewed draft file.');
+   const list=JSON.parse(await input.text());
+   if(!Array.isArray(list)||!list.length||list.length>12||new Set(list.map(p=>p.market)).size!==list.length)
+    throw Error('Review the workbook market list.');
+   for(let i=0;i<list.length;i+=3){
+    state.textContent='Checking budgets and schedules…';
+    const batch=list.slice(i,i+3);
+    const summaries=await Promise.all(batch.map(p=>send(p,'reviewWorkbookDraft')));
+    if(!file.isConnected)return;
+    for(const s of summaries){
+     const row=document.createElement('p');
+     row.textContent=s.title+' · '+s.spots+' spots · '+money(s.digital)+' digital · '+money(s.total)+' order';
+     review.append(row);
+    }
+   }
+   state.textContent=list.length+' drafts ready. Imported rows require verified terms before issuance.';
+   plans=list;save.disabled=false;
+  }catch(e){state.textContent=e.message}
+  finally{file.disabled=false}
+ };
+ save.onclick=async()=>{
+  if(!plans.length||pendingOrderEdits())return;
+  orderWorking=true;app.inert=true;file.disabled=true;
+  const prevent=e=>e.preventDefault();
+  modal.addEventListener('cancel',prevent);
+  for(const b of modal.querySelectorAll('button'))b.disabled=true;
+  let count=0;
+  try{
+   for(const p of plans){
+    state.textContent='Saving '+p.tab+' · '+count+' of '+plans.length+' saved';
+    await send(p,'saveWorkbookDraft');count++;
+   }
+   state.textContent='Saved '+count+' of '+plans.length+' drafts. Reload to open the updated orders.';
+  }catch(e){state.textContent='Saved '+count+' of '+plans.length+'. '+e.message}
+  finally{
+   orderWorking=false;save.textContent='Reload orders';save.disabled=false;
+   save.onclick=()=>location.reload();
+   modal.addEventListener('close',()=>modal.removeEventListener('cancel',prevent),{once:true});
+  }
+ };
+}
 async function reviewCampaignFees(button){
  if(pendingOrderEdits())return message('Save any order edits before reviewing campaign fees.');
  button.disabled=true;
@@ -155,6 +210,7 @@ function orderControls(m){
   return;
  }
  const dirty=orderDirty(m),locked=orderLocked(m);
+ const needsTerms=m.placements?.some(l=>l.sourceId?.startsWith('workbook-draft:'));
  const planned=m.planningRows?.filter(r=>r.midDigitalPlan)??[];
  const amendments=m.digitalAmendments?.filter(q=>m.placements?.some(o=>o.id===q.replacesLineId&&o.sourceId!==q.id))??[];
  const showPlan=!locked&&planned.some(r=>!line(r).on);
@@ -165,7 +221,8 @@ function orderControls(m){
   '<div class="orderActions">'+(showPlan?action('workbookDigital','Apply workbook digital plan',dirty,'btn'):'')+
    (!locked&&amendments.length?action('digitalTerms','Review verified digital terms',dirty,'btn'):'')+
    (locked?action('edit','Edit',false,'btn'):action('details','Order details')+action('save','Save order',!dirty&&m.number===m.header.number,'primary'))+
-   (!m.sent?action('sent','Mark sent',dirty||m.number!==m.header.number||!scheduleRows(m).length,'btn'):'')+
+   (!locked&&needsTerms?'<span class="muted">Workbook draft · verify before issuing</span>':
+    !m.sent?action('sent','Mark sent',dirty||m.number!==m.header.number||!scheduleRows(m).length,'btn'):'')+
    action('pdf','Download PDF')+(m.issues.length?action('history',historyLabel):'')+'</div>';
  bar.onclick=e=>{
   const key=e.target.closest('[data-order-action]')?.dataset.orderAction;
