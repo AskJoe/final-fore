@@ -93,14 +93,14 @@ function scheduleMetrics(s){
 function facts(r){
  const o=r.order||r.terms||{},s=line(r),d=digital(r),total=cost(r),rate=rateOf(r),net=d&&o.bp!=null;
  const unchanged=total===o.total&&!s.edited;
- const base=total==null?null:unchanged&&net?o.net:!net?total:o.feeBasis==='client-budget'?
-  total-Math.round(total*o.bp/10000):Math.round(total*10000/(10000+o.bp));
+ const split=net&&total!=null&&!unchanged?scheduleLink.splitInclusiveBudget(total,o.bp,o.feeBasis):null;
+ const base=unchanged&&net?o.net:split?.base??total;
  const audience=r.order?o.audience:r.submitted??r.imps;
  const imps=d?r.order?.imps??r.imps:fixed(r)?o.imps??null:r.order&&(!s.edited||o.count===spots(r))?o.imps:audience!=null?Math.round(audience*spots(r)):null;
  const planned=unchanged&&o.originalCpm!=null?o.originalCpm:imps>0&&base!=null?Math.round(base*1000/imps):null;
  const {start,end}=s.edited?scheduleWindow(r):{start:o.start||r.start||r.m.start,end:o.end||r.end||r.m.end};
  return {placement:o.title||name(r),media:r.media,vendor:o.vendor||r.firm||r.station,rate:d?null:rate,spots:quantity(r),total,imps,
-  gross:unchanged?o.gross:net?null:base,net:unchanged?o.net:net?base:base!=null?Math.round(base*.85):null,fee:unchanged?o.fee:net&&total!=null?total-base:null,planned,
+  gross:unchanged?o.gross:net?null:base,net:unchanged?o.net:net?base:base!=null?Math.round(base*.85):null,fee:unchanged?o.fee:split?.fee??null,planned,
   start,end,flightDates:start+' / '+end,days:o.days||r.hours,format:d?o.pattern||r.format:null,
   ...(d?{}:scheduleMetrics(s)),
   terms:o.terms,vs:o.comparison,target:o.target||money(r.target),orderNote:placementNote(r)||o.notes,weekly:d?o.pattern||r.format:fixed(r)?o.pattern||o.weekly:s.edited?flightWeeks(r).map(i=>s.weeks[i]).join(' · '):o.weekly||o.pattern,

@@ -1,13 +1,26 @@
 import type { OrderLine } from './store';
 
-// For an explicitly fee-inclusive budget, allocate the remainder to the fee.
-// Ordinary net quotes still use orderLineCharges.
+function mediaFee(media: number, bps: number) {
+  return Math.round(media * bps / 10000);
+}
+
 export function splitInclusiveBudget(cap: number, bps: number, basis?: OrderLine['feeBasis']) {
   if (!Number.isSafeInteger(cap * 10000) || cap < 0 || !Number.isInteger(cap) ||
       !Number.isInteger(bps) || bps < 0 || bps > 10000) throw new RangeError('Invalid inclusive budget or fee');
-  const base = basis === 'client-budget' ? cap - Math.round(cap * bps / 10000) :
-    Math.round(cap * 10000 / (10000 + bps));
-  return {base,fee:cap-base};
+  // Preserve historical orders explicitly contracted on a client-budget basis.
+  if (basis === 'client-budget') {
+    const fee = mediaFee(cap, bps);
+    return {base: cap - fee, fee};
+  }
+  const preciseMedia = cap * 10000 / (10000 + bps);
+  const base = Math.round(preciseMedia);
+  const fee = mediaFee(base, bps);
+  if (base + fee === cap) return {base, fee};
+
+  // Some caps cannot be reached with a whole-cent media input. Apply the
+  // rate before rounding media. An exact half-cent tie goes to media only.
+  const tie = (cap * bps) % (10000 + bps) * 2 === 10000 + bps;
+  return {base, fee: tie ? Math.floor(preciseMedia * bps / 10000) : mediaFee(preciseMedia, bps)};
 }
 
 export function isBroadcastPlacement(line: Pick<OrderLine, 'media'>) {
@@ -22,7 +35,7 @@ export function orderLineCharges(line: PricedLine) {
   const split = !line.noCharge && line.inclusiveCapCents!=null && line.feeBasisPoints!=null
     ? splitInclusiveBudget(line.inclusiveCapCents,line.feeBasisPoints,line.feeBasis) : null;
   const fee = media === null ? null : split && split.base===media ? split.fee :
-    Math.round(media * (line.feeBasisPoints ?? 0) / 10000);
+    mediaFee(media, line.feeBasisPoints ?? 0);
   return { media, fee, due: media === null || fee === null ? null : media + fee };
 }
 

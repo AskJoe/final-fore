@@ -37,7 +37,7 @@ export function model(s:Sheet){
   const flat=schedule.match(/^(\d+)\/week\s*×\s*(\d+)/);
   const weeks=flat&&+flat[2]<=52?Array(+flat[2]).fill(+flat[1]):/^\d+(?:\s*[+/]\s*\d+)+(?:\s*=\s*\d+)?$/.test(schedule)?schedule.split('=')[0].split(/[+/]/).map(Number):[];
   const net=cents(num('E')),gross=cents(num('D')),fee=cents(num('F'));
-  const price=group==='Digital'&&(gross===amount&&net===Math.round(gross*85/100)||!gross&&net===Math.round(amount*100/115)&&fee===amount-net);
+  const price=group==='Digital'&&(gross===amount&&net===Math.round(gross*85/100)||!gross&&net===Math.round(amount*100/115)&&fee+net===amount);
   const formula=row.K?.userEnteredValue?.formulaValue??'';
   const fixed=formula.match(/1000\/([\d.]+)/)?.[1];
   const fixedCPM=fixed?Number(fixed):/1000\/P\d+/.test(formula)?num('P'):undefined;
@@ -58,8 +58,9 @@ export function project(l:Line,e:Edit={}){
  const amount=l.simple?spots*rate:e.amount??l.amount;
  const changed=amount!==l.amount||spots!==l.spots||rate!==l.rate;
  const gross=l.gross?amount:0;
- const net=changed?(gross?Math.round(gross*85/100):splitInclusiveBudget(amount,1500,l.feeBasis).base):l.net;
- const fee=gross?0:amount-net;
+ const split=changed&&!gross&&l.group==='Digital'&&l.price?splitInclusiveBudget(amount,1500,l.feeBasis):null;
+ const net=split?.base??(changed?Math.round(gross*85/100):l.net);
+ const fee=split?.fee??(gross?0:l.fee);
  const imps=!changed?l.imps:l.simple&&l.imps?Math.round(l.imps*spots/l.spots):
    l.fixedCPM?Math.round((gross||net)*10/l.fixedCPM):undefined;
  const cpm=imps?(gross||net)*10/imps:0;
@@ -112,9 +113,10 @@ export function placementValid(p:Placement){
 export function newLine(id:string,p:Placement):Line{
  const digital=p.group==='Digital',spots=digital?0:p.weeks.split(' ').reduce((a,b)=>a+Number(b),0);
  const amount=digital?p.amount:spots*p.rate,gross=p.net?0:amount;
- const net=p.net?Math.round(amount*100/115):Math.round(amount*85/100);
+ const split=p.net?splitInclusiveBudget(amount,1500):null;
+ const net=split?.base??Math.round(amount*85/100);
  const imps=digital?(p.cpm?Math.round((gross||net)*10/p.cpm):undefined):p.audience?spots*p.audience:undefined;
- return {id,group:p.group,vendor:p.vendor,placement:p.placement,gross,net,fee:p.net?amount-net:0,amount,
+ return {id,group:p.group,vendor:p.vendor,placement:p.placement,gross,net,fee:split?.fee??0,amount,
  rate:digital?0:p.rate,spots,schedule:digital?p.format:p.weeks.split(' ').join(' + ')+' = '+spots,
  weeks:digital?'':p.weeks,simple:!digital,price:digital,imps,impsLabel:'Pending',days:p.days,start:p.start,end:p.end,terms:p.terms,
  link:undefined,cpm:imps?money(Math.round((gross||net)*1000/imps)):'Pending',vs:'',target:'',notes:'',fixedCPM:digital&&p.cpm?p.cpm:undefined};

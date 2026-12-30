@@ -1,4 +1,5 @@
 import Decimal from 'decimal.js';
+import {splitInclusiveBudget} from '../orders/metrics';
 import { CATALOG, CHANNEL_CATALOG, CHANNELS, MARKETS, VERSION } from './catalogs';
 import { check, day, datePair, object, type Data } from './types';
 Decimal.set({precision:28,rounding:Decimal.ROUND_HALF_EVEN});
@@ -43,7 +44,9 @@ export function channelPlan(marketId:string,year:number,budget:number|null,overr
   for(const r of rows) {
     if(r.automatic)r.allocation=shares[r.id]??null;
     const a=r.allocation; r.share=a!==null&&budget?a/budget:null;
-    r.media=a!==null?rounded(dec(a).div(dec(1).plus(r.feeRate))):null;r.fee=a!==null?a-r.media:null;
+    const split=a!==null&&r.kind==='digital'&&r.feeRate?splitInclusiveBudget(a,rounded(dec(r.feeRate).times(10000))):null;
+    r.media=split?.base??a;
+    r.fee=split?.fee??(a!==null?0:null);
     if(r.kind==='fee'){r.media=a!==null?0:null;r.fee=a;}
     r.impressions=['digital','broadcast'].includes(r.kind)&&r.media!==null&&r.cpm?rounded(dec(r.media).div(100).div(r.cpm).times(1000)):null;
   }
