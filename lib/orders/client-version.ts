@@ -26,7 +26,7 @@ export function lastClientIssue(issues:readonly Version[]) {
     !last || item.revision>last.revision ? item : last, undefined);
 }
 
-// Show the current number until an explicit Save & Download creates another issue.
+// Keep the current number until Finalize & Download creates another issue.
 export function workingNumber(order:ClientOrder) {
   const last=lastClientIssue(order.issues);
   const number=order.document.number.trim();

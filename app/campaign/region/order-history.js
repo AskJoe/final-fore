@@ -38,15 +38,15 @@ function editHeader(m,official=false){
  const header={...m.header,...m.changes,...(official||!current.base?m.proposedNumber:current)};
  const problems=official?m.issueProblems||[]:[];
  const types={version:'number',date:'date',buyerEmail:'email'};
- const title=official?'Save & Download':'Order details';
+ const title=official?'Finalize & Download':'Order details';
  dialog(title+' · '+m.title,'<form id="orderDetails">'+
-  (problems.length?'<div class="orderWarnings"><strong>Resolve before saving</strong><ul>'+problems.map(p=>'<li>'+esc(p)+'</li>').join('')+'</ul></div>':'')+
+  (problems.length?'<div class="orderWarnings"><strong>Resolve before finalizing</strong><ul>'+problems.map(p=>'<li>'+esc(p)+'</li>').join('')+'</ul></div>':'')+
   Object.entries(fields).map(([key,label])=>
   '<label>'+label+'<input name="'+key+'" type="'+(types[key]||'text')+'" value="'+esc(header[key]??'')+'" '+
    (key==='version'?'min="1" step="1" '+(official&&!m.issues.length?'readonly ':''):'')+(official||key==='base'||key==='version'?'required':'')+'></label>').join('')+
   (official&&!m.issues.length?'<label class="externalFirst"><input type="checkbox" name="externalFirst">The first version was sent outside the app. Use V2.</label>':'')+
   '<div><strong id="numberPreview"></strong><br><small>Version 1 has no suffix. Later versions use -V2, -V3 and so on. '+
-   (official?'This saves an official PDF and downloads it. No email is sent.':'Preview downloads a copy without advancing the version.')+'</small></div>'+
+   (official?'This finalizes the order and downloads the PDF. No email is sent.':'Save keeps your edits. Preview downloads a copy. Neither changes the version.')+'</small></div>'+
   '<div class="bar"><button type="button" data-act="cancel">Cancel</button><button class="primary">'+(official?title:'Apply details')+'</button></div></form>');
  const form=$('#orderDetails');
  const showNumber=()=>{
@@ -256,10 +256,10 @@ function orderControls(m){
    (!locked&&boot.budgetFeeReview&&m.displayEstimate?action('recalculateDisplay','Recalculate Core Display',dirty,'btn'):'')+
    (!locked&&amendments.length?action('digitalTerms','Review verified digital terms',dirty,'btn'):'')+
    (locked?action('edit','Edit',false,'btn'):'')+action('details','Order details')+
-   (!locked&&dirty?action('save','Save changes'):'')+
+   action('save','Save',locked,'btn')+
    (locked&&!m.sent?action('sent','Mark sent',false,'btn'):'')+
    (pendingBooking?'<span class="muted">Workbook placements still require booking verification.</span>':'')+
-   action('pdf','Preview',false,'btn')+action('official','Save &amp; Download',dirty,'primary')+
+   action('pdf','Preview',false,'btn')+action('official','Finalize &amp; Download',dirty,'primary')+
    (m.issues.length?action('history',historyLabel):'')+'</div>';
  bar.onclick=e=>{
   const key=e.target.closest('[data-order-action]')?.dataset.orderAction;
@@ -346,12 +346,15 @@ function reflectIssue(m,result){
 }
 async function performOrder(m,action,issue,send){
  if(orderWorking)return;
+ if(action==='save'&&orderLocked(m))return;
  const pending=saveJobs.get(scheduleKey(m));
  if(pending){
   if(action==='save'){pending.error='';void flushJob(pending);showSaveState()}
   else message('Wait for your order changes to finish saving.');
   return;
  }
+ // Autosave may finish between editing a field and clicking Save.
+ if(action==='save'&&!orderDirty(m))return message('All order changes are saved.');
  orderWorking=true;app.inert=true;
  const progress=$('#orderProgress');
  if(progress)progress.textContent=action==='pdf'?'Preparing PDF…':'Saving…';
@@ -372,7 +375,7 @@ async function performOrder(m,action,issue,send){
    reflectIssue(m,result);issued=true;
    const file=await orderCommand(m,'recordDownload',{issueId:m.issueId});
    downloadOrderFile(file,m.number);
-   feedback=m.number+' saved and ready to send.';
+   feedback=m.number+' finalized and ready to send.';
   }else if(action==='edit'&&m.locked){
    reflectIssue(m,await orderCommand(m,'createRevision'));
    if(send){m.changes=send;queueSchedule(m)}
@@ -391,7 +394,7 @@ async function performOrder(m,action,issue,send){
    showSavedDigitalTerms(m,result,send);
    feedback='Verified digital terms saved.';
   }else if(action==='sent'){
-   if(!m.issueId)throw Error('Use Save & Download before recording a send.');
+   if(!m.issueId)throw Error('Use Finalize & Download before recording a send.');
    reflectIssue(m,await orderCommand(m,'recordSend',{...send,issueId:m.issueId}));
    feedback='Order marked sent.';
   }

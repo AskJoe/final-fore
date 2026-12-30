@@ -649,7 +649,7 @@ function openPlacementNote(btn,r){
 }
 function scheduleClick(btn,act,r,market){
  const m=roster().find(m=>m.id===(market||focusMarket));
- if(['editWeeks','add','remove','choose'].includes(act)&&orderLocked(r?.m||m))return message('Choose Edit in Make order to create a new version.');
+ if(['editWeeks','add','remove','choose'].includes(act)&&orderLocked(r?.m||m))return message('Choose Edit in Make order to keep working. Save keeps the current version.');
  if(act==='mediaAll'||act==='mediaNone'){
   for(const el of $$('#schedMedia input'))el.checked=act==='mediaAll';
   return;

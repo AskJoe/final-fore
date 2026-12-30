@@ -251,7 +251,7 @@ async function issuePdf(ctx: OrderContext, input: Data) {
   if (previous && !input.newVersionFrom) return json(stripPrivate(draft));
   check(draft.workflow !== 'digital', 'Open the shared market order to finalize Digital placements.');
   const clientOrder = isMarketOrder(draft);
-  check(!clientOrder || object(input.versionDetails),'Reload the order and use Save & Download to review the final PDF details.');
+  check(!clientOrder || object(input.versionDetails),'Reload the order and use Finalize & Download to review the final PDF details.');
   const document = clientOrder ? officialClientDocument(draft,input.versionDetails) : draft.document;
   // The PDF date belongs to the archived version. Leave the order's saved fields intact.
   const printable=clientOrder&&!document.date?{...document,date:today()}:document;

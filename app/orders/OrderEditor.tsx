@@ -854,7 +854,7 @@ export function OrderEditor({ selection, client, markets, canEdit, busy, fromCal
       {marketOrder && order && issue && <a className="ow-link" href={ordersUrl({view:'saved-pdf',id:order.id,revision:String(order.revision)})}
         download={issue.number+'-preview.pdf'}>Preview</a>}
       {marketOrder && order && canEdit && <button type="button" className="ow-primary" disabled={busy || dirty || (!issue&&readOnly)}
-        onClick={() => confirm('finalize')}>Save &amp; Download</button>}
+        onClick={() => confirm('finalize')}>Finalize &amp; Download</button>}
       {!marketOrder && order && canEdit && !issue && <>
         {broadcast && <button type="button" className="ow-link" disabled={busy || dirty || readOnly}
           onClick={() => confirm('send')}>Send order</button>}
@@ -890,9 +890,9 @@ export function OrderEditor({ selection, client, markets, canEdit, busy, fromCal
     }} onUpdate={onUpdate}/>}
     {!immutable && <div className="ow-bar ow-draft-footer">
       <strong role="status">{!order ? 'New draft — save to keep this order' : !researchState.ready ? 'Opening saved work…' : recoveryConflict ? 'Review recovered entries' : sync.status.phase==='error' ? sync.status.error :
-        sync.status.phase==='saving'||sync.status.phase==='pending' ? 'Saving draft…' : Object.keys(recoveryFields).length ? (researchState.status.phase==='saved'?'Incomplete entries saved for recovery':'Saving incomplete entries…') : dirty ? 'Saving research…' : 'Draft saved'}</strong>
+        sync.status.phase==='saving'||sync.status.phase==='pending' ? (marketOrder?'Saving order…':'Saving draft…') : Object.keys(recoveryFields).length ? (researchState.status.phase==='saved'?'Incomplete entries saved for recovery':'Saving incomplete entries…') : dirty ? 'Saving research…' : marketOrder?'Order saved':'Draft saved'}</strong>
       <button type="button" className="ow-primary" disabled={busy || applying || !!order&&!researchState.ready || !dirty && !!order}
-        onClick={()=>void saveAndLeave(()=>{})}>{sync.status.phase==='error'?'Retry save':'Save now'}</button>
+        onClick={()=>void saveAndLeave(()=>{})}>{sync.status.phase==='error'?'Retry save':marketOrder?'Save':'Save now'}</button>
       <button type="button" disabled={busy||applying} onClick={()=>void saveAndLeave(onCancel)}>Close</button>
     </div>}
     {history && order && <OrderHistory order={order} canRestore={canEdit && !issue && !dirty} busy={busy}
@@ -902,13 +902,13 @@ export function OrderEditor({ selection, client, markets, canEdit, busy, fromCal
     {send && order && issue && <SendDialog mode={send} issue={issue} order={order} busy={busy}
       mutate={mutate} onUpdate={onUpdate} onClose={() => setSend(null)}
       onDownload={broadcast && send === 'send' ? onDownload : undefined} />}
-    {confirmation==='finalize' && suggested ? <OrdersDialog title="Save &amp; Download" onClose={()=>confirm(null)}>
+    {confirmation==='finalize' && suggested ? <OrdersDialog title="Finalize &amp; Download" onClose={()=>confirm(null)}>
       <form className="ow-form" onSubmit={event=>{
         event.preventDefault();
         const values=Object.fromEntries(new FormData(event.currentTarget));
         void action({...values,version:Number(values.version),externalFirst:values.externalFirst==='on'});
       }}>
-        {!!problems.length&&<div>Resolve before saving<ul>{problems.map((p,i)=><li key={i}>{p}</li>)}</ul></div>}
+        {!!problems.length&&<div>Resolve before finalizing<ul>{problems.map((p,i)=><li key={i}>{p}</li>)}</ul></div>}
         <label>Order number<input name="base" required defaultValue={suggested.base}/></label>
         <label>Version<input name="version" type="number" readOnly={!order?.issues.length} required min="1" defaultValue={suggested.version}/></label>
         {!order?.issues.length&&<label><input type="checkbox" name="externalFirst" onChange={event=>{
@@ -917,7 +917,7 @@ export function OrderEditor({ selection, client, markets, canEdit, busy, fromCal
         }}/>The first version was sent outside the app. Use V2.</label>}
         <p>Version 1 has no suffix. Later versions use -V2, -V3 and so on. Previous PDFs stay in history.</p>
         {document.lines.some(line=>line.source?.id.startsWith('workbook-draft:'))&&<p>Workbook placements still require booking verification.</p>}
-        <button type="submit" className="ow-primary" disabled={busy||!!problems.length}>Save &amp; Download</button>
+        <button type="submit" className="ow-primary" disabled={busy||!!problems.length}>Finalize &amp; Download</button>
       </form>
     </OrdersDialog> : confirmation && <OrdersDialog title={confirmation === 'send' ? 'Send order' : confirmation === 'finalize' ? 'Finalize order'
       : confirmation === 'revision' ? 'Create revision' : 'Restore revision'} onClose={() => confirm(null)}>
