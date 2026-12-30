@@ -12,6 +12,7 @@ import { marketOrderKey } from './market-order';
 import { orderLineCharges, calculatedOrderCpm } from './metrics';
 import { quotedOrderFlight, radioQuoteFlight, validOrderDate } from './dates';
 import { submittedRadioGenre } from './radio-display';
+import { krdoEstimate, krdoScope } from './krdo-audience';
 import { isResearchSelected, type ResearchSelection } from './research-selection';
 import type {VerifiedInput} from './verified-inputs';
 import type { OrderDocument, OrderLine, OrderSource, OrderSourceFact, OrderWorkflow } from './store';
@@ -950,6 +951,8 @@ function broadcastResearchRows(view: ResearchPage, reviews: Awaited<ReturnType<W
   const radio = name === 'radio' ? radioFields(view.sheet, name) : null;
   const spotRate = labels.findIndex(col => col.label === 'Spot rate');
   const televisionCpm = name === 'tv' ? labels.findIndex(col => col.label === 'Calculated CPM') : -1;
+  const krdoAudience = name === 'tv' && krdoScope(query.campaignFlight?.campaignId,query.clientId,query.year,query.marketId)
+    ? labels.findIndex(col => col.label === 'Audience count') : -1;
   const rows: ResearchRow[] = [];
   for (const entry of view.sections.flatMap(section => section.lines.flat())) {
     const row: PublishedRow = entry.row;
@@ -965,6 +968,10 @@ function broadcastResearchRows(view: ResearchPage, reviews: Awaited<ReturnType<W
     const cells = [...row.cells];
     const cell = (field: string) => cells[labels.findIndex(col => col.label === field)];
     const quote = cell('Spot rate');
+    if (krdoAudience >= 0 && cells[krdoAudience] == null && cell('Station') === 'KRDO-TV') {
+      const estimate = krdoEstimate(row.sourceKeys,row.locator,cellText(cell('Program') ?? ''),cellText(cell('Schedule') ?? ''));
+      if (estimate) cells[krdoAudience] = estimate;
+    }
     // Accept dates on priced schedules, proposals and rate cards as submitted.
     const radioFlight = radio && /^(?:Radio proposal|Radio rate card|Katz market proposal|Cumulus schedule)$/.test(cellText(cell('Source type') ?? ''))
       ? radioQuoteFlight(cellText(cell('Quoted flight') ?? ''), query.year) : null;

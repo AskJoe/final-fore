@@ -1,0 +1,27 @@
+{
+  "campaign": "d4d1cf68-9534-4573-aa04-038badd64625",
+  "client": "epic3",
+  "year": 2027,
+  "market": "epic3-colorado-springs",
+  "availability": "478a6158114e9844e164e47348bc9d982df337379bff7588f4093cbe8e08dc2a",
+  "basis": "Comscore Mar 2026, Colorado Springs, A35–64 households, Live + Same Day AA",
+  "reports": {
+    "weekday": "249171b8a15c5668d70d4552f846a9439b73a3c56081f6f9691cb8a28fdce4b1",
+    "weekend": "ce2c450c51eae1313e116b963c09d8e9789716def191865e7b40af3c93dcd25d"
+  },
+  "matches": [
+    {"program":"Good Morning Colorado Early Edition","schedule":"M-F 5a-6a","locator":"Sheet1!H20","report":"weekday","cell":"I13","average":2799.305},
+    {"program":"Good Morning America","schedule":"M-F 7a-9a","locator":"Sheet1!H22","report":"weekday","cell":"I21","average":6484.3414},
+    {"program":"Good Morning America Saturday","schedule":"Sa 7a-8a","locator":"Sheet1!H24","report":"weekend","cell":"I12","average":8967.4587},
+    {"program":"Good Morning America Sunday","schedule":"Su 7a-8a","locator":"Sheet1!H27","report":"weekend","cell":"I32","average":8156.571},
+    {"program":"This Week","schedule":"Su 9a-10a","locator":"Sheet1!H29","report":"weekend","cell":"I37","average":7824.1814},
+    {"program":"GMA3: What You Need To Know","schedule":"M-F 11a-12n","locator":"Sheet1!H30","report":"weekday","cell":"I27","average":3984.5605},
+    {"program":"Newschannel 13 @ Noon","schedule":"M-F 12n-1p","locator":"Sheet1!H31","report":"weekday","cell":"I29","average":7167.0962},
+    {"program":"Newschannel 13 @ 4P","schedule":"M-F 4p-5p","locator":"Sheet1!H32","report":"weekday","cell":"I32","average":8757.6707},
+    {"program":"Newschannel 13 @ 5P","schedule":"M-F 5p-5:30p","locator":"Sheet1!H33","report":"weekday","cell":"I39","average":12569.0364},
+    {"program":"ABC World News Tonight","schedule":"M-F 5:28p-6p","locator":"Sheet1!H34","report":"weekday","cell":"I41","average":18617.5271,"catalog":"ABC World News Tonight · M-F 5:30P","days":"M-F","previous":12210},
+    {"program":"Newschannel 13 @ 6P","schedule":"M-F 6p-6:30p","locator":"Sheet1!H35","report":"weekday","cell":"I43","average":12592.4779,"catalog":"NewsChannel 13 · M-F 6P","days":"M-F","previous":12210},
+    {"program":"ABC World News Sunday","schedule":"Su 5:28p-6p","locator":"Sheet1!H40","report":"weekend","cell":"I41","average":21196.6466,"catalog":"ABC World News Sunday · SU 5:30P","days":"SU","previous":16790},
+    {"program":"Newschannel 13 @ 10P","schedule":"M-F 10p-10:35p","locator":"Sheet1!H41","report":"weekday","cell":"I51","average":6595.4004}
+  ]
+}
