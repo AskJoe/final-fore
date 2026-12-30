@@ -253,17 +253,19 @@ async function issuePdf(ctx: OrderContext, input: Data) {
   const clientOrder = isMarketOrder(draft);
   check(!clientOrder || object(input.versionDetails),'Reload the order and use Save & Download to review the final PDF details.');
   const document = clientOrder ? officialClientDocument(draft,input.versionDetails) : draft.document;
-  validateOrderForIssue(document, clientOrder);
+  // The PDF date belongs to the archived version. Leave the order's saved fields intact.
+  const printable=clientOrder&&!document.date?{...document,date:today()}:document;
+  validateOrderForIssue(printable, clientOrder);
   if (input.newVersionFrom) {
     check(clientOrder && previous && previous.id===input.newVersionFrom,'Reopen the current order to create a new version.');
   }
   // Verify the PDF before changing the order. Distinguish competing edits to the same header.
-  const variant=clientOrder?'-'+hash(Buffer.from(JSON.stringify(document))):'';
+  const variant=clientOrder?'-'+hash(Buffer.from(JSON.stringify(printable))):'';
   const storageKey = draft.id + '/' + draft.revision + '-' + ORDER_PDF_VERSION + variant + '.pdf';
   const storage = ctx.admin.storage.from(bucket);
   const info = await storage.info(storageKey);
   if (!info.data) {
-    const bytes = await renderOrderPdf(document, marketNames, clientOrder);
+    const bytes = await renderOrderPdf(printable, marketNames, clientOrder);
     await storage.upload(storageKey, bytes, {contentType:'application/pdf',upsert:false});
   }
   const persisted = await pdfBytes(ctx,storageKey);
@@ -274,7 +276,7 @@ async function issuePdf(ctx: OrderContext, input: Data) {
     });
   }
   if (clientOrder && document!==draft.document) {
-    // Only the reviewed header changes here. Never accept placement edits from this action.
+    // The number and external-version acknowledgement are server-generated.
     draft=await ctx.orders.command(ctx.user.id,'saveOrder',{
       id:draft.id,expectedRevision:draft.revision,operationId:crypto.randomUUID(),document,
     });

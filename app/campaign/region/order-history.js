@@ -32,15 +32,15 @@ function captureOrder(m){
  return {lines,removed:pool(m).filter(r=>r.lineId&&!line(r).on).map(r=>r.lineId),header:m.changes};
 }
 function editHeader(m,official=false){
- const fields={base:'Order number',version:'Version',date:'Order date',buyer:'Buyer',buyerEmail:'Buyer email',billing:'Billing contact',terms:'Terms'};
+ const fields={base:'Order number',version:'Version'};
+ if(!official)Object.assign(fields,{date:'Order date',buyer:'Buyer',buyerEmail:'Buyer email',billing:'Billing contact',terms:'Terms'});
  const current=scheduleLink.numberParts(orderNumber(m));
  const header={...m.header,...m.changes,...(official||!current.base?m.proposedNumber:current)};
  const problems=official?m.issueProblems||[]:[];
  const types={version:'number',date:'date',buyerEmail:'email'};
  const title=official?'Save & Download':'Order details';
  dialog(title+' · '+m.title,'<form id="orderDetails">'+
-  (official?'<div class="orderWarnings"><div role="status" id="missingDetails"></div>'+
-   (problems.length?'<strong>Resolve before saving</strong><ul>'+problems.map(p=>'<li>'+esc(p)+'</li>').join('')+'</ul>':'')+'</div>':'')+
+  (problems.length?'<div class="orderWarnings"><strong>Resolve before saving</strong><ul>'+problems.map(p=>'<li>'+esc(p)+'</li>').join('')+'</ul></div>':'')+
   Object.entries(fields).map(([key,label])=>
   '<label>'+label+'<input name="'+key+'" type="'+(types[key]||'text')+'" value="'+esc(header[key]??'')+'" '+
    (key==='version'?'min="1" step="1" '+(official&&!m.issues.length?'readonly ':''):'')+(official||key==='base'||key==='version'?'required':'')+'></label>').join('')+
@@ -52,11 +52,7 @@ function editHeader(m,official=false){
  const showNumber=()=>{
   const {base,version}=form.elements;
   if(form.elements.externalFirst)version.value=form.elements.externalFirst.checked?'2':'1';
-  if(official){
-   const missing=scheduleLink.missingClientFields(Object.fromEntries(new FormData(form)));
-   $('#missingDetails').textContent=missing.length?'Required before saving · '+missing.join(', '):'';
-   form.querySelector('.primary').disabled=!!(problems.length||missing.length);
-  }
+  if(official)form.querySelector('.primary').disabled=!!problems.length;
   base.setCustomValidity('');
   try{
    const number=scheduleLink.clientVersionNumber(base.value,Number(version.value));
@@ -74,7 +70,7 @@ function editHeader(m,official=false){
    form.reportValidity();form.elements.version.setCustomValidity('');return;
   }
   modal.close();
-  if(official)return void performOrder(m,'official',null,{...fields,base,version:Number(version),externalFirst:fields.externalFirst==='on'});
+  if(official)return void performOrder(m,'official',null,{base,version:Number(version),externalFirst:fields.externalFirst==='on'});
   const changes=Object.fromEntries(Object.entries({...fields,number}).filter(([k,v])=>v!==m.header[k]));
   if(orderLocked(m)){
    if(Object.keys(changes).length)void performOrder(m,'edit',null,changes);
@@ -248,7 +244,7 @@ function orderControls(m){
   return;
  }
  const dirty=orderDirty(m),locked=orderLocked(m);
- const needsTerms=m.placements?.some(l=>/^workbook-(draft|plan):/.test(l.sourceId));
+ const pendingBooking=m.placements?.some(l=>l.sourceId?.startsWith('workbook-draft:'));
  const planned=m.planningRows?.filter(r=>r.midDigitalPlan)??[];
  const amendments=m.digitalAmendments?.filter(q=>m.placements?.some(o=>o.id===q.replacesLineId&&o.sourceId!==q.id))??[];
  const showPlan=!locked&&planned.some(r=>!line(r).on);
@@ -262,7 +258,7 @@ function orderControls(m){
    (locked?action('edit','Edit',false,'btn'):'')+action('details','Order details')+
    (!locked&&dirty?action('save','Save changes'):'')+
    (locked&&!m.sent?action('sent','Mark sent',false,'btn'):'')+
-   (needsTerms?'<span class="muted">Verify booking terms before Save &amp; Download.</span>':'')+
+   (pendingBooking?'<span class="muted">Workbook placements still require booking verification.</span>':'')+
    action('pdf','Preview',false,'btn')+action('official','Save &amp; Download',dirty,'primary')+
    (m.issues.length?action('history',historyLabel):'')+'</div>';
  bar.onclick=e=>{

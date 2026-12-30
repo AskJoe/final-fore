@@ -340,10 +340,15 @@ export function orderTotal(document: OrderDocument) {
 export function clientContentProblems(document:OrderDocument) {
   const problems:string[]=[];
   if(!document.clientName.trim())problems.push('Enter the client name.');
+  if(!document.terms.trim())problems.push('Enter payment terms in Order details.');
   if(!document.lines.length)problems.push('Add at least one placement.');
   document.lines.forEach((line,index)=>{
     const name=[line.station,line.program].filter(Boolean).join(' · ')||'Line '+(index+1);
-    if(line.source?.id.startsWith('workbook-draft:')||isWorkbookDigitalPlan(line))problems.push(name+' needs verified booking terms.');
+    // Client copies retain reviewed worksheet pricing and its original booking status.
+    // A planning allocation alone is insufficient even for a client copy.
+    if(isWorkbookDigitalPlan(line))problems.push(name+' needs verified booking terms before issuing.');
+    if(line.source?.id.startsWith('workbook-draft:')&&(!line.workbook?.terms.trim()||!line.source.locator))
+      problems.push(name+' needs worksheet pricing terms and a source row.');
     if(!line.program&&!line.station)problems.push(name+' needs a station or placement name.');
     if(!(line.start||document.start)||!(line.end||document.end))problems.push(name+' needs flight dates.');
     if(orderLineAmount(line)===null)problems.push(name+' needs a price or a no-charge designation.');
@@ -355,6 +360,11 @@ export function validateOrderForIssue(document: OrderDocument, clientOrder = fal
   check(!!document.number && !!document.date && !!document.clientName && (clientOrder || !!document.vendor),
     clientOrder ? 'Enter an order number, order date, and client before finalizing.' :
       'Enter an order number, order date, client, and vendor before finalizing.');
+  if(clientOrder){
+    const problems=clientContentProblems(document);
+    check(!problems.length,problems.join(' '));
+    return;
+  }
   check(!!document.buyer && /^\S+@\S+\.\S+$/.test(document.buyerEmail) && !!document.billing && !!document.terms,
     'Enter buyer and billing contacts and the order terms before finalizing.');
   check(document.lines.length > 0, 'Add at least one placement before finalizing.');

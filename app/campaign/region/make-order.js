@@ -73,6 +73,8 @@ function mountOrder(m){
  const locked=orderLocked(m);
  const editor={zoom:orderZoom,proposal:false,draft:!locked},market=m?.title||'';
  const data={order:{...m?.header,...m?.changes,number:m?orderNumber(m):''},campaign:m||{}};
+ const issuedAt=locked&&m.issues.find(i=>i.id===m.issueId)?.at;
+ if(issuedAt&&!data.order.date)data.order.date=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York'}).format(new Date(issuedAt));
  /*WORKBOOK_VIEWER*/
  const panel=$('#orderEditor');
  const empty=$('#orderEmpty');

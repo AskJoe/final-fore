@@ -8,7 +8,7 @@ import { OrderAssistantChanges } from './OrderAssistantChanges';
 import { useDraftSync } from './useDraftSync';
 import { useOrderResearchState,assistantRequest } from './useOrderResearchState';
 import { isMarketOrder } from '@/lib/orders/market-order';
-import {clientVersionNumber,missingClientFields,numberParts,proposedNumber} from '@/lib/orders/client-version';
+import {clientVersionNumber,numberParts,proposedNumber} from '@/lib/orders/client-version';
 import {clientContentProblems} from '@/lib/orders/store';
 import { parseEditorValue, type EditorValueType } from '@/lib/orders/editor-values';
 import { orderPdfMarkup } from '@/lib/orders/print-markup';
@@ -740,7 +740,6 @@ export function OrderEditor({ selection, client, markets, canEdit, busy, fromCal
     return { ...current, [key]: value };
   });
   const suggested=marketOrder && order ? proposedNumber(order) : null;
-  const [missing,setMissing]=useState<string[]>([]);
   const problems=confirmation==='finalize'&&suggested?clientContentProblems(document):[];
   async function applyNumber(value:string){
     const number=!order?.issues.length && /^draft-/i.test(document.number)?'DRAFT-'+value:value;
@@ -855,7 +854,7 @@ export function OrderEditor({ selection, client, markets, canEdit, busy, fromCal
       {marketOrder && order && issue && <a className="ow-link" href={ordersUrl({view:'saved-pdf',id:order.id,revision:String(order.revision)})}
         download={issue.number+'-preview.pdf'}>Preview</a>}
       {marketOrder && order && canEdit && <button type="button" className="ow-primary" disabled={busy || dirty || (!issue&&readOnly)}
-        onClick={() => {setMissing(missingClientFields({...document,...suggested}));confirm('finalize')}}>Save &amp; Download</button>}
+        onClick={() => confirm('finalize')}>Save &amp; Download</button>}
       {!marketOrder && order && canEdit && !issue && <>
         {broadcast && <button type="button" className="ow-link" disabled={busy || dirty || readOnly}
           onClick={() => confirm('send')}>Send order</button>}
@@ -904,12 +903,11 @@ export function OrderEditor({ selection, client, markets, canEdit, busy, fromCal
       mutate={mutate} onUpdate={onUpdate} onClose={() => setSend(null)}
       onDownload={broadcast && send === 'send' ? onDownload : undefined} />}
     {confirmation==='finalize' && suggested ? <OrdersDialog title="Save &amp; Download" onClose={()=>confirm(null)}>
-      <form className="ow-form" onInput={event=>setMissing(missingClientFields(Object.fromEntries(new FormData(event.currentTarget))))} onSubmit={event=>{
+      <form className="ow-form" onSubmit={event=>{
         event.preventDefault();
         const values=Object.fromEntries(new FormData(event.currentTarget));
         void action({...values,version:Number(values.version),externalFirst:values.externalFirst==='on'});
       }}>
-        {!!missing.length&&<p role="status">Required before saving · {missing.join(', ')}</p>}
         {!!problems.length&&<div>Resolve before saving<ul>{problems.map((p,i)=><li key={i}>{p}</li>)}</ul></div>}
         <label>Order number<input name="base" required defaultValue={suggested.base}/></label>
         <label>Version<input name="version" type="number" readOnly={!order?.issues.length} required min="1" defaultValue={suggested.version}/></label>
@@ -918,10 +916,8 @@ export function OrderEditor({ selection, client, markets, canEdit, busy, fromCal
           if(field instanceof HTMLInputElement)field.value=event.currentTarget.checked?'2':'1';
         }}/>The first version was sent outside the app. Use V2.</label>}
         <p>Version 1 has no suffix. Later versions use -V2, -V3 and so on. Previous PDFs stay in history.</p>
-        <label>Order date<input name="date" type="date" required defaultValue={document.date}/></label>
-        {(['buyer','buyerEmail','billing','terms'] as const).map(key=><label key={key}>{headerLabels[key]}
-          <input name={key} type={key==='buyerEmail'?'email':'text'} required defaultValue={document[key]}/></label>)}
-        <button type="submit" className="ow-primary" disabled={busy||!!missing.length||!!problems.length}>Save &amp; Download</button>
+        {document.lines.some(line=>line.source?.id.startsWith('workbook-draft:'))&&<p>Workbook placements still require booking verification.</p>}
+        <button type="submit" className="ow-primary" disabled={busy||!!problems.length}>Save &amp; Download</button>
       </form>
     </OrdersDialog> : confirmation && <OrdersDialog title={confirmation === 'send' ? 'Send order' : confirmation === 'finalize' ? 'Finalize order'
       : confirmation === 'revision' ? 'Create revision' : 'Restore revision'} onClose={() => confirm(null)}>

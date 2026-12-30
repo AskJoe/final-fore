@@ -43,12 +43,6 @@ export function proposedNumber(order:ClientOrder) {
   return {base,version};
 }
 
-export function missingClientFields(fields:Record<string,unknown>) {
-  const labels={base:'Order number',date:'Order date',buyer:'Buyer',buyerEmail:'Buyer email',billing:'Billing contact',terms:'Terms'};
-  const missing=Object.entries(labels).filter(([key])=>!String(fields[key]??'').trim()).map(([,label])=>label);
-  if(fields.buyerEmail && !/^\S+@\S+\.\S+$/.test(String(fields.buyerEmail).trim()))missing.push('Valid buyer email');
-  return missing;
-}
 
 export function clientPdfFilename(number:string) {
   return number.replace(/[^a-z0-9._-]+/gi,'-')+'.pdf';
