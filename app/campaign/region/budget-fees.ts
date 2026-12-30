@@ -9,15 +9,17 @@ import {orderView,type Campaign} from './data';
 export function projectBudgetFees(document:OrderDocument) {
  let count=0,oldFee=0,newFee=0;
  const lines=document.lines.map(line=>{
-  if(line.media!=='Digital'||line.noCharge||line.feeBasisPoints!==1500||line.feeBasis==='client-budget')return line;
+  if(line.media!=='Digital'||line.noCharge||line.feeBasisPoints!==1500||line.feeBasis!=='client-budget')return line;
   const {due,fee}=orderLineCharges(line);
   check(due!==null&&due>0&&fee!==null,'Price the existing digital placement before converting its fee.');
-  const split=splitInclusiveBudget(due,line.feeBasisPoints,'client-budget');
+  // Split the fixed total at full precision so rounding never changes a placement budget.
+  const split=splitInclusiveBudget(due,line.feeBasisPoints);
   // Retain contracted delivery on other placements. The approved in-house buys have fixed net CPMs.
   const cpm=line.station==='In-house'?(line.program==='YouTube Video'?500:
    line.program==='YouTube TV - Live Sports'?5500:null):null;
-  const next={...line,amount:split.base,inclusiveCapCents:due,feeBasis:'client-budget' as const,
+  const next={...line,amount:split.base,inclusiveCapCents:due,
    impressions:cpm===null?line.impressions:Math.round(split.base*1000/cpm)};
+  delete next.feeBasis;
   check(orderLineCharges(next).due===due,'The fee conversion must preserve the placement budget.');
   count++;oldFee+=fee;newFee+=split.fee;
   return {...next,calculatedCpm:calculatedOrderCpm(next)};

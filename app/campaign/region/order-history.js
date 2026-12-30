@@ -97,13 +97,13 @@ async function reviewCampaignFees(button){
  try{
   const reviewed=await sendRequest('/campaign/region?'+new URLSearchParams({campaignId:boot.id,feeReview:1}));
   if(!button.isConnected)return;
-  if(!reviewed.length)return message('The saved campaign fees already use 15% of the client budget.');
+  if(!reviewed.length)return message('No 15% fees need conversion to net media.');
   const locked=reviewed.filter(m=>m.locked);
   const count=reviewed.reduce((n,m)=>n+m.count,0);
   const fee=reviewed.reduce((n,m)=>n+m.newFee,0);
   const rows=reviewed.map(m=>'<li>'+esc(m.title)+' · '+m.count+' · '+money(m.oldFee)+' → '+money(m.newFee)+'</li>').join('');
-  dialog('Review 15% fees on the client budget',
-   '<p>'+count+' existing fee lines in '+reviewed.length+' markets. Placement and order totals stay the same.</p>'+
+  dialog('Review 15% fees on net media',
+   '<p>'+count+' existing fee lines in '+reviewed.length+' markets. Placement and order totals stay the same. Net media equals the line total divided by 1.15. YouTube impressions use the revised net media.</p>'+
    '<p><strong>Revised fees '+money(fee)+'</strong></p>'+
    '<details><summary>Fees by market</summary><ul>'+rows+'</ul></details>'+
    (locked.length?'<p>Issued orders need a draft revision before fees can change.</p>':'')+
@@ -141,7 +141,7 @@ async function saveCampaignFees(reviewed){
   orderWorking=false;app.inert=false;
   modal.removeEventListener('cancel',preventClose);modal.close();
   jumpTo(focusMarket);
-  message('Saved budget-based fees in '+saved+' of '+reviewed.length+' markets.'+(failed?' '+failed:''));
+  message('Saved fees on net media in '+saved+' of '+reviewed.length+' markets.'+(failed?' '+failed:''));
  }
 }
 function orderControls(m){
