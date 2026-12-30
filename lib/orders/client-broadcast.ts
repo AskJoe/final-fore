@@ -82,6 +82,12 @@ function titleCase(show:string,call:string){
   });
 }
 
+// Keep the periods in the stored copy. A trailing period before a dash
+// otherwise makes a full range such as 11 a.m.–1 p.m. look like one time.
+function clientTime(days:string,...slots:string[]){
+  return orderTime(days,...slots.map(s=>s.replace(/(\d\s*[ap])\.?m\./gi,'$1m')));
+}
+
 export function clientBroadcast(line:Line,doc:PrintOrder){
   const year=Number((line.start||doc.start).slice(0,4));
   const radio=line.media==='Radio';
@@ -92,18 +98,20 @@ export function clientBroadcast(line:Line,doc:PrintOrder){
     return typeof value==='string'?value.trim():'';
   };
   const genre=radio?fact(/^(?:genre|station format)$/i)||extra.join(' '):'';
-  const program=radio?line.program:placementLabel({...line,station,media:'TV'},year);
+  // A preview may already contain the internal label from the planning grid.
+  const program=(radio?line.program:placementLabel({...line,station,media:'TV'},year,'client'))
+    .replace(/\s*·\s*Title unverified\s*$/i,'');
   const [name,...parts]=program.split(/\s+·\s+/);
   const submitted=fact(/^(?:show|program)(?: name| title)?$/i);
   const slot=fact(/^(?:schedule|daypart)$/i);
-  const {days,start,end}=orderTime(line.days,line.days,...parts,program,slot);
+  const {days,start,end}=clientTime(line.days,line.days,...parts,program,slot);
   const flight=schedule(line,doc,days);
   const labels=days.map(i=>shortDays[i]).join('/');
   const run=labels==='M/Tu/W/Th/F'?'M-F':labels==='M/Tu/W/Th/F/Sa/Su'?'M-Su':labels||line.days;
   const day=days.length===1?dayNames[days[0]]:run;
   const time=start==null?'':end==null?clock(start):
     clock(start,Math.floor(start/720)!==Math.floor(end/720))+'–'+clock(end);
-  const detail=parts.filter(p=>orderTime(line.days,p).start==null && p!==line.days &&
+  const detail=parts.filter(p=>clientTime(line.days,p).start==null && p!==line.days &&
     !(flight.note && /^(?:Weekly \d+ *\/|Weeks? \d|Skip \w+ \d)/i.test(p)));
   let title=name;
   if(radio && parts.length>=2 && (name===genre||name==='Radio'))title=detail.shift()||name;
@@ -121,7 +129,7 @@ export function clientBroadcast(line:Line,doc:PrintOrder){
       (all,prefix,h,m)=>Number(h)===(Math.floor(start/60)%12||12)&&Number(m||0)===start%60?
         prefix+' '+clock(start).replace(/([AP])$/,' $1M'):all);
   }
-  if(radio && time && orderTime(line.days,title).start==null){
+  if(radio && time && clientTime(line.days,title).start==null){
     title=[titleCase(title,call.split('-')[0]),time].filter(Boolean).join(' · ');
   }
   let daily='';

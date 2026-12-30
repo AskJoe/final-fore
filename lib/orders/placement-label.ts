@@ -2,7 +2,7 @@ import type { OrderLine } from './store';
 
 // Reviewed 2027 station submissions for legacy daypart-only drafts.
 // Exact market, call sign, saved daypart and run days. No rate or schedule overrides.
-const reviewed = new Map<string,string>();
+const reviewed = new Map<string,{title:string;flag:string}>();
 const affiliations = new Map<string,Set<string>>();
 function key(...parts:string[]) { return JSON.stringify(parts); }
 for (const [market, station, program, days, title, flag] of [
@@ -113,7 +113,7 @@ for (const [market, station, program, days, title, flag] of [
   ["epic3-springfield-ozarks","KYTV-NBC","SA 7-8A","SA","Saturday Ozarks Today · SA 7-8A",""],
   ["epic3-springfield-ozarks","KYTV-NBC","SU 7-8A","SU","Sunday Ozarks Today · SU 7-8A",""]
 ]) {
-  reviewed.set(key(market,station,program,days),flag ? title+' · '+flag : title);
+  reviewed.set(key(market,station,program,days),{title,flag});
   const call = station.match(/^([A-Z]{3,5})-(ABC|NBC|CBS|FOX|CW)$/)?.[1];
   if (call) {
     const id=key(market,call);
@@ -131,11 +131,11 @@ export function clientStation(market:string,station:string,year:number) {
 type Placement = Pick<OrderLine,'marketId'|'station'|'media'|'program'|'days'|'source'>;
 
 // Display only. Focusing a field must never rewrite a saved or issued buy.
-export function placementLabel(line: Placement, year: number) {
+export function placementLabel(line: Placement, year: number, audience:'internal'|'client'='internal') {
   const {marketId,station,program,days}=line;
   if (line.media!=='TV' || year!==2027 || !program) return program;
   const match=reviewed.get(key(marketId,station,program,days));
-  if (match) return match;
+  if (match) return audience==='internal' && match.flag ? match.title+' · '+match.flag : match.title;
   const facts=line.source?.facts;
   const submitted=facts?.find(f=>f.label==='Program')?.value;
   const schedule=facts?.find(f=>f.label==='Schedule')?.value;

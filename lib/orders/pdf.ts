@@ -8,7 +8,7 @@ import { withRadioGenre } from './radio-display';
 
 export { orderPdfMarkup } from './print-markup';
 
-export const ORDER_PDF_VERSION = 'ffm-media-order-v11';
+export const ORDER_PDF_VERSION = 'ffm-media-order-v12';
 
 let rendering = false;
 export async function renderOrderPdf(doc: PrintOrder, markets: Readonly<Record<string, string>>, clientOrder = false, draft = false, draftLabel?:string) {
