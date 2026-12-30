@@ -1,6 +1,7 @@
 import {check} from '../domain/types';
 import type {OrderLine} from './store';
 import {splitInclusiveBudget} from './metrics';
+import {youtubeLiveSports2027} from './dates';
 
 // Campaign workbook, Kansas City!B31:S31. This allocation belongs to the
 // schedule's draft picker and never becomes a negotiated or verified quote.
@@ -13,8 +14,7 @@ const placement: OrderLine = {
   program: 'YouTube TV',
   format: 'Live sports · ZIP-targeted CTV',
   days: 'M-SU',
-  start: '2027-03-16',
-  end: '2027-04-03',
+  ...youtubeLiveSports2027,
   rate: null,
   quantity: null,
   amount: 695652,
@@ -59,7 +59,7 @@ const products = {
   "Streaming radio":{vendor:"iHeart",format:"Streaming audio",cpm:1600,feeBasisPoints:null,days:"M-Su",start:"2027-03-08",end:"2027-05-02"},
   "Premium CTV":{vendor:"MNTN",format:"Premium connected TV",cpm:5800,feeBasisPoints:1500,days:"M-Su",start:"2027-03-08",end:"2027-05-30"},
   "YouTube Video":{vendor:"iHeart",format:"In-stream / in-feed / Shorts",cpm:1400,feeBasisPoints:null,days:"M-Su",start:"2027-03-08",end:"2027-05-30"},
-  "YouTube TV":{vendor:"Jellyfish",format:":15 / :30 reserved sports",cpm:5500,feeBasisPoints:1500,days:"Event dates",start:"2027-03-16",end:"2027-04-03"},
+  "YouTube TV":{vendor:"Jellyfish",format:":15 / :30 reserved sports",cpm:5500,feeBasisPoints:1500,days:"Event dates",...youtubeLiveSports2027},
   "ESPN Pushdown Display":{vendor:"ESPN",format:"Expandable web display",cpm:360,feeBasisPoints:1500,days:"M-Su",start:"2027-03-08",end:"2027-05-30"},
   "ESPN In-App":{vendor:"ESPN",format:"In-app banner / rectangle",cpm:360,feeBasisPoints:1500,days:"M-Su",start:"2027-03-08",end:"2027-05-30"},
 };

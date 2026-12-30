@@ -2,6 +2,7 @@ import {programRates} from './program-rates';
 import {clientBroadcast} from './client-broadcast';
 import type {PrintOrder} from './print-markup';
 import {orderLineCharges} from './metrics';
+import {youtubeLiveSports2027} from './dates';
 import {clientOrderPlacement} from '../../epic3/web/client-order-labels.js';
 
 type Line=PrintOrder['lines'][number];
@@ -57,7 +58,6 @@ td:first-child,th:first-child,.buy tr:not(.subtotal)>:nth-child(2){text-align:le
 .buy tr:not(.subtotal)>:nth-child(n+3){white-space:nowrap}
 .buy tr:not(.subtotal)>:nth-child(4){white-space:normal;overflow-wrap:anywhere}
 .air tr:not(.subtotal)>:nth-child(5){white-space:normal;overflow-wrap:anywhere}
-.buy:not(.air) tr:not(.subtotal)>:nth-child(4){padding-left:3.2%}
 .buy:not(.air) tr:not(.subtotal)>:nth-child(3){white-space:normal;overflow-wrap:anywhere}
 .buy:not(.air){margin-top:6pt}
 .buy:not(.air) td:nth-child(2){font-size:6.15pt}
@@ -89,7 +89,7 @@ export function topcoPrint(doc:PrintOrder,logo:string,market:string,draft:boolea
  const zipCheck=topco&&doc.start?.startsWith('2027')?'<a href="'+zip+'">Verify the 2027 ZIP codes for '+publicText(market)+'</a>':'';
  const a=doc.lines, tv=a.filter(l=>l.media==='TV'),radio=a.filter(l=>l.media==='Radio'),digital=a.filter(l=>l.media==='Digital');
  const net=digital.filter(l=>l.feeBasisPoints!=null),gross=a.filter(l=>!net.includes(l));
- const total=sum(a), name=publicText(market), review=draft?'<small>'+esc(draftLabel??'Draft for client review')+'</small>':'';
+ const total=sum(a), name=publicText(market), review=draft&&draftLabel?'<small>'+esc(draftLabel)+'</small>':'';
  const flight=(l:Line)=>date(l.start||doc.start)+'<br>'+date(l.end||doc.end);
  const today=new Date().toLocaleDateString('en-US',{timeZone:'America/New_York',year:'2-digit',month:'2-digit',day:'2-digit'});
  let html='<!doctype html><html lang="en"><head><meta charset="utf-8"><title>'+client+' | '+name+' | Client Media Order</title><style>'+css+'</style></head><body><img alt="Final Fore Media" src="'+esc(logo)+'"><h1>Client Media Order'+review+'</h1>'+
@@ -101,9 +101,7 @@ export function topcoPrint(doc:PrintOrder,logo:string,market:string,draft:boolea
  for(const lines of [radio,tv]){
   if(!lines.length)continue;
   const isTV=lines===tv,kind=isTV?'TV':'Radio';
-  const weeks=lines[0].weeks;
-  const duration=!isTV&&weeks&&lines.every(l=>l.weeks===weeks)?' · '+weeks+(weeks===1?' week':' weeks'):'';
-  html+='<h2 data-media="'+kind+'">Broadcast '+kind+duration+'</h2><h3>Gross</h3>';
+  html+='<h2 data-media="'+kind+'">Broadcast '+kind+'</h2><h3>Gross</h3>';
   const widths=[10.6,19.6,6.8,4.6,6.8,4,13.6,4.4,6.2,5.1,9.5,8.8];
   let previousStation='';
   html+=table(widths,[isTV?'Station':'Station/genre','Program / time',':30 rate','Run<br>days','Spots<br>/ wk','Sched.<br>wks','Start / end','Total<br>spots','CPM','Aud.<br>(000s)','Total $','TOTAL IMPs'],lines.map(l=>{
@@ -131,24 +129,35 @@ export function topcoPrint(doc:PrintOrder,logo:string,market:string,draft:boolea
  for(const lines of [digital.filter(l=>gross.includes(l)),net]){
   if(!lines.length)continue;
   const charged=lines===net,label=charged?'Net':'Gross';
-  html+='<h3>'+label+'</h3>'+table([15,19.1,10.4,8.6,12.3,8.4,7.5,9.2,9.5],['Placement','Format','Run days','Wks','Start / end','Media','Fee','Total $','TOTAL IMPs'],lines.map(l=>{
+  html+='<h3>'+label+'</h3>'+table([15,19.1,13.6,5.4,12.3,8.4,7.5,9.2,9.5],['Placement','Format','Run days','Wks','Start / end','Media','Fee','Total $','TOTAL IMPs'],lines.map(l=>{
    const product=clientOrderPlacement(l.program,l.station);
+   const start=l.start||doc.start,end=l.end||doc.end;
+   let runDays=esc(l.days);
+   if(product.startsWith('YouTube TV')&&/^event dates$/i.test(l.days.trim())){
+    // Older orders can cover the whole campaign, even for a three-week event.
+    const event=youtubeLiveSports2027;
+    if(start&&start<=event.start&&end>=event.end)runDays=date(event.start)+' - '+date(event.end);
+    else if(start&&end)runDays=date(start)+' - '+date(end);
+   }
    const display=/^Display$/i.test(product);
    const sizes=display&&/300[×x]250.*160[×x]600.*728[×x]90.*320[×x]50/.test(l.format);
    const format=sizes?'Ad Sizes: 300×250, 160×600,<br>728×90, 320×50':
     product==='YouTube Video'&&/^In-stream\s*[/,]/i.test(l.format)?'In-stream, in-feed + Shorts':publicText(l.format.replace(' (confirm)',' (proposed)'));
-   const weeks=Math.ceil(((Date.parse(l.end||doc.end)-Date.parse(l.start||doc.start))/86400000+1)/7);
+   const weeks=Math.ceil(((Date.parse(end)-Date.parse(start))/86400000+1)/7);
    const c=orderLineCharges(l);
-   return row(['<strong>'+publicText(product)+'</strong>',format+(display&&topco?'<br>Prospecting 80%, Retargeting 20%':''),esc(l.days),!weeks?'—':weeks,flight(l),money(c.media),charged?'<span title="Management fee '+((l.feeBasisPoints??0)/100)+'%">'+money(c.fee)+'</span>':money(c.fee),money(c.due),count(l.impressions)],product.startsWith('YouTube TV')?'youtube':'');
+   return row(['<strong>'+publicText(product)+'</strong>',format+(display&&topco?'<br>Prospecting 80%, Retargeting 20%':''),runDays,!weeks?'—':weeks,flight(l),money(c.media),charged?'<span title="Management fee '+((l.feeBasisPoints??0)/100)+'%">'+money(c.fee)+'</span>':money(c.fee),money(c.due),count(l.impressions)],product.startsWith('YouTube TV')?'youtube':'');
   }).join('')+subtotal(lines,9,label.toUpperCase()+' DIGITAL TOTAL'),'buy');
  }
  if(digital.length)html+='</section>';
- const media=sum(a,'media');
+ const allocation=[tv,radio,digital,a].map((lines,i)=>{
+  const due=sum(lines);
+  return row([['TV','Radio','Digital','Total'][i],money(due),(total?100*due/total:0).toFixed(2)+'%']);
+ }).join('');
  const terms="Please sign and date below. By signing the FFM Media Order, the Client's (Advertiser's) Representative is acting on behalf of the Client (Advertiser), and signifies the Client's (Advertiser's) knowledge and acceptance of the FFM Media Order. This signature authorizes the ad placements conducted by FFM with Media Vendors on behalf of the Client (Advertiser), and Client (Advertiser) agrees to payment terms of the FFM Media Order.";
  html+='<footer>'+table([30,17,16,18,19],['Summary','Media','Mgmt fee','Total','TOTAL IMPs'],[gross,net,a].map((b,i)=>row([['Gross total','Net total','Combined total'][i],money(sum(b,'media')),money(sum(b,'fee')),money(sum(b)),imp(b)],i===2?'accent':'')).join(''),'summary')+
  '<div class="due"><span>'+money(total)+'</span>'+(topco?'TOPCO TOTAL DUE':'TOTAL DUE')+'</div><div class="lower"><div>'+
  (zipCheck?zipCheck+'<p>I confirm the service ZIP codes for this market are correct. Initials ______________</p>':'')+'</div>'+
- table([46,31,23],[],[tv,radio,digital,a].map((b,i)=>row([['TV','Radio','Digital','Media'][i],money(sum(b,'media')),(media?100*sum(b,'media')/media:0).toFixed(2)+'%'])).join(''),'split')+
+ table([46,31,23],[],allocation,'split')+
  '</div><p class="legal">'+(draft&&draftLabel?'Please review the proposed placements and budget. Final Fore Media will provide the final order for signature after review.':terms)+'</p>'+
  '<div class="sign"><div>'+(draft?'Signature on final order':'Signature')+'</div><div>Date</div></div></footer>';
  return html+'</body></html>';

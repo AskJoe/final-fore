@@ -70,8 +70,44 @@ test('draft and final group consecutive stations only, preserve data, escape tit
     assert.equal(html.match(/KCRG-ABC/g)?.length,2);
     assert.doesNotMatch(html,/Var\.|Weekly 1 \/|Broadcast Radio|Digital buys|<script>/);
     assert.match(html,/\$1,480\.00/);
-    assert.equal(html.includes('Draft for client review'),draft);
+    assert.doesNotMatch(html,/Draft for client review/);
+    assert.ok(html.includes(draft?'<b>REVIEW DATE</b>':'<b>ORDER DATE</b>'));
     assert.ok(html.includes('<p class="legal">'+orderTemplate.acceptance+'</p>'));
   }
   assert.deepEqual(doc,original);
+});
+
+test('client preview and final order show scheduled weeks only on rows and allocate the full amount due',()=>{
+  const radio=broadcast('4 4 4 4 4',{media:'Radio',station:'KLBJ-AM',program:'Midday',days:'Tu/Th',weeks:5,rate:31000});
+  const sports:Line={...flight,id:'sports',marketId,media:'Digital',station:'Jellyfish',program:'YouTube TV - Live Sports',
+    days:'Event dates',format:':15 / :30 spots',start:'2027-03-16',end:'2027-04-03',rate:null,quantity:null,
+    amount:2256524,feeBasisPoints:1500,impressions:410277,noCharge:false,notes:''};
+  const doc={...order,lines:[radio,broadcast('1',{id:'tv',rate:1765000}),
+    {...sports,id:'display',program:'Display',days:'M-Su',amount:4919997,feeBasisPoints:null},sports]};
+  const original=structuredClone(doc);
+  for(const draft of [true,false]){
+    const html=orderPdfMarkup(doc,'',{},draft,true);
+    assert.match(html,/<h2 data-media="Radio">Broadcast Radio<\/h2>/);
+    assert.ok(html.includes('<td>4</td><td>5</td>'));
+    assert.ok(html.includes('<td>03/16/27 - 04/03/27</td><td>3</td><td>03/16/27<br>04/03/27</td>'));
+    assert.doesNotMatch(html,/Event dates/);
+    assert.ok(html.includes('<td>Combined total</td><td>$95,615.21</td><td>$3,384.79</td><td>$99,000.00</td>'));
+    const split=html.split('<table class="split">')[1].split('</table>')[0];
+    for(const cells of [['TV','$17,650.00','17.83%'],['Radio','$6,200.00','6.26%'],
+      ['Digital','$75,150.00','75.91%'],['Total','$99,000.00','100.00%']]){
+      assert.ok(split.includes('<td>'+cells.join('</td><td>')+'</td>'),cells.join(' '));
+    }
+  }
+  assert.deepEqual(doc,original);
+  const inherited=orderPdfMarkup({...order,lines:[{...sports,start:'',end:''}]},'',{},true,true);
+  assert.ok(inherited.includes('<td>03/16/27 - 04/03/27</td>'));
+});
+
+test('proposal labels survive and event ranges follow the YouTube TV placement only',()=>{
+  const line=broadcast('1',{media:'Digital',program:'YouTube TV',days:'Event dates',start:'2028-02-01',end:'2028-02-11',noCharge:true});
+  const html=orderPdfMarkup({...order,lines:[line,{...line,id:'other',program:'YouTube Video'}]},'',{},true,true,'Frankie’s Proposed Order');
+  assert.ok(html.includes('<small>Frankie’s Proposed Order</small>'));
+  assert.ok(html.includes('<td>02/01/28 - 02/11/28</td>'));
+  assert.equal(html.match(/<td>Event dates<\/td>/g)?.length,1);
+  assert.ok(html.includes('<td>Total</td><td>$0.00</td><td>0.00%</td>'));
 });

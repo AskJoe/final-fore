@@ -1,3 +1,5 @@
+export const youtubeLiveSports2027 = {start:'2027-03-16', end:'2027-04-03'} as const;
+
 export function validOrderDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(value + 'T00:00:00Z');
