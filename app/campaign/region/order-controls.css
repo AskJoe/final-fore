@@ -1,7 +1,13 @@
-/* Editing actions live in the page margin and never change row height. */
+/* These controls belong to the editable preview's shadow root. */
+@media screen{
+ h2[data-media]{display:flex;align-items:baseline;gap:10px}
+ .lineAdd{margin-left:auto;flex:none;color:#087345;font:600 12px/1.3 Arial,sans-serif;text-transform:none;white-space:nowrap;text-decoration:underline;text-underline-offset:2px}
+ .lineAdd:hover{color:#04472a;text-decoration-thickness:2px}
+ .emptySection{padding:4pt 0;border-block:1px solid #ddd}
+}
 .buy td:last-child{position:relative}
 .lineRemove{position:absolute;left:calc(100% + 5px);top:50%;transform:translateY(-50%);padding:2px 5px;color:#bd1e27;font:600 16px/1 Arial;text-decoration:none;opacity:0}
 tr:hover .lineRemove,tr:focus-within .lineRemove,.lineRemove:hover{opacity:1}
 @media(hover:none){.lineRemove{opacity:1}}
 .editingLine td{background:#eaf4ff}
-@media print{.lineRemove{display:none}.editingLine td{background:none}}
+@media print{.lineAdd,.emptySection,.lineRemove{display:none}.editingLine td{background:none}}

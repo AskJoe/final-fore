@@ -1,6 +1,5 @@
 .makeOrder #orderScroller{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;background:white}
-#orderAdd:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;padding:6px 10px;font-size:12px;border-bottom:1px solid var(--line);background:#fafbfd}
-#orderAdd .lineAdd{color:var(--green);font-weight:600;text-decoration:underline;text-underline-offset:2px}
+@media print{#orderEmpty .lineAdd{display:none}}
 .makeOrder #orderEmpty{text-align:center;padding:20px;color:var(--sub)}
 .makeOrder #zoomFit[aria-pressed=true]{background:white;color:var(--navy)}
 .makeOrder .orderHead{padding-inline:7px}

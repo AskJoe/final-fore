@@ -1,7 +1,6 @@
 // The workbook owns the client document. Only adapt the regional schedule to its PrintOrder input.
 const previewPane=`<section class="pane" id="orders" aria-label="Media order preview">
  <div class="orderHead"><strong id="orderTitle">Media Order</strong>/*ZOOM*/</div>
- <div id="orderAdd" hidden></div>
  <div id="orderEditor" hidden></div>
  /*DOCUMENT*/
 </section></div><div class="foot"><a id="backSchedule" href="#">Make schedule</a><span id="sum"></span><strong id="orderProgress" role="status"></strong></div>`;
@@ -78,13 +77,26 @@ function mountOrder(m){
  const panel=$('#orderEditor');
  const empty=$('#orderEmpty');
  const groups=['Radio','TV','Digital'];
- const addLink=(t,label='+ Add line')=>'<a href="#modal" aria-haspopup="dialog" class="lineAdd" data-insert="'+t+'" aria-label="Add '+channelName[t]+' line">'+label+'</a>';
+ const addLink=t=>'<a href="#modal" aria-haspopup="dialog" class="lineAdd" data-insert="'+t+'" aria-label="Add '+channelName[t]+' line">+ Add line</a>';
  function decorate(){
   const sheet=orderRoot.querySelector('.order-sheet');
   if(!sheet||sheet.dataset.editable)return;
   sheet.dataset.editable='true';
   if(locked)return;
-  // Keep editing actions out of the printed columns and omit unused sections.
+  // Decorate the editable preview only. Missing media still need an entry point.
+  for(const t of groups){
+   let heading=sheet.querySelector('h2[data-media="'+t+'"]');
+   if(!heading){
+    heading=document.createElement('h2');
+    heading.dataset.media=t;
+    heading.className='emptySection';
+    heading.textContent=t==='Digital'?'Digital buys':'Broadcast '+t;
+    const next=t==='Radio'&&sheet.querySelector('h2[data-media="TV"]');
+    const before=next||(t!=='Digital'&&sheet.querySelector('section.next'))||sheet.querySelector('footer');
+    before.before(heading);
+   }
+   heading.insertAdjacentHTML('beforeend',addLink(t));
+  }
   // Match the workbook's printed order, including separate gross and net digital tables.
   const printed=groups.flatMap(t=>orderLines.filter(l=>l.media===t)
    .sort((a,b)=>Number(a.feeBasisPoints!=null)-Number(b.feeBasisPoints!=null)));
@@ -115,9 +127,6 @@ function mountOrder(m){
   orderLines=rs.map(clientLine);
   orderActions=locked?new Map():new Map(orderLines.flatMap((l,i)=>fixed(rs[i])?[]:[[l.id,{rate:i,spots:i,target:null}]]));
   drawOrder();
-  const add=$('#orderAdd');
-  add.hidden=locked||!orderLines.length;
-  if(!add.hidden)add.innerHTML='Add line '+groups.map(t=>addLink(t,channelName[t])).join('');
   if(orderLines.length)decorate();
   else{
    orderRoot.replaceChildren();
@@ -195,7 +204,6 @@ function mountOrder(m){
  }
  orderRoot.addEventListener('click',handleClick,{signal});
  empty.addEventListener('click',handleClick,{signal});
- $('#orderAdd').addEventListener('click',handleClick,{signal});
  panel.addEventListener('click',event=>{
   if(event.target.closest('[data-act=editOrderRate]'))editLine(byId.get(panel.dataset.item),'rate');
  },{signal});
