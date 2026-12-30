@@ -8,7 +8,7 @@ function startWorkbook(){
  for(const m of markets)m.changes={};
  window.addEventListener('hashchange',render);
  window.addEventListener('beforeunload',event=>{
-  if(saveJobs.size||markets.some(m=>orderDirty(m))){event.preventDefault();event.returnValue=true}
+  if(orderWorking||saveJobs.size||markets.some(m=>orderDirty(m))){event.preventDefault();event.returnValue=true}
  });
  render();
 }
@@ -89,6 +89,60 @@ function confirmDigitalTerms(m,terms){
   if(orderLocked(m)||orderDirty(m)||saveJobs.has(scheduleKey(m)))return;
   void performOrder(m,'digitalTerms',null,terms);
  };
+}
+const pendingOrderEdits=()=>orderWorking||saveJobs.size||markets.some(m=>orderDirty(m));
+async function reviewCampaignFees(button){
+ if(pendingOrderEdits())return message('Save any order edits before reviewing campaign fees.');
+ button.disabled=true;
+ try{
+  const reviewed=await sendRequest('/campaign/region?'+new URLSearchParams({campaignId:boot.id,feeReview:1}));
+  if(!button.isConnected)return;
+  if(!reviewed.length)return message('The saved campaign fees already use 15% of the client budget.');
+  const locked=reviewed.filter(m=>m.locked);
+  const count=reviewed.reduce((n,m)=>n+m.count,0);
+  const fee=reviewed.reduce((n,m)=>n+m.newFee,0);
+  const rows=reviewed.map(m=>'<li>'+esc(m.title)+' · '+m.count+' · '+money(m.oldFee)+' → '+money(m.newFee)+'</li>').join('');
+  dialog('Review 15% fees on the client budget',
+   '<p>'+count+' existing fee lines in '+reviewed.length+' markets. Placement and order totals stay the same.</p>'+
+   '<p><strong>Revised fees '+money(fee)+'</strong></p>'+
+   '<details><summary>Fees by market</summary><ul>'+rows+'</ul></details>'+
+   (locked.length?'<p>Issued orders need a draft revision before fees can change.</p>':'')+
+   '<p id="campaignFeeProgress" role="status"></p><div class="bar">'+
+   '<button type="button" data-act="cancel">Cancel</button>'+
+   '<button type="button" class="primary" id="applyCampaignFees" '+(locked.length?'disabled':'')+'>Apply and save fees</button></div>');
+  $('#applyCampaignFees').onclick=()=>void saveCampaignFees(reviewed);
+ }catch(error){message(error.message)}
+ finally{button.disabled=false}
+}
+async function saveCampaignFees(reviewed){
+ if(pendingOrderEdits())return message('Save any order edits before applying campaign fees.');
+ orderWorking=true;app.inert=true;
+ const preventClose=event=>event.preventDefault();
+ modal.addEventListener('cancel',preventClose);
+ for(const button of modal.querySelectorAll('button'))button.disabled=true;
+ let saved=0,failed='';
+ try{
+  for(let i=0;i<reviewed.length&&!failed;i+=2){
+   $('#campaignFeeProgress').textContent='Saved '+saved+' of '+reviewed.length+' markets…';
+   const batch=reviewed.slice(i,i+2);
+   const results=await Promise.allSettled(batch.map(m=>requestChange(m,{action:'applyBudgetFees'})));
+   for(const [index,result] of results.entries()){
+    const reviewedMarket=batch[index];
+    if(result.status==='rejected'){
+     failed=reviewedMarket.title+' · '+result.reason.message;
+     continue;
+    }
+    const local=markets.find(m=>m.id===reviewedMarket.id);
+    if(local?.ready)applySaved(local,result.value);
+    saved++;
+   }
+  }
+ }finally{
+  orderWorking=false;app.inert=false;
+  modal.removeEventListener('cancel',preventClose);modal.close();
+  jumpTo(focusMarket);
+  message('Saved budget-based fees in '+saved+' of '+reviewed.length+' markets.'+(failed?' '+failed:''));
+ }
 }
 function orderControls(m){
  const bar=$('#orderControls');

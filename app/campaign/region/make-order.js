@@ -25,8 +25,8 @@ function clientLine(r){
   quantity:f.spots,rate:f.rate,audience:o.audience??r.imps??null,impressions:f.imps??null,
   spotsPerWeek:line(r).edited||!r.order?(typeof f.perWeek==='number'?f.perWeek:null):o.spotsPerWeek,
   weeks:line(r).edited||!r.order?f.weekCount:o.weeks,
-  amount:d&&o.total===f.total?o.amount:bp!=null&&f.total!=null?Math.round(f.total*10000/(10000+bp)):d||fixed(r)?f.total:null,
-  feeBasisPoints:bp,inclusiveCapCents:d&&o.total===f.total?o.cap:bp!=null?f.total:null,noCharge:false,notes:'',
+  amount:d&&o.total===f.total?o.amount:bp!=null?f.net:d||fixed(r)?f.total:null,
+  feeBasisPoints:bp,feeBasis:o.feeBasis,inclusiveCapCents:d&&o.total===f.total?o.cap:bp!=null?f.total:null,noCharge:false,notes:'',
   workbook:{weekly,terms:o.terms||'',approved:{schedule:o.pattern||''}}
  };
 }

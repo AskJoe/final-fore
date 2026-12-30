@@ -12,7 +12,7 @@ type PrintLine = {
   noCharge: boolean; notes: string; feeBasisPoints?: number | null;
   spotsPerDay?: number | null; spotsPerWeek?: number | null; weeks?: number | null;
   audience?: number | null; cpm?: number | null; calculatedCpm?: number | null; reportedCpm?: number | null;
-  workbook?: OrderLine['workbook']; inclusiveCapCents?: number;
+  workbook?: OrderLine['workbook']; inclusiveCapCents?: number; feeBasis?: OrderLine['feeBasis'];
   priorFlight?: string;
   source?: OrderLine['source'];
   pendingSpots?: number;

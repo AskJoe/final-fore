@@ -35,6 +35,7 @@ export type OrderLine = {
   quantity: number | null;
   amount: number | null;
   feeBasisPoints?: number | null;
+  feeBasis?: 'client-budget';
   inclusiveCapCents?: number;
   impressions: number | null;
   noCharge: boolean;
@@ -246,8 +247,11 @@ export function cleanOrderDocument(raw: unknown, scope: { marketIds: string[]; w
     const amount = integer(line.amount, 'placement amount in cents', 100_000_000_000);
     const feeBasisPoints = integer(line.feeBasisPoints, 'management fee in basis points', 10000);
     const cap=integer(line.inclusiveCapCents,'inclusive budget in cents',100_000_000_000);
+    const feeBasis=line.feeBasis;
+    check(feeBasis===undefined||feeBasis==='client-budget'&&cap!==null&&feeBasisPoints!==null&&feeBasisPoints>0,
+      'A budget-based fee needs a client budget and fee percentage.');
     if(cap!==null) check(media==='Digital' && !line.noCharge && feeBasisPoints!==null &&
-      splitInclusiveBudget(cap,feeBasisPoints).base===amount,'Inclusive budget must agree with the net media amount and fee.');
+      splitInclusiveBudget(cap,feeBasisPoints,feeBasis).base===amount,'Inclusive budget must agree with the net media amount and fee.');
     check(feeBasisPoints === null || media === 'Digital', 'Management fees apply to Digital placements.');
     check(feeBasisPoints === null || (rate === null && quantity === null), 'Enter the net media amount for a Digital management fee.');
     const impressions = integer(line.impressions, 'placement impressions', 1_000_000_000);
@@ -305,6 +309,7 @@ export function cleanOrderDocument(raw: unknown, scope: { marketIds: string[]; w
     const placement = {
       ...fields,...(workbook&&{workbook}), media, rate, quantity, amount, impressions, noCharge: line.noCharge === true,
       ...(line.feeBasisPoints !== undefined && {feeBasisPoints}),
+      ...(feeBasis!==undefined && {feeBasis}),
       ...(cap!==null && {inclusiveCapCents:cap}),
       ...(line.priorFlight !== undefined && {priorFlight: cleanText(line.priorFlight, 'prior flight', 200)}),
       ...(line.weeks !== undefined && {weeks: weekCount(line.weeks)}),

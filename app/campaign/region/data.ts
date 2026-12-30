@@ -6,7 +6,7 @@ import type {OrderRuntime} from '@/lib/orders/runtime';
 import {verifiedDigitalResearch} from '@/lib/orders/sources';
 import type {OrderLine,RegionalOrder} from '@/lib/orders/store';
 import {verifiedInputs} from '@/lib/orders/verified-inputs';
-import {marketTitle} from '../workbook/hosted';
+import {marketTitle,pilotCampaign} from '../workbook/hosted';
 
 type Market={marketId:string;region:string;start?:string;end?:string;override?:number|null;channels?:{r3?:number};sharedBudgetMarketId?:string};
 type Plan={id:string;name:string;workflow:string;clientId:string;year:number;budget:number|null;start:string;end:string;markets:Market[];regions?:Record<string,{start:string;end:string}>};
@@ -30,7 +30,8 @@ export async function campaign(ctx:OrderRuntime,id:string|null,withOrders=false)
    start:m.start||region?.start||plan.start,end:m.end||region?.end||plan.end,
    orderId:ambiguous?null:matches[0]?.id as string|undefined,ambiguous};
  }).sort((a,b)=>a.title.localeCompare(b.title));
- return {id:plan.id,name:plan.name,clientId:plan.clientId,year:plan.year,budget:plan.budget,start:plan.start,end:plan.end,markets};
+ return {id:plan.id,name:plan.name,clientId:plan.clientId,year:plan.year,budget:plan.budget,start:plan.start,end:plan.end,markets,
+  budgetFeeReview:plan.id===pilotCampaign};
 }
 export type Campaign=Awaited<ReturnType<typeof campaign>>;
 export async function readMarket(ctx:OrderRuntime,c:Campaign,id:string){
@@ -57,7 +58,7 @@ export function placement(l:OrderLine){
     .map(({label,value})=>({label,value})),
   gross:l.feeBasisPoints==null?charges.due:null,
   net:l.feeBasisPoints!=null?charges.media:charges.due==null?null:Math.round(charges.due*85/100),
-  count:l.quantity,rate:l.rate,total:charges.due,fee:charges.fee,cap:l.inclusiveCapCents,bp:l.feeBasisPoints,amount:charges.media,
+  count:l.quantity,rate:l.rate,total:charges.due,fee:charges.fee,cap:l.inclusiveCapCents,bp:l.feeBasisPoints,feeBasis:l.feeBasis,amount:charges.media,
   imps:l.impressions,audience:l.audience??null,originalCpm:calculatedOrderCpm(l),weekly:l.workbook?.weekly,
   weeks:l.weeks,spotsPerWeek:l.spotsPerWeek,notes:l.notes||l.workbook?.internalNotes,vendor:l.workbook?.vendor,
   terms:l.workbook?.terms,pattern:l.media==='Digital'?l.format:l.workbook?.approved?.schedule,

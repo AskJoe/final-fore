@@ -2,10 +2,11 @@ import type { OrderLine } from './store';
 
 // For an explicitly fee-inclusive budget, allocate the remainder to the fee.
 // Ordinary net quotes still use orderLineCharges.
-export function splitInclusiveBudget(cap: number, bps: number) {
+export function splitInclusiveBudget(cap: number, bps: number, basis?: OrderLine['feeBasis']) {
   if (!Number.isSafeInteger(cap * 10000) || cap < 0 || !Number.isInteger(cap) ||
       !Number.isInteger(bps) || bps < 0 || bps > 10000) throw new RangeError('Invalid inclusive budget or fee');
-  const base = Math.round(cap * 10000 / (10000 + bps));
+  const base = basis === 'client-budget' ? cap - Math.round(cap * bps / 10000) :
+    Math.round(cap * 10000 / (10000 + bps));
   return {base,fee:cap-base};
 }
 
@@ -13,13 +14,13 @@ export function isBroadcastPlacement(line: Pick<OrderLine, 'media'>) {
   return line.media === 'TV' || line.media === 'Radio';
 }
 
-type PricedLine = Pick<OrderLine, 'noCharge' | 'amount' | 'rate' | 'quantity' | 'feeBasisPoints' | 'inclusiveCapCents'>;
+type PricedLine = Pick<OrderLine, 'noCharge' | 'amount' | 'rate' | 'quantity' | 'feeBasisPoints' | 'feeBasis' | 'inclusiveCapCents'>;
 
 export function orderLineCharges(line: PricedLine) {
   const media = line.noCharge ? 0 : line.amount ??
     (line.rate != null && line.quantity != null ? line.rate * line.quantity : null);
   const split = !line.noCharge && line.inclusiveCapCents!=null && line.feeBasisPoints!=null
-    ? splitInclusiveBudget(line.inclusiveCapCents,line.feeBasisPoints) : null;
+    ? splitInclusiveBudget(line.inclusiveCapCents,line.feeBasisPoints,line.feeBasis) : null;
   const fee = media === null ? null : split && split.base===media ? split.fee :
     Math.round(media * (line.feeBasisPoints ?? 0) / 10000);
   return { media, fee, due: media === null || fee === null ? null : media + fee };

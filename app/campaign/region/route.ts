@@ -10,6 +10,7 @@ import {loadMarkets} from './market-load';
 import {publishedFields} from './negotiation-fields';
 import {change} from './changes';
 import {applyDigitalTerms} from './digital-terms';
+import {applyBudgetFees,reviewBudgetFees} from './budget-fees';
 import {saveWork} from './work-state';
 import template from './workspace.generated.mjs';
 
@@ -22,9 +23,11 @@ function marketFlight(order:Awaited<ReturnType<typeof readMarket>>,market?:{star
 export async function GET(request:Request){
  try{
   const query=new URL(request.url).searchParams;
+  const feeReview=query.get('feeReview')==='1';
   const bundle=query.get('bundle');
   const scheduling=bundle?bundle!=='offers':query.get('schedule')==='1';
-  const ctx=await orderRuntime(),c=await campaign(ctx,query.get('campaignId'),scheduling);
+  const ctx=await orderRuntime(),c=await campaign(ctx,query.get('campaignId'),scheduling||feeReview);
+  if(feeReview)return json(await reviewBudgetFees(ctx,c));
   if(bundle)return json(await loadMarkets(ctx,c,query,request.signal));
   const id=query.get('market');
   if(id){
@@ -70,6 +73,7 @@ export async function POST(request:Request){
   if(order.id!==input.id||order.revision!==input.revision||order.currentIssue)
    return json({error:'Order changed or locked. Review the latest saved copy before editing.'},409);
   if(input.action==='applyDigitalTerms')return json(await applyDigitalTerms(ctx,c,order,input.quotes));
+  if(input.action==='applyBudgetFees')return json(await applyBudgetFees(ctx,c,order));
   return await change(ctx,order,input,marketFlight(order,c.markets.find(m=>m.id===input.market)),c);
  }catch(e){return failure(e)}
 }

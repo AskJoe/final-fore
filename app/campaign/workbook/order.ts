@@ -20,7 +20,7 @@ function fromLine(l:Line,marketId:string):OrderLine{
  const line:OrderLine={id:l.id,marketId,media:l.group as OrderLine['media'],station:digital?l.vendor:station,
   program:digital?l.placement:program.join(' · '),days:l.days,start:iso(l.start),end:iso(l.end),format:digital?l.schedule:'',
   rate:digital?null:l.rate,quantity:digital?null:l.spots,amount:digital?(net?l.net:l.amount):null,
-  ...(net?{inclusiveCapCents:l.amount,feeBasisPoints:1500}:{}),
+  ...(net?{inclusiveCapCents:l.amount,feeBasisPoints:1500,feeBasis:l.feeBasis}:{}),
   impressions:l.imps??null,noCharge:false,notes:'',
   ...(counts.length?{weeks:counts.length,spotsPerWeek:counts.every(n=>n===counts[0])?counts[0]:null}:{}),
   ...(l.spots&&l.imps&&l.imps%l.spots===0?{audience:l.imps/l.spots}:{}),
@@ -47,7 +47,7 @@ export function toLine(l:OrderLine,m:Market):Line{
  const prior=match&&old.vs.match(/^(Higher|Lower|Same) · \$([\d.]+)(?:\s|$)/);
  const priorCents=prior?Math.round(+prior[2]*100):null;
  return {id:l.id,group:l.media,vendor:digital?l.station:w?.vendor||l.station,placement,
-  amount:due??0,gross:net?0:due??0,net:net?media??0:Math.round((due??0)*85/100),fee:fee??0,
+  amount:due??0,gross:net?0:due??0,net:net?media??0:Math.round((due??0)*85/100),fee:fee??0,feeBasis:l.feeBasis,
   spots,rate,weeks:weekly,schedule:digital?l.format:match&&weekly===old.weeks&&old.spots===spots?old.schedule:weekly?weekly.split(' ').join(' + ')+' = '+spots:'Schedule pending',
   simple:!digital&&!l.noCharge&&l.amount===null&&spots>0&&rate>0,
   price:digital&&!l.noCharge&&l.quantity===null&&l.rate===null&&(!net||l.feeBasisPoints===1500&&l.inclusiveCapCents!=null),

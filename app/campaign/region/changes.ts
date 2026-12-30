@@ -24,7 +24,7 @@ export function priceForSchedule(line:OrderLine,approval:{id:string;approved_rat
  const next={...line};
  if(line.media==='Digital'){
   const bp=line.feeBasisPoints;
-  next.amount=bp==null?rate:splitInclusiveBudget(rate,bp).base;
+  next.amount=bp==null?rate:splitInclusiveBudget(rate,bp,line.feeBasis).base;
   next.inclusiveCapCents=bp==null?undefined:rate;
  }else{
   check(canSaveBroadcastSchedule(line),'Select a placement with a rate per spot.');

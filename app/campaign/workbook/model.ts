@@ -1,3 +1,5 @@
+import {splitInclusiveBudget} from '@/lib/orders/metrics';
+
 type Cell={formattedValue?:string,effectiveValue?:{numberValue?:number},userEnteredValue?:{formulaValue?:string},hyperlink?:string,note?:string};
 type Row=Record<string,Cell>;
 export type Placement={group:string;vendor:string;placement:string;start:string;end:string;days:string;format:string;terms:string;
@@ -48,7 +50,7 @@ export function model(s:Sheet){
  return {id:s.market_id,title:s.title,region:s.region,order:s.order_id,revision:s.revision,edits:s.edits,lines,budget,reserve,available,totals,summary:rows[8]?.B?.formattedValue,flight:rows[3].B.formattedValue?.split('/')[2]?.trim()};
 }
 export type Market=ReturnType<typeof model>&{unified?:boolean;sharedWith?:string};
-export type Line=Market['lines'][number];
+export type Line=Market['lines'][number]&{feeBasis?:'client-budget'};
 export function project(l:Line,e:Edit={}){
  const weeks=e.weeks?.trim().split(/\s+/).map(Number);
  const spots=weeks?weeks.reduce((n,v)=>n+v,0):l.spots;
@@ -56,7 +58,7 @@ export function project(l:Line,e:Edit={}){
  const amount=l.simple?spots*rate:e.amount??l.amount;
  const changed=amount!==l.amount||spots!==l.spots||rate!==l.rate;
  const gross=l.gross?amount:0;
- const net=changed?(gross?Math.round(gross*85/100):Math.round(amount*100/115)):l.net;
+ const net=changed?(gross?Math.round(gross*85/100):splitInclusiveBudget(amount,1500,l.feeBasis).base):l.net;
  const fee=gross?0:amount-net;
  const imps=!changed?l.imps:l.simple&&l.imps?Math.round(l.imps*spots/l.spots):
    l.fixedCPM?Math.round((gross||net)*10/l.fixedCPM):undefined;

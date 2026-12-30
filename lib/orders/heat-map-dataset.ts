@@ -45,7 +45,7 @@ function printFields(line:OrderLine,year:number){
   days:line.days,start:line.start,end:line.end,format:line.format,rate:line.rate,quantity:line.quantity,
   amount:line.amount,impressions:line.impressions,noCharge:line.noCharge,notes:'',
   audience:line.audience,weeks:line.weeks,spotsPerWeek:line.spotsPerWeek,spotsPerDay:line.spotsPerDay,
-  feeBasisPoints:line.feeBasisPoints,inclusiveCapCents:line.inclusiveCapCents,
+  feeBasisPoints:line.feeBasisPoints,inclusiveCapCents:line.inclusiveCapCents,feeBasis:line.feeBasis,
   ...(line.workbook&&{workbook:{weekly:line.workbook.weekly,approved:line.workbook.approved}}),
   plan:{genre,affiliation:network}};
 }

@@ -42,7 +42,7 @@ export function checkBuyingPolicy(policy:BuyingPolicy|undefined,line:OrderLine,w
 }
 
 const placementFields=['marketId','media','station','program','format','days','start','end','rate','amount','quantity',
-  'impressions','audience','weeks','spotsPerDay','spotsPerWeek','feeBasisPoints','inclusiveCapCents','noCharge'] as const;
+  'impressions','audience','weeks','spotsPerDay','spotsPerWeek','feeBasisPoints','feeBasis','inclusiveCapCents','noCharge'] as const;
 const identityFields=['marketId','media','station','program','format','days'] as const;
 function hasCommercialTerms(line:OrderLine) {
   return line.rate!=null||line.amount!=null||line.impressions!=null||line.feeBasisPoints!=null||
