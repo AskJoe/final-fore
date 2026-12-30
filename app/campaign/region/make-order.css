@@ -111,6 +111,10 @@
 #orderDetails,#sentForm{display:grid;gap:12px;padding:12px}
 #orderDetails label,#sentForm label{display:grid;grid-template-columns:110px minmax(0,1fr);align-items:center;font-weight:600}
 #orderDetails input,#sentForm input{width:100%;min-width:0}
+#orderDetails .orderWarnings{color:#803d0a;overflow-wrap:anywhere}
+#orderDetails .orderWarnings:has(>div:empty:only-child){display:none}
+#orderDetails .orderWarnings ul{max-height:18vh;overflow:auto;padding-left:20px;margin:4px 0}
+#orderDetails #numberPreview{overflow-wrap:anywhere}
 #orderControls .orderActions{flex-wrap:wrap}
 #campaign .campaignLinks a,.head .campaignLinks a{margin-inline:6px}
 .orderTable [data-act=add]{color:#08664c}

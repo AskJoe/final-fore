@@ -4,11 +4,12 @@ import {weeklyAssignmentCounts} from '@/lib/orders/spot-assignments';
 import {calculatedOrderCpm,orderLineCharges} from '@/lib/orders/metrics';
 import type {OrderRuntime} from '@/lib/orders/runtime';
 import {verifiedDigitalResearch} from '@/lib/orders/sources';
-import type {OrderLine,RegionalOrder} from '@/lib/orders/store';
+import {clientContentProblems,type OrderLine,type RegionalOrder} from '@/lib/orders/store';
 import {verifiedInputs} from '@/lib/orders/verified-inputs';
 import {marketTitle,pilotCampaign} from '../workbook/hosted';
 import {displayEstimate} from './core-display';
 import {withRadioGenre} from '@/lib/orders/radio-display';
+import {proposedNumber,workingNumber} from '@/lib/orders/client-version';
 
 type Market={marketId:string;region:string;start?:string;end?:string;override?:number|null;channels?:{r3?:number};sharedBudgetMarketId?:string};
 type Plan={id:string;name:string;workflow:string;clientId:string;year:number;budget:number|null;start:string;end:string;markets:Market[];regions?:Record<string,{start:string;end:string}>};
@@ -45,12 +46,6 @@ export async function readMarket(ctx:OrderRuntime,c:Campaign,id:string){
   throw new Conflict('Order ownership could not be verified.');
  return o;
 }
-export function nextNumber(order:RegionalOrder){
- const last=order.issues.slice().sort((a,b)=>b.revision-a.revision)[0];
- if(!last||order.currentIssue)return order.document.number;
- const suffix=/-V(\d+)$/.exec(last.number);
- return last.number.replace(/-V\d+$/,'')+'-V'+(Number(suffix?.[1]??0)+1);
-}
 export function placement(l:OrderLine){
  const charges=orderLineCharges(l);
  return {id:l.id,media:l.media,station:l.station,program:l.program,days:l.days,format:l.format,start:l.start,end:l.end,
@@ -68,9 +63,10 @@ export function placement(l:OrderLine){
 }
 export function orderView(order:RegionalOrder){
  const {lines,...header}=order.document;
- return {revision:order.revision,header,number:nextNumber(order),locked:!!order.currentIssue,issueId:order.currentIssue?.id,
+ header.number=workingNumber(order);
+ return {revision:order.revision,header,number:header.number,proposedNumber:proposedNumber(order),locked:!!order.currentIssue,issueId:order.currentIssue?.id,
   sent:order.currentIssue?.sent,issues:order.issues.map(i=>({id:i.id,number:i.number,at:i.issuedAt,version:i.revision,sent:i.sent})),
-  displayEstimate:lines.map(displayEstimate).find(Boolean),
+  issueProblems:clientContentProblems(order.document),displayEstimate:lines.map(displayEstimate).find(Boolean),
   placements:lines.map(placement),removed:order.removed.map(placement)};
 }
 export async function digitalQuotes(ctx:OrderRuntime,scope:{clientId:string;marketId:string;year:number}){

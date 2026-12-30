@@ -1,3 +1,4 @@
+export {numberParts,clientVersionNumber,proposedNumber,clientPdfFilename,missingClientFields} from '../../../lib/orders/client-version';
 export {splitInclusiveBudget} from '../../../lib/orders/metrics';
 export {programRates} from '../../../lib/orders/program-rates';
 export {quoteScheduleWindow,editableQuoteWindow} from '../../../lib/orders/quote-flight';

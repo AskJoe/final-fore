@@ -8,6 +8,8 @@ import { OrderAssistantChanges } from './OrderAssistantChanges';
 import { useDraftSync } from './useDraftSync';
 import { useOrderResearchState,assistantRequest } from './useOrderResearchState';
 import { isMarketOrder } from '@/lib/orders/market-order';
+import {clientVersionNumber,missingClientFields,numberParts,proposedNumber} from '@/lib/orders/client-version';
+import {clientContentProblems} from '@/lib/orders/store';
 import { parseEditorValue, type EditorValueType } from '@/lib/orders/editor-values';
 import { orderPdfMarkup } from '@/lib/orders/print-markup';
 import { orderVendorGroups, orderVendorLabel } from '@/lib/orders/vendor-groups';
@@ -154,17 +156,34 @@ const digitalPlacements: SheetColumn[] = [
   { key: 'notes', title: 'Notes', type: 'multiline' },
 ];
 
-function OrderSpreadsheetDetails({ document, baseline, detailsOpen, onToggleDetails, onHeader, readOnly }: {
+function OrderSpreadsheetDetails({ document, baseline, detailsOpen, onToggleDetails, onHeader, readOnly, onNumber, numberDisabled }: {
   document: OrderDocument; baseline: OrderDocument; detailsOpen: boolean; onToggleDetails: () => void;
   onHeader: (key: HeaderKey, value: string) => void; readOnly: boolean;
+  onNumber?:(number:string)=>void; numberDisabled:boolean;
 }) {
+  const parts=numberParts(document.number);
   return <>
     <div className="ow-sheet-toolbar">
       <h3>Market order</h3>
       <button className="ow-link ow-sheet-order-details" type="button" aria-expanded={detailsOpen}
         aria-controls="ow-spreadsheet-header-fields" onClick={onToggleDetails}>Order details</button>
     </div>
-    <div className="ow-sheet-header-fields" id="ow-spreadsheet-header-fields" hidden={!detailsOpen}>{sheetHeaders.map(key => <div key={key}>
+    <div className="ow-sheet-header-fields" id="ow-spreadsheet-header-fields" hidden={!detailsOpen}>
+      {onNumber && <form key={document.number} onSubmit={e=>{
+        e.preventDefault();
+        const form=e.currentTarget,fields=new FormData(form);
+        try{onNumber(clientVersionNumber(String(fields.get('base')),Number(fields.get('version'))))}
+        catch(error){
+          const input=form.querySelector('input')!;
+          input.setCustomValidity(error instanceof Error?error.message:'Check the order number.');
+          input.reportValidity();input.setCustomValidity('');
+        }
+      }}>
+        <label>Order number<input name="base" defaultValue={parts.base} required/></label>
+        <label>Version<input type="number" min="1" name="version" defaultValue={parts.version} required/></label>
+        <button type="submit" disabled={numberDisabled}>Apply details</button>
+      </form>}
+      {sheetHeaders.filter(key=>!onNumber||key!=='number').map(key => <div key={key}>
       <strong>{headerLabels[key]}</strong>
       <PaperValue spreadsheet fieldKey={'header:'+key} label={headerLabels[key]} value={document[key]} readOnly={readOnly}
         changed={document[key] !== baseline[key]} type={key === 'notes' ? 'multiline' : ['date', 'start', 'end'].includes(key) ? 'date' : 'text'}
@@ -428,7 +447,7 @@ function OrderHistory({ order, canRestore, busy, onRestore, onDownload, onClose 
   return <OrdersDialog title="Edit history & activity" drawer onClose={onClose}>
     <section className="ow-history">
       {!!order.issues.length && <><h3>Finalized documents</h3><ul>{[...order.issues].reverse().map(issue => <li key={issue.id}>
-        <strong>Revision {issue.revision}</strong> · {displayTime(issue.issuedAt)}
+        <strong>{isMarketOrder(order)?issue.number:'Revision '+issue.revision}</strong> · {displayTime(issue.issuedAt)}
         <button type="button" className="ow-link" disabled={busy} onClick={() => void onDownload(issue.id)}>Download PDF</button>
       </li>)}</ul></>}
       <h3>Activity</h3>
@@ -538,7 +557,7 @@ export function OrderEditor({ selection, client, markets, canEdit, busy, fromCal
   const work=useRef({document,fields:recoveryFields});work.current={document,fields:recoveryFields};
   const researchState=useOrderResearchState(order?.id,()=>sync.flush(true));
   const readOnly=immutable || !!order && !researchState.ready || researchState.viewConflict || applying;
-  const dirty=researchState.saving || !!researchState.error || sync.dirty || recoveryConflict || Object.keys(recoveryFields).length>0 || researchState.status.phase==='pending' || researchState.status.phase==='saving' || researchState.status.phase==='error';
+  const dirty=researchState.saving || !!researchState.error || (!immutable&&sync.dirty) || recoveryConflict || Object.keys(recoveryFields).length>0 || researchState.status.phase==='pending' || researchState.status.phase==='saving' || researchState.status.phase==='error';
   const [editorError,setEditorError]=useState('');
   const [launching,setLaunching]=useState(false);
   const researchView=useRef<ResearchView>({sheet:sheet==='digital'?'digital':sheet==='radio'?'radio':'tv'});
@@ -701,22 +720,42 @@ export function OrderEditor({ selection, client, markets, canEdit, busy, fromCal
     setSelected(line.id);
   }
 
-  async function action() {
+  async function action(versionDetails?:Record<string,unknown>) {
     if (!order || !confirmation) return;
     const input = typeof confirmation === 'object' ? { action: 'restoreRevision', eventId: confirmation.id }
       : { action: confirmation === 'revision' ? 'createRevision' : 'finalizeOrder' };
-    const result = await mutate<OrderDetail>({ ...input, id: order.id, expectedRevision: order.revision });
+    const result = await mutate<OrderDetail>({ ...input, id: order.id, expectedRevision: order.revision,
+      ...(versionDetails?{versionDetails,newVersionFrom:issue?.id}:{}) });
     if (result) {
+      setDocument(result.document);
       onUpdate(result);
       confirm(null);
       if (confirmation === 'send') setSend('send');
+      if (confirmation === 'finalize' && marketOrder && result.currentIssue) await onDownload(result.currentIssue.id);
     }
   }
 
-  const headerChange = (key: HeaderKey, value: string) => setDocument(current => ({ ...current, [key]: value }));
+  const headerChange = (key: HeaderKey, value: string) => setDocument(current => {
+    if(marketOrder && key==='number' && order?.issues.length && (!value.trim()||/^draft\b/i.test(value.trim())))return current;
+    return { ...current, [key]: value };
+  });
+  const suggested=marketOrder && order ? proposedNumber(order) : null;
+  const [missing,setMissing]=useState<string[]>([]);
+  const problems=confirmation==='finalize'&&suggested?clientContentProblems(document):[];
+  async function applyNumber(value:string){
+    const number=!order?.issues.length && /^draft-/i.test(document.number)?'DRAFT-'+value:value;
+    if(number===document.number)return;
+    if(!issue || !order)return headerChange('number',number);
+    const opened=await mutate<OrderDetail>({action:'createRevision',id:order.id,expectedRevision:order.revision});
+    if(!opened)return;
+    const updated=await mutate<OrderDetail>({action:'saveOrder',id:order.id,expectedRevision:opened.revision,
+      document:{...opened.document,number}});
+    onUpdate(updated??opened);
+  }
   const orderPane = <DraftYear.Provider value={issue ? 0 : selection.year}>{spreadsheet
     ? <section className="ow-order-sheet" key="order" aria-label="Order spreadsheet">
       <OrderSpreadsheetDetails document={document} baseline={selection.document} readOnly={readOnly}
+        onNumber={marketOrder&&canEdit?applyNumber:undefined} numberDisabled={busy||dirty||(!issue&&readOnly)}
         onHeader={headerChange} detailsOpen={sheetDetailsOpen} onToggleDetails={() => setSheetDetailsOpen(open => !open)} />
       <div className="ow-placement-sheets">
         {(marketOrder ? [false, true] : [digitalSection]).map(digital => {
@@ -773,7 +812,7 @@ export function OrderEditor({ selection, client, markets, canEdit, busy, fromCal
         ‹ {fromCalendar ? 'Back to calendar' : 'Back to orders'}
       </button>}
       <h2 ref={heading} tabIndex={-1}>{document.number || (marketOrder ? 'Market order' : selection.workflow === 'digital' ? 'Digital order' : 'Broadcast order')}</h2>
-      <span className="ow-pill">{issue ? 'Finalized' : 'Draft'}</span>
+      <span className="ow-pill">{issue ? marketOrder&&!order?.sent?'Ready to send':'Finalized' : marketOrder&&order?.issues.length?'Editing':'Draft'}</span>
       {order?.downloaded && <span className="ow-pill">PDF downloaded</span>}
       {order?.sent && <span className="ow-pill">Sent</span>}
       <strong>Total due {valueLabel(total, 'money')}</strong>
@@ -806,14 +845,18 @@ export function OrderEditor({ selection, client, markets, canEdit, busy, fromCal
             target="_blank" rel="noopener">Print order ↗</a>
         : <button type="button" className="ow-link" onClick={() => setPrinting(true)}>Print order</button>)}
       {issue && <>
-        <button type="button" className="ow-primary" disabled={busy} onClick={() => void onDownload(issue.id)}>Download order PDF</button>
+        <button type="button" className={marketOrder?'ow-link':'ow-primary'} disabled={busy} onClick={() => void onDownload(issue.id)}>{marketOrder?'Download current PDF':'Download order PDF'}</button>
         {canEdit && <button type="button" disabled={busy} onClick={() => setSend('send')}>{broadcast ? 'Send order' : 'Record send'}</button>}
         {canEdit && order.sent && <button type="button" disabled={busy} onClick={() => setSend('correct')}>Correct send record</button>}
         {canEdit && <button type="button" disabled={busy} onClick={() => confirm('revision')}>Create revision</button>}
       </>}
       {order && !issue && <a className="ow-link" href={ordersUrl({view:'saved-pdf',id:order.id,revision:String(order.revision)})}
-        download>Download saved draft PDF</a>}
-      {order && canEdit && !issue && <>
+        download>{marketOrder?'Preview':'Download saved draft PDF'}</a>}
+      {marketOrder && order && issue && <a className="ow-link" href={ordersUrl({view:'saved-pdf',id:order.id,revision:String(order.revision)})}
+        download={issue.number+'-preview.pdf'}>Preview</a>}
+      {marketOrder && order && canEdit && <button type="button" className="ow-primary" disabled={busy || dirty || (!issue&&readOnly)}
+        onClick={() => {setMissing(missingClientFields({...document,...suggested}));confirm('finalize')}}>Save &amp; Download</button>}
+      {!marketOrder && order && canEdit && !issue && <>
         {broadcast && <button type="button" className="ow-link" disabled={busy || dirty || readOnly}
           onClick={() => confirm('send')}>Send order</button>}
         <button type="button" className="ow-primary" disabled={busy || dirty || readOnly}
@@ -860,12 +903,28 @@ export function OrderEditor({ selection, client, markets, canEdit, busy, fromCal
     {send && order && issue && <SendDialog mode={send} issue={issue} order={order} busy={busy}
       mutate={mutate} onUpdate={onUpdate} onClose={() => setSend(null)}
       onDownload={broadcast && send === 'send' ? onDownload : undefined} />}
-    {confirmation && <OrdersDialog title={confirmation === 'send' ? 'Send order' : confirmation === 'finalize' ? 'Finalize order'
+    {confirmation==='finalize' && suggested ? <OrdersDialog title="Save &amp; Download" onClose={()=>confirm(null)}>
+      <form className="ow-form" onInput={event=>setMissing(missingClientFields(Object.fromEntries(new FormData(event.currentTarget))))} onSubmit={event=>{
+        event.preventDefault();
+        const values=Object.fromEntries(new FormData(event.currentTarget));
+        void action({...values,version:Number(values.version)});
+      }}>
+        {!!missing.length&&<p role="status">Required before saving · {missing.join(', ')}</p>}
+        {!!problems.length&&<div>Resolve before saving<ul>{problems.map((p,i)=><li key={i}>{p}</li>)}</ul></div>}
+        <label>Order number<input name="base" required defaultValue={suggested.base}/></label>
+        <label>Version<input name="version" type="number" readOnly={!order?.issues.length} required min="1" defaultValue={suggested.version}/></label>
+        <p>Version 1 has no suffix. Later versions use -V2, -V3 and so on. Previous PDFs stay in history.</p>
+        <label>Order date<input name="date" type="date" required defaultValue={document.date}/></label>
+        {(['buyer','buyerEmail','billing','terms'] as const).map(key=><label key={key}>{headerLabels[key]}
+          <input name={key} type={key==='buyerEmail'?'email':'text'} required defaultValue={document[key]}/></label>)}
+        <button type="submit" className="ow-primary" disabled={busy||!!missing.length||!!problems.length}>Save &amp; Download</button>
+      </form>
+    </OrdersDialog> : confirmation && <OrdersDialog title={confirmation === 'send' ? 'Send order' : confirmation === 'finalize' ? 'Finalize order'
       : confirmation === 'revision' ? 'Create revision' : 'Restore revision'} onClose={() => confirm(null)}>
       <div className="ow-form">
         <p>{confirmation === 'send' ? 'Finalize this draft to create the PDF for sending.'
           : confirmation === 'finalize' ? 'Create the downloadable PDF from this saved revision.'
-          : confirmation === 'revision' ? 'Open a new draft. This finalized PDF remains in the order’s history.'
+          : confirmation === 'revision' ? 'Open for editing. This PDF remains in the order’s history.'
           : 'Copy the selected saved revision into a new draft revision.'}</p>
         <button type="button" className="ow-primary" disabled={busy} onClick={() => void action()}>
           {confirmation === 'send' ? 'Finalize and continue' : confirmation === 'finalize' ? 'Finalize order'

@@ -14,7 +14,8 @@ import {catalogEntries,catalogLine} from './placement-catalog';
 import {matchQuote} from './match-quote';
 import {rangeLine} from './range-record';
 import {marketTitle} from '../workbook/hosted';
-import {type Campaign,digitalQuotes,nextNumber,orderView} from './data';
+import {type Campaign,digitalQuotes,orderView} from './data';
+import {workingNumber} from '@/lib/orders/client-version';
 import {checkWorkbookDigitalPlanAvailable,workbookDigitalPlans} from '@/lib/orders/workbook-digital-plan';
 import {editableQuoteWindow,quoteScheduleWindow} from '@/lib/orders/quote-flight';
 
@@ -207,7 +208,7 @@ export async function change(ctx:OrderRuntime,o:RegionalOrder,raw:unknown,flight
  }
  check(byId.size===removed.size&&[...byId.keys()].every(id=>removed.has(id)),'A saved line is missing. Review the current order.');
  const header={...doc,...input.header,lines};
- if(o.issues.length)header.number=nextNumber(o);
+ if(o.issues.length)header.number=workingNumber({...o,document:header});
  const validated=cleanOrderDocument(header,o);
  const document={...doc,...Object.fromEntries(Object.keys(input.header).map(k=>[k,validated[k as keyof typeof validated]])),number:validated.number,lines};
  const previousLines=[...doc.lines,...restored].map(line=>({...line,...validatedFlights.get(line.id)}));

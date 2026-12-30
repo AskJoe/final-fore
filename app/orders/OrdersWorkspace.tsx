@@ -22,7 +22,7 @@ type OrderFilter = { market: string; query: string; status: string };
 const emptyFilter: OrderFilter = { market: '', query: '', status: '' };
 
 function orderStatus(order: OrderSummary) {
-  return order.sent ? 'Sent' : order.currentIssue ? 'Finalized' : 'Draft';
+  return order.sent ? 'Sent' : order.currentIssue ? isMarketOrder(order)?'Ready to send':'Finalized' : 'Draft';
 }
 
 function OrderList({ workflow, orders, opportunities, legacy, markets, filter, canEdit, onFilter, onOpen, onStart, title }: {
@@ -53,7 +53,7 @@ function OrderList({ workflow, orders, opportunities, legacy, markets, filter, c
         </OrderMenu>
       <OrderMenu value={filter.status} text={filter.status || 'Status'} aria-label="Order status"
         onChange={event => onFilter({ status: event.target.value })}>
-        <option value="">Status</option><option>Draft</option><option>Finalized</option><option>Sent</option>
+        <option value="">Status</option><option>Draft</option><option>Ready to send</option><option>Finalized</option><option>Sent</option>
       </OrderMenu>
       <input type="search" aria-label="Search orders" placeholder="Search" value={filter.query}
         onChange={event => onFilter({ query: event.target.value })} />

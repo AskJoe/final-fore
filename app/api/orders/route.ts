@@ -9,6 +9,8 @@ import { check, Conflict, object, today, type Data } from '@/lib/domain/types';
 import { failure, json, privateHeaders, sameOrigin } from '@/lib/http';
 import { ORDER_PDF_VERSION, renderOrderPdf } from '@/lib/orders/pdf';
 import { isMarketOrder, marketOrderKey } from '@/lib/orders/market-order';
+import {clientPdfFilename,workingNumber} from '@/lib/orders/client-version';
+import {officialClientDocument} from '@/lib/orders/client-issue';
 import { orderMediaTotals } from '@/lib/orders/metrics';
 import { verifyDraftSources } from '@/lib/orders/provenance';
 import { archiveOrderSeed, loadOrderArchive, marketBroadcastHistory, orderOpportunities, searchOrderArchive, type ResearchQuery } from '@/lib/orders/sources';
@@ -124,9 +126,12 @@ export async function GET(request: Request) {
       if(!order)throw new AccessError('Order not found.',404);
       if(order.revision!==revision)throw new Conflict('The order changed. Reload to download the current saved revision.');
       if(order.currentIssue)return await serveIssuedPdf(ctx,{id,issueId:order.currentIssue.id});
-      const bytes=await renderOrderPdf(order.document,marketNames,isMarketOrder(order),true);
+      const market=isMarketOrder(order);
+      const document=market?{...order.document,number:workingNumber(order)}:order.document;
+      const bytes=await renderOrderPdf(document,marketNames,market,true);
+      const filename=market?clientPdfFilename((document.number||'Media-Order')+'-preview'):'Media-Order-draft-v'+revision+'.pdf';
       return new Response(new Uint8Array(bytes),{headers:{...privateHeaders,'Content-Type':'application/pdf',
-        'Content-Disposition':'attachment; filename="Media-Order-draft-v'+revision+'.pdf"'}});
+        'Content-Disposition':'attachment; filename="'+filename+'"'}});
     }
     if (view === 'order') {
       requireId(get('id'));
@@ -238,17 +243,23 @@ async function pdfBytes(ctx: OrderContext, storageKey: string) {
 
 async function issuePdf(ctx: OrderContext, input: Data) {
   requireId(input.id);
-  const draft = await ctx.orders.readOrder(input.id);
+  let draft = await ctx.orders.readOrder(input.id);
   if (!draft) throw new AccessError('Order not found.',404);
   check(Number.isSafeInteger(input.expectedRevision),'Reload the saved revision before finalizing.');
   if (draft.revision !== input.expectedRevision) throw new Conflict('This order changed. Reopen it before finalizing.');
   const previous = draft.issues.find(issue=>issue.revision === input.expectedRevision);
-  if (previous) return json(stripPrivate(draft));
-  const document = draft.document;
+  if (previous && !input.newVersionFrom) return json(stripPrivate(draft));
   check(draft.workflow !== 'digital', 'Open the shared market order to finalize Digital placements.');
   const clientOrder = isMarketOrder(draft);
+  check(!clientOrder || object(input.versionDetails),'Reload the order and use Save & Download to review the final PDF details.');
+  const document = clientOrder ? officialClientDocument(draft,input.versionDetails) : draft.document;
   validateOrderForIssue(document, clientOrder);
-  const storageKey = draft.id + '/' + draft.revision + '-' + ORDER_PDF_VERSION + '.pdf';
+  if (input.newVersionFrom) {
+    check(clientOrder && previous && previous.id===input.newVersionFrom,'Reopen the current order to create a new version.');
+  }
+  // Verify the PDF before changing the order. Distinguish competing edits to the same header.
+  const variant=clientOrder?'-'+hash(Buffer.from(JSON.stringify(document))):'';
+  const storageKey = draft.id + '/' + draft.revision + '-' + ORDER_PDF_VERSION + variant + '.pdf';
   const storage = ctx.admin.storage.from(bucket);
   const info = await storage.info(storageKey);
   if (!info.data) {
@@ -257,6 +268,17 @@ async function issuePdf(ctx: OrderContext, input: Data) {
   }
   const persisted = await pdfBytes(ctx,storageKey);
   check(Buffer.from(persisted.subarray(0,5)).toString('ascii') === '%PDF-','The order PDF could not be verified.');
+  if (input.newVersionFrom) {
+    draft=await ctx.orders.command(ctx.user.id,'createRevision',{
+      id:draft.id,expectedRevision:draft.revision,operationId:crypto.randomUUID(),
+    });
+  }
+  if (clientOrder && document!==draft.document) {
+    // Only the reviewed header changes here. Never accept placement edits from this action.
+    draft=await ctx.orders.command(ctx.user.id,'saveOrder',{
+      id:draft.id,expectedRevision:draft.revision,operationId:crypto.randomUUID(),document,
+    });
+  }
   return json(stripPrivate(await ctx.orders.command(ctx.user.id,'finalizeOrder',{
     id:draft.id,expectedRevision:draft.revision,operationId:input.operationId,
     artifact:{storageKey,sha256:hash(persisted),bytes:persisted.byteLength,templateVersion:ORDER_PDF_VERSION},
@@ -275,7 +297,8 @@ async function serveIssuedPdf(ctx: OrderContext, input: Data, download = false) 
   if (download) await ctx.orders.command(ctx.user.id,'recordDownload',{id:order.id,issueId:issue.id,operationId:input.operationId});
   const name = (issue.number || 'Media-Order').replace(/[^a-z0-9._-]+/gi,'-').slice(0,100);
   return new Response(bytes.buffer as ArrayBuffer,{headers:{...privateHeaders,'Content-Type':'application/pdf',
-    'Content-Disposition':(download ? 'attachment' : 'inline') + '; filename="' + name + '-v' + issue.revision + '.pdf"'}});
+    'Content-Disposition':(download ? 'attachment' : 'inline') + '; filename="' +
+      (isMarketOrder(order)?clientPdfFilename(name):name+'-v'+issue.revision+'.pdf')+'"'}});
 }
 
 export async function POST(request: Request) {
@@ -344,6 +367,9 @@ export async function POST(request: Request) {
       verifyDraftSources(input.document,scope,ordersSecret(),input.id ? scope.document : null,
         input.id ? null : scope.document);
       input.document = cleanOrderDocument(input.document,scope);
+      if ('issues' in scope && scope.issues.length && isMarketOrder(scope)) {
+        input.document.number=workingNumber({...scope,document:input.document});
+      }
       await verifyChangedOrderInputs(ctx.admin,ctx.supabase,(await ctx.share.directory()).data,scope,input.document,
         input.id ? scope.document : undefined,market=>loadBuyingPolicy(ctx.admin,market).then(result=>result.effective));
     }
@@ -352,6 +378,15 @@ export async function POST(request: Request) {
       const draft = await ctx.orders.readOrder(input.id);
       if (!draft) throw new AccessError('Order not found.',404);
       check(draft.workflow !== 'digital', 'Open the shared market order to edit Digital placements.');
+      if(action==='restoreRevision' && isMarketOrder(draft) && draft.issues.length){
+        const snapshot=draft.history.find(event=>event.type==='saved'&&event.id===input.eventId)?.detail.after;
+        check(object(snapshot),'Choose a saved revision from this order.');
+        // Restore the content without rewinding the official order number.
+        return json(stripPrivate(await ctx.orders.command(ctx.user.id,'saveOrder',{
+          id:draft.id,expectedRevision:input.expectedRevision,operationId:input.operationId,
+          document:{...snapshot,number:workingNumber(draft)},
+        })));
+      }
     }
     if (action === 'saveCalendar') {
       const client = findClient((await ctx.share.directory()).data,input.clientId);

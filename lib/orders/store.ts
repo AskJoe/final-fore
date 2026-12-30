@@ -337,6 +337,19 @@ export function orderLineAmount(line: OrderLine) {
 export function orderTotal(document: OrderDocument) {
   return document.lines.reduce((total, line) => total + (orderLineAmount(line) ?? 0), 0);
 }
+export function clientContentProblems(document:OrderDocument) {
+  const problems:string[]=[];
+  if(!document.clientName.trim())problems.push('Enter the client name.');
+  if(!document.lines.length)problems.push('Add at least one placement.');
+  document.lines.forEach((line,index)=>{
+    const name=[line.station,line.program].filter(Boolean).join(' · ')||'Line '+(index+1);
+    if(line.source?.id.startsWith('workbook-draft:')||isWorkbookDigitalPlan(line))problems.push(name+' needs verified booking terms.');
+    if(!line.program&&!line.station)problems.push(name+' needs a station or placement name.');
+    if(!(line.start||document.start)||!(line.end||document.end))problems.push(name+' needs flight dates.');
+    if(orderLineAmount(line)===null)problems.push(name+' needs a price or a no-charge designation.');
+  });
+  return problems;
+}
 export function validateOrderForIssue(document: OrderDocument, clientOrder = false) {
   check(!clientOrder || !/^DRAFT-27-[A-F0-9]{8}$/i.test(document.number.trim()), 'Replace the draft reference with the final order number before issuing.');
   check(!!document.number && !!document.date && !!document.clientName && (clientOrder || !!document.vendor),
