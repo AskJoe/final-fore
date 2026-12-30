@@ -12,6 +12,21 @@ export function submittedRadioGenre(hashes:string[],station:string) {
   return values.size===1?[...values][0]:'';
 }
 
+// Resolve the reviewed format before reducing the source facts for the browser.
+// Never write display-only metadata back to a saved quote or order.
+export function withRadioGenre<T extends {media:string;station:string;source?:OrderLine['source']}>(line:T):T {
+  if(line.media!=='Radio'||line.source?.kind!=='broadcast'||!line.source.facts||
+     /\s/.test(line.station.trim()))return line;
+  const facts=line.source.facts;
+  if(facts.some(f=>/^(genre|station format)$/i.test(f.label)&&typeof f.value==='string'&&f.value.trim()))return line;
+  const hashes=facts.flatMap(f=>f.label==='Source content hashes'&&typeof f.value==='string'
+    ?f.value.split(',').map(hash=>hash.trim()):[]);
+  const genre=submittedRadioGenre(hashes,line.station);
+  if(!genre)return line;
+  const rest=facts.filter(f=>!/^(genre|station format)$/i.test(f.label));
+  return {...line,source:{...line.source,facts:[...rest,{label:'Genre',value:genre}]}};
+}
+
 export function savedRadioDetails(line:Pick<OrderLine,'media'|'station'|'source'>) {
   if(line.media!=='Radio')return {};
   const facts=line.source?.facts;

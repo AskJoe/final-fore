@@ -1,0 +1,38 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {placement} from '../app/campaign/region/data';
+import {withRadioGenre} from '../lib/orders/radio-display';
+import {orderPdfMarkup,type PrintOrder} from '../lib/orders/print-markup';
+import type {OrderLine} from '../lib/orders/store';
+
+const hash='ce871680ed6adecc8f0dadbdbc61b73c2c222a21b48fa116fd4455a2d77b50fa';
+function radio(station:string):OrderLine {
+  return {id:station,media:'Radio',station,marketId:'epic3-denver',program:'M-F 6a-10a',
+    days:'M-F',start:'2027-03-08',end:'2027-05-30',format:':30',amount:null,rate:10000,
+    impressions:210000,quantity:60,weeks:12,spotsPerWeek:5,notes:'',noCharge:false,
+    source:{kind:'broadcast',id:'denver',label:'DENVER-CO.xlsx',facts:[
+      {label:'Daypart',value:'M-F 6a-10a'},{label:'Source content hashes',value:hash}]}};
+}
+test('Denver Make Order and client print show the same reviewed format without changing order terms',()=>{
+  for(const [station,genre] of [['KOA-AM','Talk - News/Talk'],['KRFX-FM','Rock - Classic Rock 70s core']]){
+    const line=radio(station),before=structuredClone(line),view=placement(line);
+    assert.deepEqual(view.printFacts,[{label:'Daypart',value:line.program},{label:'Genre',value:genre}]);
+    assert.equal(view.total,600000);
+    const doc:PrintOrder={start:line.start,end:line.end,clientName:'Topco',number:'',date:'',buyer:'',
+      buyerEmail:'',terms:'',vendor:'',rep:'',billing:'',notes:'',lines:[withRadioGenre(line)]};
+    const html=orderPdfMarkup(doc,'',{'epic3-denver':'Denver'},true,true);
+    assert.ok(html.includes('<small>'+genre+'</small>'));
+    assert.ok(!html.includes(hash));
+    assert.deepEqual(line,before);
+  }
+});
+test('keep explicit, embedded and unknown formats, and never borrow a genre from another file or medium',()=>{
+  const explicit=radio('KOA-AM');
+  explicit.source!.facts!.push({label:'Station format',value:'Confirmed'});
+  const other=radio('KRFX-FM');
+  other.source!.facts![1].value='unrelated';
+  const tv=radio('KOA-AM');
+  tv.media='TV';
+  for(const l of [explicit,other,tv,radio('KOA-AM Local talk'),radio('KALC-FM Modern Adult Contemporary'),
+      radio('KKSE-FM Sports'),radio('KOA-FM')])assert.equal(withRadioGenre(l),l);
+});

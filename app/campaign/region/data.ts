@@ -8,6 +8,7 @@ import type {OrderLine,RegionalOrder} from '@/lib/orders/store';
 import {verifiedInputs} from '@/lib/orders/verified-inputs';
 import {marketTitle,pilotCampaign} from '../workbook/hosted';
 import {displayEstimate} from './core-display';
+import {withRadioGenre} from '@/lib/orders/radio-display';
 
 type Market={marketId:string;region:string;start?:string;end?:string;override?:number|null;channels?:{r3?:number};sharedBudgetMarketId?:string};
 type Plan={id:string;name:string;workflow:string;clientId:string;year:number;budget:number|null;start:string;end:string;markets:Market[];regions?:Record<string,{start:string;end:string}>};
@@ -55,7 +56,7 @@ export function placement(l:OrderLine){
  return {id:l.id,media:l.media,station:l.station,program:l.program,days:l.days,format:l.format,start:l.start,end:l.end,
   assignments:l.spotAssignments?weeklyAssignmentCounts(l.spotAssignments):undefined,
   pendingSpots:l.spotAssignments?.pending,spotsPerDay:l.spotsPerDay,
-  printFacts:l.source?.facts?.filter(f=>/^(?:(?:show|program)(?: name| title)?|schedule|daypart|genre|station format)$/i.test(f.label))
+  printFacts:withRadioGenre(l).source?.facts?.filter(f=>/^(?:(?:show|program)(?: name| title)?|schedule|daypart|genre|station format)$/i.test(f.label))
     .map(({label,value})=>({label,value})),
   gross:l.feeBasisPoints==null?charges.due:null,
   net:l.feeBasisPoints!=null?charges.media:charges.due==null?null:Math.round(charges.due*85/100),

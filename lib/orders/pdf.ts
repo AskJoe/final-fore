@@ -4,10 +4,11 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { StorageError } from '../store';
 import { orderPdfMarkup, type PrintOrder } from './print-markup';
+import { withRadioGenre } from './radio-display';
 
 export { orderPdfMarkup } from './print-markup';
 
-export const ORDER_PDF_VERSION = 'ffm-media-order-v10';
+export const ORDER_PDF_VERSION = 'ffm-media-order-v11';
 
 let rendering = false;
 export async function renderOrderPdf(doc: PrintOrder, markets: Readonly<Record<string, string>>, clientOrder = false, draft = false, draftLabel?:string) {
@@ -19,7 +20,8 @@ export async function renderOrderPdf(doc: PrintOrder, markets: Readonly<Record<s
     browser = await chromium.launch({ headless: true, timeout: 15_000 });
     const page = await browser.newPage({ javaScriptEnabled: false });
     await page.route('**/*', route => route.abort());
-    await page.setContent(orderPdfMarkup(doc, 'data:image/png;base64,' + logo.toString('base64'), markets, draft, clientOrder, draftLabel), { timeout: 12_000 });
+    const printable = clientOrder ? {...doc, lines:doc.lines.map(withRadioGenre)} : doc;
+    await page.setContent(orderPdfMarkup(printable, 'data:image/png;base64,' + logo.toString('base64'), markets, draft, clientOrder, draftLabel), { timeout: 12_000 });
     // Austin V1 uses a 90% Letter print scale. Longer orders flow to additional pages.
     const isClientSheet = clientOrder && (await page.locator('footer .due').count()) > 0;
     const scale = isClientSheet ? 0.9 : 1;
