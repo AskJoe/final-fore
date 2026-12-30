@@ -10,6 +10,7 @@ import {loadMarkets} from './market-load';
 import {publishedFields} from './negotiation-fields';
 import {change} from './changes';
 import {applyDigitalTerms} from './digital-terms';
+import {saveDisplayEstimate} from './core-display';
 import {applyBudgetFees,reviewBudgetFees} from './budget-fees';
 import {importWorkbookDraft} from './workbook-drafts';
 import {saveWork} from './work-state';
@@ -74,6 +75,7 @@ export async function POST(request:Request){
   if(order.id!==input.id||order.revision!==input.revision||order.currentIssue)
    return json({error:'Order changed or locked. Review the latest saved copy before editing.'},409);
   if(input.action==='applyDigitalTerms')return json(await applyDigitalTerms(ctx,c,order,input.quotes));
+  if(input.action==='recalculateDisplay')return json(orderView(await saveDisplayEstimate(ctx,c,order)));
   if(input.action==='applyBudgetFees')return json(await applyBudgetFees(ctx,c,order));
   if(input.action==='reviewWorkbookDraft'||input.action==='saveWorkbookDraft')
    return json(await importWorkbookDraft(ctx,c,order,input.plan,input.action==='saveWorkbookDraft'));

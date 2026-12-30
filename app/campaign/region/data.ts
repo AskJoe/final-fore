@@ -7,6 +7,7 @@ import {verifiedDigitalResearch} from '@/lib/orders/sources';
 import type {OrderLine,RegionalOrder} from '@/lib/orders/store';
 import {verifiedInputs} from '@/lib/orders/verified-inputs';
 import {marketTitle,pilotCampaign} from '../workbook/hosted';
+import {displayEstimate} from './core-display';
 
 type Market={marketId:string;region:string;start?:string;end?:string;override?:number|null;channels?:{r3?:number};sharedBudgetMarketId?:string};
 type Plan={id:string;name:string;workflow:string;clientId:string;year:number;budget:number|null;start:string;end:string;markets:Market[];regions?:Record<string,{start:string;end:string}>};
@@ -68,6 +69,7 @@ export function orderView(order:RegionalOrder){
  const {lines,...header}=order.document;
  return {revision:order.revision,header,number:nextNumber(order),locked:!!order.currentIssue,issueId:order.currentIssue?.id,
   sent:order.currentIssue?.sent,issues:order.issues.map(i=>({id:i.id,number:i.number,at:i.issuedAt,version:i.revision,sent:i.sent})),
+  displayEstimate:lines.map(displayEstimate).find(Boolean),
   placements:lines.map(placement),removed:order.removed.map(placement)};
 }
 export async function digitalQuotes(ctx:OrderRuntime,scope:{clientId:string;marketId:string;year:number}){

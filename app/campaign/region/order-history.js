@@ -219,6 +219,7 @@ function orderControls(m){
  const action=(key,label,disabled=false,cls='')=>'<button type="button" data-order-action="'+key+'" class="'+cls+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
  bar.innerHTML='<div class="orderIdentity"><b>'+esc(orderNumber(m)||'Unassigned')+'</b><span class="'+(locked?'sentStatus':dirty?'dirtyStatus':'')+'">'+state+'</span></div>'+
   '<div class="orderActions">'+(showPlan?action('workbookDigital','Apply workbook digital plan',dirty,'btn'):'')+
+   (!locked&&boot.budgetFeeReview&&m.displayEstimate?action('recalculateDisplay','Recalculate Core Display',dirty,'btn'):'')+
    (!locked&&amendments.length?action('digitalTerms','Review verified digital terms',dirty,'btn'):'')+
    (locked?action('edit','Edit',false,'btn'):action('details','Order details')+action('save','Save order',!dirty&&m.number===m.header.number,'primary'))+
    (!locked&&needsTerms?'<span class="muted">Workbook draft · verify before issuing</span>':
@@ -229,6 +230,18 @@ function orderControls(m){
   if(!key)return;
   if(key==='workbookDigital')return applyDigitalWorkbookPlan(m,planned);
   if(key==='digitalTerms')return confirmDigitalTerms(m,amendments);
+  if(key==='recalculateDisplay'){
+   const estimate=m.displayEstimate;
+   const current=m.placements.find(p=>p.id===estimate.id);
+   dialog('Core Display · '+m.title,'<p>'+money(current.total)+' at '+money(estimate.cpm)+' CPM</p>'+
+    '<p>'+num(current.imps)+' → '+num(estimate.impressions)+' estimated impressions. All budgets and spots stay the same.</p>'+
+    '<div class="bar"><button data-act="cancel">Cancel</button><button class="primary" id="saveEstimate">Save impressions</button></div>');
+   $('#saveEstimate').onclick=()=>{
+    modal.close();
+    if(!orderDirty(m)&&!orderLocked(m)&&m.displayEstimate===estimate)void performOrder(m,key);
+   };
+   return;
+  }
   if(key==='details')return editHeader(m);
   if(key==='history'){
    dialog(historyLabel+' · '+m.title,m.issues.slice().sort((a,b)=>b.version-a.version).map(item=>'<div class="bar"><div><b>'+esc(item.number)+'</b><br><small>'+new Date(item.at).toLocaleDateString('en-US')+'</small></div><button data-version="'+item.version+'">Download PDF</button></div>').join(''));
@@ -320,6 +333,12 @@ async function performOrder(m,action,issue,send){
   }else if(action==='save'){
    applySaved(m,await requestChange(m,{action,...captureOrder(m)}));
    feedback='Order saved.';
+  }else if(action==='recalculateDisplay'){
+   const result=await requestChange(m,{action});
+   const updated=result.placements.find(p=>p.id===m.displayEstimate.id);
+   for(const r of scheduleRows(m))if(r.lineId===updated.id)r.order=updated;
+   Object.assign(m,result,{displayEstimate:result.displayEstimate});
+   feedback='Saved '+num(updated.imps)+' Core Display impressions.';
   }else if(action==='digitalTerms'){
    const result=await requestChange(m,{action:'applyDigitalTerms',quotes:send.map(q=>q.id)});
    showSavedDigitalTerms(m,result,send);
