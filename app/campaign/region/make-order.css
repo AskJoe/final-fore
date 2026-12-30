@@ -115,6 +115,8 @@
 #orderDetails .orderWarnings:has(>div:empty:only-child){display:none}
 #orderDetails .orderWarnings ul{max-height:18vh;overflow:auto;padding-left:20px;margin:4px 0}
 #orderDetails #numberPreview{overflow-wrap:anywhere}
+#orderDetails label.externalFirst{grid-template-columns:auto 1fr;gap:8px;align-items:start}
+#orderDetails label.externalFirst input{width:auto;margin:2px 0}
 #orderControls .orderActions{flex-wrap:wrap}
 #campaign .campaignLinks a,.head .campaignLinks a{margin-inline:6px}
 .orderTable [data-act=add]{color:#08664c}

@@ -44,12 +44,14 @@ function editHeader(m,official=false){
   Object.entries(fields).map(([key,label])=>
   '<label>'+label+'<input name="'+key+'" type="'+(types[key]||'text')+'" value="'+esc(header[key]??'')+'" '+
    (key==='version'?'min="1" step="1" '+(official&&!m.issues.length?'readonly ':''):'')+(official||key==='base'||key==='version'?'required':'')+'></label>').join('')+
+  (official&&!m.issues.length?'<label class="externalFirst"><input type="checkbox" name="externalFirst">The first version was sent outside the app. Use V2.</label>':'')+
   '<div><strong id="numberPreview"></strong><br><small>Version 1 has no suffix. Later versions use -V2, -V3 and so on. '+
    (official?'This saves an official PDF and downloads it. No email is sent.':'Preview downloads a copy without advancing the version.')+'</small></div>'+
   '<div class="bar"><button type="button" data-act="cancel">Cancel</button><button class="primary">'+(official?title:'Apply details')+'</button></div></form>');
  const form=$('#orderDetails');
  const showNumber=()=>{
   const {base,version}=form.elements;
+  if(form.elements.externalFirst)version.value=form.elements.externalFirst.checked?'2':'1';
   if(official){
    const missing=scheduleLink.missingClientFields(Object.fromEntries(new FormData(form)));
    $('#missingDetails').textContent=missing.length?'Required before saving · '+missing.join(', '):'';
@@ -72,7 +74,7 @@ function editHeader(m,official=false){
    form.reportValidity();form.elements.version.setCustomValidity('');return;
   }
   modal.close();
-  if(official)return void performOrder(m,'official',null,{...fields,base,version:Number(version)});
+  if(official)return void performOrder(m,'official',null,{...fields,base,version:Number(version),externalFirst:fields.externalFirst==='on'});
   const changes=Object.fromEntries(Object.entries({...fields,number}).filter(([k,v])=>v!==m.header[k]));
   if(orderLocked(m)){
    if(Object.keys(changes).length)void performOrder(m,'edit',null,changes);

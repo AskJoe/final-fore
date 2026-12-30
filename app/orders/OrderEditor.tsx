@@ -907,12 +907,16 @@ export function OrderEditor({ selection, client, markets, canEdit, busy, fromCal
       <form className="ow-form" onInput={event=>setMissing(missingClientFields(Object.fromEntries(new FormData(event.currentTarget))))} onSubmit={event=>{
         event.preventDefault();
         const values=Object.fromEntries(new FormData(event.currentTarget));
-        void action({...values,version:Number(values.version)});
+        void action({...values,version:Number(values.version),externalFirst:values.externalFirst==='on'});
       }}>
         {!!missing.length&&<p role="status">Required before saving · {missing.join(', ')}</p>}
         {!!problems.length&&<div>Resolve before saving<ul>{problems.map((p,i)=><li key={i}>{p}</li>)}</ul></div>}
         <label>Order number<input name="base" required defaultValue={suggested.base}/></label>
         <label>Version<input name="version" type="number" readOnly={!order?.issues.length} required min="1" defaultValue={suggested.version}/></label>
+        {!order?.issues.length&&<label><input type="checkbox" name="externalFirst" onChange={event=>{
+          const field=event.currentTarget.form?.elements.namedItem('version');
+          if(field instanceof HTMLInputElement)field.value=event.currentTarget.checked?'2':'1';
+        }}/>The first version was sent outside the app. Use V2.</label>}
         <p>Version 1 has no suffix. Later versions use -V2, -V3 and so on. Previous PDFs stay in history.</p>
         <label>Order date<input name="date" type="date" required defaultValue={document.date}/></label>
         {(['buyer','buyerEmail','billing','terms'] as const).map(key=><label key={key}>{headerLabels[key]}
