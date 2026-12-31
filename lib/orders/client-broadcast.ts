@@ -1,6 +1,7 @@
 import type {PrintOrder} from './print-markup';
 import {orderTime} from './order-time';
 import {radioDaily,radioLabels} from './client-radio';
+import {clientProgram,radioDaypart} from './client-programs';
 import {clientStation,placementLabel} from './placement-label';
 
 type Line=PrintOrder['lines'][number];
@@ -113,7 +114,7 @@ export function clientBroadcast(line:Line,doc:PrintOrder){
   const day=days.length===1?dayNames[days[0]]:run;
   if(labelsForRadio?.bundle)return {...flight,station,genre,run,title:labelsForRadio.bundle,
     detail:[day,flight.note].filter(Boolean).join(' · ')};
-  const time=start==null?'':end==null?clock(start):
+  let time=start==null?'':end==null?clock(start):
     clock(start,Math.floor(start/720)!==Math.floor(end/720))+'–'+clock(end);
   const detail=parts.filter(p=>clientTime(line.days,p).start==null && p!==line.days &&
     !(flight.note && /^(?:Weekly \d+ *\/|Weeks? \d|Skip \w+ \d)/i.test(p)));
@@ -135,6 +136,10 @@ export function clientBroadcast(line:Line,doc:PrintOrder){
     title=title.replace(/\b(NEWS(?: AT)?)\s+(\d{1,2})(?::?(\d\d))?\s*(?:[AP]M?)?$/i,
       (all,prefix,h,m)=>Number(h)===(Math.floor(start/60)%12||12)&&Number(m||0)===start%60?
         prefix+' '+clock(start).replace(/([AP])$/,' $1M'):all);
+  }
+  if(year===2027&&start!=null){
+    if(radio&&end!=null)title=radioDaypart(line.marketId,title,start);
+    if(!radio)({title,time}=clientProgram(line.marketId,station,day,clock(start),time,titleCase(title,call.split('-')[0])));
   }
   if(radio && time && clientTime(line.days,title).start==null){
     title=[titleCase(title,call.split('-')[0]),time].filter(Boolean).join(' · ');
