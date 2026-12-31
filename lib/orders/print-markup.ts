@@ -1,4 +1,4 @@
-import { clientMarketName, topcoPrint } from './topco-print';
+import { broadcastComment, clientMarketName, topcoPrint } from './topco-print';
 import originalTemplate from '../../epic3/order-template.json';
 import { clientOrderPlacement, clientOrderText, isInternalOrderVendor } from '../../epic3/web/client-order-labels.js';
 import type { OrderLine } from './store';
@@ -110,7 +110,7 @@ export function orderPdfMarkup(doc: PrintOrder, logo: string, markets: Readonly<
     const impressions = lines.reduce((sum, line) => sum + (line.impressions ?? 0), 0);
     return '<section class="schedule"><table><thead><tr><th class="section-title" colspan="' + columns.length + '">' + label +
       '</th></tr><tr>' + columns.map(column => '<th scope="col">' + column + '</th>').join('') +
-      '</tr></thead><tbody>' + rows + '</tbody></table>' +
+      '</tr></thead><tbody>' + rows + (digital ? '' : broadcastComment(columns.length)) + '</tbody></table>' +
       '<div class="subtotal">' + (net ? 'NET DIGITAL TOTAL DUE' : digital ? 'DIGITAL TOTAL' : 'BROADCAST TOTAL') + ' &nbsp; ' + money(subtotal) +
       (impressions ? ' &nbsp; ' + number(impressions) + ' IMPs' : '') + '</div></section>';
   };
@@ -141,6 +141,7 @@ th,td { padding:4pt 3pt; text-align:left; vertical-align:top; overflow-wrap:anyw
 th { vertical-align:bottom; border-bottom:1px solid #111; overflow-wrap:normal; }
 td { border-bottom:1px solid #ddd; }
 td small { display:block; color:#555; }
+.broadcastComment { break-before:avoid; }
 th.section-title { color:#91660d; border:0; padding-bottom:7pt; }
 .vendor { break-after:avoid; }
 .vendor th { border-bottom:1px solid #999; background:#f2f2f2; }
@@ -167,7 +168,7 @@ ${section('broadcast')}${section('digital')}${section('net')}
 <div class="subtotal">TOTAL DUE &nbsp; ${money(amountDue)}${knownImpressions ? ' &nbsp; ' + number(knownImpressions) + ' IMPs' : ''}</div>
 <section class="notes"><h2>Order notes</h2><p class="note-space">${escape(doc.notes)}</p></section>
 ${doc.lines.some(line => line.media !== 'Digital') ? `<section class="notes sample-notes"><h2>Sample notes</h2>
-<ul><li>${escape(originalTemplate.rateNote.trim())}</li><li>${escape(originalTemplate.stationNote)}</li></ul></section>` : ''}
+<ul><li>${escape(originalTemplate.rateNote.trim())}</li></ul></section>` : ''}
 ${draft ? '' : `<footer class="acceptance">
 <p>Please sign and date below. By signing this Final Fore Media Order, the ${clientOrder ? 'client’s' : 'media company’s'} representative acknowledges and accepts the order and its terms.</p>
 <div class="signatures"><div><div class="signature"></div>Signature</div><div><div class="signature"></div>Date</div></div>

@@ -39,7 +39,7 @@ export function radioLabels(line:Line,year:number,submitted:string){
 const weekdays=['mon','tue','wed','thu','fri','sat','sun'];
 const day='(?:mon|tue|wed|thu|fri|sat|sun)';
 const group=new RegExp('^(one|two|[1-9]\\d?) each ('+day+'(?:(?:, | and |/)'+day+')*)$','i');
-export type RadioSplit={groups:{count:number;days:number[]}[];hourApart:boolean};
+export type RadioSplit={groups:{count:number;days:number[]}[]};
 
 // Only structured counts cross into the client sheet. Pricing, research and
 // buyer follow-up text in the same private note must never be copied there.
@@ -55,8 +55,7 @@ export function savedRadioSplit(line:Line):RadioSplit|undefined{
     const count=match[1]==='one'?1:match[1]==='two'?2:Number(match[1]);
     groups.push({count,days:match[2].split(/, | and |\//).map(d=>weekdays.indexOf(d))});
   }
-  const spacing=note.match(/(?:^|\.\s+)Keep at least one hour between ([WK][A-Z]{2,4}) spots\./);
-  return {groups,hourApart:!!spacing&&spacing[1]===line.station.split(/[-\s]/)[0]};
+  return {groups};
 }
 
 export function radioDaily(line:Line,days:number[],frequency:number,shortDays:string[]){
@@ -68,6 +67,5 @@ export function radioDaily(line:Line,days:number[],frequency:number,shortDays:st
   if(!counts&&(!line.weeks||line.weeks*frequency!==line.quantity))return '';
   const assigned=split.groups.flatMap(g=>g.days).sort((a,b)=>a-b);
   if(assigned.join()!==days.join()||split.groups.reduce((s,g)=>s+g.count*g.days.length,0)!==frequency)return '';
-  return split.groups.map(g=>g.count+'/day '+g.days.map(d=>shortDays[d]).join('/')).join(', ')+
-    (split.hourApart?' · ≥1 hr apart':'');
+  return split.groups.map(g=>g.count+'/day '+g.days.map(d=>shortDays[d]).join('/')).join(', ');
 }

@@ -104,7 +104,7 @@ function mountOrder(m){
   // Match the workbook's printed order, including separate gross and net digital tables.
   const printed=groups.flatMap(t=>orderLines.filter(l=>l.media===t)
    .sort((a,b)=>Number(a.feeBasisPoints!=null)-Number(b.feeBasisPoints!=null)));
-  const rows=[...sheet.querySelectorAll('table.buy tbody tr:not(.subtotal)')];
+  const rows=[...sheet.querySelectorAll('table.buy tbody tr:not(.subtotal,.broadcastComment)')];
   if(rows.length!==printed.length)throw new Error('Workbook placement count changed');
   rows.forEach((row,i)=>{
    const l=printed[i],r=byId.get(l.id),cells=row.cells;

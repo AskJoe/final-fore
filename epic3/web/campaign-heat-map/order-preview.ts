@@ -40,7 +40,7 @@ export function markup(order: PrintOrder, logo: string, market: string, style: s
   ].filter(lines => lines.length);
   sheet.querySelectorAll<HTMLTableElement>('.air.buy').forEach((table, index) => {
     let unpriced = false;
-    Array.from(table.tBodies[0].rows).slice(0, -1).forEach((row, rowIndex) => {
+    table.tBodies[0].querySelectorAll<HTMLTableRowElement>('tr:not(.subtotal,.broadcastComment)').forEach((row, rowIndex) => {
       const line = groups[index][rowIndex];
       const controls=actions.get(line.id);
       for (const {kind,column,label} of [

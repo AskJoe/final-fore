@@ -16,6 +16,11 @@ const date=(s:string)=>esc(s.replace(/^\d\d(\d\d)-(\d\d)-(\d\d)$/,'$2/$3/$1'));
 const sum=(a:Line[],k:'media'|'fee'|'due'='due')=>a.reduce((n,l)=>n+(orderLineCharges(l)[k]??0),0);
 const imp=(a:Line[])=>count(a.reduce((n,l)=>n+(l.impressions??0),0))+(a.some(l=>l.impressions==null)?' + TBD':'');
 const row=(a:(number|string)[],cls='')=>'<tr class="'+cls+'">'+a.map(x=>'<td>'+x+'</td>').join('')+'</tr>';
+// Printed once after the placements. This is never a schedule line or an editable note.
+export function broadcastComment(columns:number){
+ return '<tr class="broadcastComment"><td></td><td><em>COMMENTS:</em></td><td colspan="'+
+  (columns-2)+'">All ads must have 1 hour separation.</td></tr>';
+}
 function table(widths:number[],headers:string[],body:string,cls=''){
  return '<table class="'+cls+'"><colgroup>'+widths.map(w=>'<col style="width:'+w+'%">').join('')+'</colgroup>'+
  (headers.length?'<thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead>':'')+'<tbody>'+body+'</tbody></table>';
@@ -54,7 +59,7 @@ tr{break-inside:avoid}
 td,th{text-align:right;padding:.85pt .65pt;vertical-align:middle}
 th{font-size:5.7pt;vertical-align:bottom;padding:0 .65pt 1pt;border-bottom:.7pt solid #222}
 td:first-child,th:first-child,.buy tr:not(.subtotal)>:nth-child(2){text-align:left;overflow-wrap:anywhere}
-.buy tr:not(.subtotal)>:nth-child(n+3):nth-child(-n+5),.air tr:not(.subtotal)>:nth-child(n+6):nth-child(-n+8){text-align:center}
+.buy tr:not(.subtotal,.broadcastComment)>:nth-child(n+3):nth-child(-n+5),.air tr:not(.subtotal)>:nth-child(n+6):nth-child(-n+8){text-align:center}
 .buy tr:not(.subtotal)>:nth-child(n+3){white-space:nowrap}
 .buy tr:not(.subtotal)>:nth-child(4){white-space:normal;overflow-wrap:anywhere}
 .air tr:not(.subtotal)>:nth-child(5){white-space:normal;overflow-wrap:anywhere}
@@ -64,6 +69,8 @@ td:first-child,th:first-child,.buy tr:not(.subtotal)>:nth-child(2){text-align:le
 .buy tbody tr:first-child td{padding-top:2.5pt}
 .buy:not(.air) tbody tr:first-child td,.buy tbody tr.youtube td{padding-top:4.5pt;padding-bottom:2.5pt}
 .buy tbody tr+tr{border-top:.6pt solid #ddd}
+.buy tbody tr.broadcastComment{border-top:0;break-before:avoid;break-after:avoid}
+.buy tbody tr.broadcastComment td:last-child{text-align:left}
 .buy tr.subtotal{font-weight:bold;break-before:avoid;border-top:.85pt solid #222}
 .buy tr.subtotal td{text-align:right;padding-top:1.7pt;font-size:6.1pt;white-space:nowrap}
 small{font-size:5.9pt;color:#414141}
@@ -123,7 +130,7 @@ export function topcoPrint(doc:PrintOrder,logo:string,market:string,draft:boolea
     split?1:item.frequency,item.weeks!==''?item.weeks:split?l.quantity!:'',
     date(item.start)+'<br>'+date(item.end),l.quantity??'',l.impressions?money(sum([l])*1000/l.impressions):'TBD',
     l.audience?(l.audience/1000).toFixed(1):l.quantity&&l.impressions?(l.impressions/l.quantity/1000).toFixed(1):'',money(sum([l])),count(l.impressions)]);
-  }).join('')+subtotal(lines,widths.length,kind.toUpperCase()+' TOTAL'),'air buy');
+  }).join('')+broadcastComment(widths.length)+subtotal(lines,widths.length,kind.toUpperCase()+' TOTAL'),'air buy');
  }
  if(digital.length)html+='<section class="next"><h2 data-media="Digital">Digital buys</h2>';
  for(const lines of [digital.filter(l=>gross.includes(l)),net]){

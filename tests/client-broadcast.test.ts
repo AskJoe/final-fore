@@ -77,15 +77,37 @@ test('radio client sheet and both PDF modes show the documented split, never pri
     assert.deepEqual(row,clientBroadcast(line,order));
     assert.equal(row.genre,'Country');
     assert.equal(row.title,title);
-    assert.equal(row.detail,daily+' · ≥1 hr apart');
+    assert.equal(row.detail,daily);
     assert.equal(row.frequency,n);
     for(const draft of [true,false]){
       const html=orderPdfMarkup({...order,number:'27-example-V2',lines:[line]},'',{},draft,true);
       assert.match(html,/<strong>KKIX-FM<\/strong><br><small>Country<\/small>/);
-      assert.ok(html.includes(daily));
+      assert.ok(html.includes('<small>'+daily+'</small>'));
+      assert.equal(html.split(orderTemplate.stationNote).length-1,1);
+      assert.doesNotMatch(html,/≥/);
       assert.doesNotMatch(html,/Country ·|iHeart|Nielsen|private|Confirm rates/);
     }
     assert.deepEqual(line,original);
+  }
+});
+
+test('each broadcast section ends with a single display-only comment even without station notes',()=>{
+  const radio=broadcast('4 4',{media:'Radio',marketId:'epic3-austin',station:'KLBJ-AM',program:'Midday',days:'Tu/Th',spotsPerDay:2});
+  const tv=broadcast('1 1',{id:'tv',marketId:'epic3-austin',station:'KXAN-NBC'});
+  const digital={...tv,id:'digital',media:'Digital',program:'Display'};
+  assert.equal(orderTemplate.stationNote,'All ads must have 1 hour separation.');
+  for(const lines of [[radio,{...radio,id:'second'}],[tv],[radio,tv,digital],[digital]]){
+    const doc={...order,number:'27-9F4B47E3-V2',lines},original=structuredClone(doc);
+    const count=Number(lines.includes(radio))+Number(lines.includes(tv));
+    for(const draft of [true,false]){
+      const html=orderPdfMarkup(doc,'',{},draft,true);
+      assert.equal(html.split(orderTemplate.stationNote).length-1,count);
+      assert.equal(html.match(/<em>COMMENTS:<\/em><\/td><td colspan="10">All ads must have 1 hour separation\.<\/td><\/tr><tr class="subtotal">/g)?.length??0,count);
+      assert.doesNotMatch(html,/≥/);
+      const vendor=orderPdfMarkup(doc,'',{},draft,false);
+      assert.equal(vendor.split(orderTemplate.stationNote).length-1,count?1:0);
+    }
+    assert.deepEqual(doc,original);
   }
 });
 
