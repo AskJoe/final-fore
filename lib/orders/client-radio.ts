@@ -59,12 +59,15 @@ export function savedRadioSplit(line:Line):RadioSplit|undefined{
 }
 
 export function radioDaily(line:Line,days:number[],frequency:number,shortDays:string[]){
-  const split=line.radioSplit??savedRadioSplit(line);
-  if(!split||!days.length||line.spotsPerDay!=null||line.pendingSpots||line.spotAssignments?.pending)return '';
+  if(!days.length||line.pendingSpots||line.spotAssignments?.pending)return '';
+  const split=line.spotsPerDay!=null
+    ? {groups:[{count:line.spotsPerDay,days}]}
+    : line.radioSplit??savedRadioSplit(line);
+  if(!split||!Number.isInteger(frequency)||frequency<=0)return '';
   const weekly=line.workbook?.weekly?.trim();
   const counts=weekly?.split(/\s+/).map(Number);
   if(counts&&(counts.some(n=>n!==0&&n!==frequency)||counts.reduce((s,n)=>s+n,0)!==line.quantity))return '';
-  if(!counts&&(!line.weeks||line.weeks*frequency!==line.quantity))return '';
+  if(!counts&&line.spotsPerDay==null&&(!line.weeks||line.weeks*frequency!==line.quantity))return '';
   const assigned=split.groups.flatMap(g=>g.days).sort((a,b)=>a-b);
   if(assigned.join()!==days.join()||split.groups.reduce((s,g)=>s+g.count*g.days.length,0)!==frequency)return '';
   return split.groups.map(g=>g.count+'/day '+g.days.map(d=>shortDays[d]).join('/')).join(', ');

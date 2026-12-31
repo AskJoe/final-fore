@@ -53,9 +53,25 @@ test('radio uses documented daily rotations and keeps the genre and cross-noon t
     days:'Tu/Th',spotsPerDay:2});
   const row=clientBroadcast(line,order);
   assert.equal(row.title,'Midday · 11A–1P');
-  assert.equal(row.detail,'2 each Tue and Thu · every week');
+  assert.equal(row.detail,'2/day Tu/Th');
   assert.equal(row.genre,'News/Talk');
   assert.equal(clientBroadcast({...line,spotsPerDay:null},order).detail,'Tu/Th');
+});
+test('radio daily labels use short day names and preserve the scheduled week exceptions',()=>{
+  const line=broadcast('6 0 6',{media:'Radio',station:'KABC-FM',program:'Morning drive · 6–10A',
+    days:'Mon/Wed/Fri',spotsPerDay:2,weeks:2,spotsPerWeek:6});
+  assert.equal(clientBroadcast(line,order).detail,'2/day M/W/F · Weeks 1, 3');
+  for(const client of [true,false]){
+    for(const draft of [true,false]){
+      const html=orderPdfMarkup({...order,lines:[line]},'',{},draft,client);
+      assert.ok(html.includes('2/day M/W/F'));
+      assert.doesNotMatch(html,/2 each Mon|every week/);
+    }
+  }
+  assert.equal(clientBroadcast({...line,days:'Sa/Su',spotsPerDay:3},order).detail,'3/day Sa/Su · Weeks 1, 3');
+  const stationOrder=orderPdfMarkup({...order,lines:[{...line,days:'M/W/F 6-10A'}]},'',{},false,false);
+  assert.ok(stationOrder.includes('2/day M/W/F · M/W/F 6-10A'));
+  assert.doesNotMatch(clientBroadcast({...line,spotsPerDay:1},order).detail,/\/day/);
 });
 test('pending and inconsistent assignments never turn into invented air dates',()=>{
   const line=broadcast('1 0 1',{quantity:3,spotAssignments:{dated:{},weekly:{'2027-03-08':1,'2027-03-22':1},pending:1}});

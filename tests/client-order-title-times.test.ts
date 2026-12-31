@@ -21,15 +21,16 @@ test('approved Austin program names and supplied times are display-only for scre
     ['KXAN-NBC','Su','SU 5P News','KXAN News 5 PM Sunday','Sun 5–5:30P'],
     ['KVUE-ABC','M-F','M-F 6P News','KVUE News at 6 PM','M-F 6–6:30P'],
     ['KVUE-ABC','Sa','SA 6P News','KVUE News at 6 PM Sat','Sat 6–6:30P'],
-    ['KLBJ-AM News/Talk','Tu/Th','11a–1p','Midday · 11A–1P','2 each Tue and Thu'],
-    ['KBPA-FM Adult Hits','M/W/F','1p–3p','Afternoon · 1–3P','2 each Mon, Wed and Fri'],
+    ['KLBJ-AM News/Talk','Tu/Th','11a–1p','Midday · 11A–1P','2/day Tu/Th'],
+    ['KBPA-FM Adult Hits','M/W/F','1p–3p','Afternoon · 1–3P','2/day M/W/F'],
   ]){
     const radio=station.includes(' '),frequency=days==='Tu/Th'?4:6;
     const line={...tv,station,days,program,...(radio?{media:'Radio',spotsPerDay:2,quantity:frequency,workbook:{...tv.workbook,weekly:String(frequency)}}:{})};
     const order={...doc,number:'27-9F4B47E3-V2',lines:[line]},before=structuredClone(order);
     const row=clientBroadcast(line,order);
     assert.equal(row.title,title);
-    assert.ok(row.detail.startsWith(detail),row.detail);
+    if(radio)assert.equal(row.detail,detail);
+    else assert.ok(row.detail.startsWith(detail),row.detail);
     for(const draft of [false,true]){
       const html=orderPdfMarkup(order,'',{},draft,true);
       assert.ok(html.includes(title)&&html.includes(detail)&&html.includes(order.number));

@@ -112,8 +112,9 @@ export function clientBroadcast(line:Line,doc:PrintOrder){
   const labels=days.map(i=>shortDays[i]).join('/');
   const run=labels==='M/Tu/W/Th/F'?'M-F':labels==='M/Tu/W/Th/F/Sa/Su'?'M-Su':labels||line.days;
   const day=days.length===1?dayNames[days[0]]:run;
-  if(labelsForRadio?.bundle)return {...flight,station,genre,run,title:labelsForRadio.bundle,
-    detail:[day,flight.note].filter(Boolean).join(' · ')};
+  const daily=radio?radioDaily(line,days,Number(flight.frequency),shortDays):'';
+  if(labelsForRadio?.bundle)return {...flight,station,genre,run,daily,title:labelsForRadio.bundle,
+    detail:[daily||day,flight.note].filter(Boolean).join(' · ')};
   let time=start==null?'':end==null?clock(start):
     clock(start,Math.floor(start/720)!==Math.floor(end/720))+'–'+clock(end);
   const detail=parts.filter(p=>clientTime(line.days,p).start==null && p!==line.days &&
@@ -144,14 +145,8 @@ export function clientBroadcast(line:Line,doc:PrintOrder){
   if(radio && time && clientTime(line.days,title).start==null){
     title=[titleCase(title,call.split('-')[0]),time].filter(Boolean).join(' · ');
   }
-  let daily=radio?radioDaily(line,days,Number(flight.frequency),shortDays):'';
-  if(radio && line.spotsPerDay && days.length && line.spotsPerDay*days.length===Number(flight.frequency)){
-    const list=days.map(i=>dayNames[i]);
-    daily=line.spotsPerDay+' each '+(list.length>1?list.slice(0,-1).join(', ')+' and ':'')+list.at(-1);
-    if(!flight.note)daily+=' · every week';
-  }
   const timing=daily||(time?(radio?day:[day,time].filter(Boolean).join(' ')):
     days.length && run!==line.days && /\d/.test(line.days)?line.days:'');
-  return {...flight,station,genre,run,title:titleCase(title,call.split('-')[0]),
+  return {...flight,station,genre,run,daily,title:titleCase(title,call.split('-')[0]),
     detail:[timing,...detail,flight.note].filter(Boolean).join(' · ')};
 }

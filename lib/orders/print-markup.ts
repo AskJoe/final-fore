@@ -1,4 +1,5 @@
 import { broadcastComment, clientMarketName, topcoPrint } from './topco-print';
+import { clientBroadcast } from './client-broadcast';
 import originalTemplate from '../../epic3/order-template.json';
 import { clientOrderPlacement, clientOrderText, isInternalOrderVendor } from '../../epic3/web/client-order-labels.js';
 import type { OrderLine } from './store';
@@ -76,8 +77,10 @@ export function orderPdfMarkup(doc: PrintOrder, logo: string, markets: Readonly<
         ...(net ? ['Net media', 'Management fee', 'Amount due'] : ['Total $']), 'IMPs']
       : ['Station / channel', 'Placement / program', 'Rate', 'Schedule', 'Flight', 'Spots', 'Total $', 'Imps', 'CPM', 'Audience'];
     const schedule = (line: PrintLine) => {
-      const days = [line.days, line.weeks == null ? '' : number(line.weeks) + ' wks'];
-      const spots = [line.spotsPerDay == null ? '' : number(line.spotsPerDay) + '/day',
+      const daily = line.media === 'Radio' ? clientBroadcast(line, doc).daily : '';
+      // Some station orders carry the time window in the run-days field.
+      const days = [daily, !daily || /\d/.test(line.days) ? line.days : '', line.weeks == null ? '' : number(line.weeks) + ' wks'];
+      const spots = [!daily && line.spotsPerDay != null ? number(line.spotsPerDay) + '/day' : '',
         line.spotsPerWeek == null ? '' : number(line.spotsPerWeek) + '/wk'];
       return [days, spots].map(values => values.filter(Boolean).map(escape).join(' · ')).filter(Boolean).join('<br>');
     };
