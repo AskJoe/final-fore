@@ -114,18 +114,79 @@ for (const [market, station, program, days, title, flag] of [
   ["epic3-springfield-ozarks","KYTV-NBC","SU 7-8A","SU","Sunday Ozarks Today · SU 7-8A",""]
 ]) {
   reviewed.set(key(market,station,program,days),{title,flag});
-  const call = station.match(/^([A-Z]{3,5})-(ABC|NBC|CBS|FOX|CW)$/)?.[1];
-  if (call) {
-    const id=key(market,call);
-    if (!affiliations.has(id)) affiliations.set(id,new Set());
-    affiliations.get(id)!.add(station);
-  }
+  register(market,station);
 }
 
-// Only expand a bare call sign with one reviewed affiliation for this market.
-export function clientStation(market:string,station:string,year:number) {
-  const matches=year===2027 && affiliations.get(key(market,station.toUpperCase()));
-  return matches && matches.size===1 ? [...matches][0] : station;
+function register(market:string,station:string) {
+  const match=station.match(/^([A-Z]{3,5})-(ABC|NBC|CBS|FOX|CW)$/);
+  if(!match)return;
+  const id=key(market,match[1]);
+  if(!affiliations.has(id))affiliations.set(id,new Set());
+  affiliations.get(id)!.add(match[2]);
+}
+
+// Additional 2027 market matches from data/vendor-reference.json, independent of program titles.
+// KHOG simulcasts KHBS (4029tv.com/article/4949717). WGN joined The CW in September 2024
+// (nexstar.tv/chicago-norfolk-lafayette-la-to-become-cw-network-september/).
+const tvMarkets:Record<string,string>={
+  'arkansas-nwa':'KHBS-ABC KHOG-ABC KFSM-CBS KNWA-NBC KFTA-FOX',
+  austin:'KTBC-FOX KEYE-CBS KXAN-NBC KVUE-ABC',
+  boise:'KIVI-ABC KBOI-CBS KTVB-NBC',
+  boston:'WBZ-CBS WCVB-ABC WBTS-NBC WFXT-FOX',
+  'buffalo-east':'WIVB-CBS WKBW-ABC WUTV-FOX WGRZ-NBC',
+  chicagoland:'WBBM-CBS WLS-ABC WMAQ-NBC WFLD-FOX WGN-CW',
+  'hill-cincinnati':'WCPO-ABC WKRC-CBS WLWT-NBC WXIX-FOX',
+  cleveland:'WOIO-CBS WJW-FOX WEWS-ABC WKYC-NBC',
+  'colorado-springs':'KKTV-CBS KRDO-ABC KXRM-FOX KOAA-NBC',
+  'dallas-fort-worth-weatherford':'KTVT-CBS KXAS-NBC KDFW-FOX WFAA-ABC',
+  davenport:'KWQC-NBC KLJB-FOX WHBF-CBS WQAD-ABC',
+  denver:'KCNC-CBS KDVR-FOX KMGH-ABC KUSA-NBC',
+  'des-moines':'KCCI-CBS WHO-NBC KDSM-FOX WOI-ABC',
+  'fort-wayne':'WFFT-FOX WPTA-ABC WANE-CBS',
+  'hill-fresno-ca':'KGPE-CBS KFSN-ABC KMPH-FOX KSEE-NBC',
+  'green-bay-appleton':'WBAY-ABC WFRV-CBS WGBA-NBC WLUK-FOX',
+  'hill-houston':'KTRK-ABC KPRC-NBC KRIV-FOX KHOU-CBS',
+  'iowa-city-cedar-rapids':'KWWL-NBC KGAN-CBS KCRG-ABC',
+  'kansas-city':'KCTV-CBS KMBC-ABC WDAF-FOX KSHB-NBC',
+  'hill-knoxville':'WVLT-CBS WTNZ-FOX WATE-ABC WBIR-NBC',
+  'hill-lexington-ky':'WKYT-CBS WTVQ-ABC WDKY-FOX WLEX-NBC',
+  lincoln:'KOLN-CBS KSNB-NBC KFXL-FOX KLKN-ABC',
+  madison:'WKOW-ABC WMTV-NBC WISC-CBS WMSN-FOX',
+  'hill-memphis':'WMC-NBC WHBQ-FOX WREG-CBS WATN-ABC',
+  'milwaukee-racine-kenosha':'WISN-ABC WITI-FOX WTMJ-NBC WDJT-CBS',
+  'hill-nashville':'WSMV-NBC WKRN-ABC WTVF-CBS WZTV-FOX',
+  'oklahoma-city':'KWTV-CBS KOCO-ABC KFOR-NBC KOKH-FOX',
+  omaha:'WOWT-NBC KETV-ABC KMTV-CBS KPTM-FOX',
+  rochester:'WHEC-NBC WROC-CBS WHAM-ABC WUHF-FOX',
+  'salt-lake-ogden':'KSL-NBC KTVX-ABC KSTU-FOX KUTV-CBS',
+  'hill-san-antonio':'KSAT-ABC KABB-FOX WOAI-NBC KENS-CBS',
+  seattle:'KIRO-CBS KCPQ-FOX KOMO-ABC KING-NBC',
+  'springfield-ozarks':'KSPR-ABC KYTV-NBC KOLR-CBS KRBK-FOX',
+  'hill-tampa':'WTVT-FOX WFLA-NBC WFTS-ABC WTSP-CBS',
+};
+tvMarkets['merrillville-valparaiso']=tvMarkets.chicagoland;
+for(const [market,list] of Object.entries(tvMarkets)){
+  for(const station of list.split(' '))register('epic3-'+market,station);
+}
+
+// Apply one network to a simulcast only when all calls agree. Keep explicit
+// station labels, other years, unknown calls and ambiguous evidence intact.
+export function clientStation(market:string,station:string,year:number,
+  facts:readonly {label:string;value:unknown}[]=[]){
+  const calls=station.trim().toUpperCase().split(/\s*\/\s*/).map(call=>call.replace(/-TV$/,''));
+  if(year!==2027||!calls.every(call=>/^[KW][A-Z]{2,4}$/.test(call)))return station;
+  const networks=new Set<string>();
+  for(const {label,value} of facts){
+    if(!/^(?:network|affiliation|network affiliation|affiliate)$/i.test(label)||typeof value!=='string')continue;
+    const network=value.trim().toUpperCase();
+    if(/^(?:ABC|NBC|CBS|FOX|CW|PBS|MNT|TELEMUNDO|UNIVISION)$/.test(network))networks.add(network);
+  }
+  for(const call of calls){
+    const matches=affiliations.get(key(market,call));
+    if(!matches&&calls.length>1)return station;
+    for(const network of matches??[])networks.add(network);
+  }
+  return networks.size===1?calls.join('/')+'-'+[...networks][0]:station;
 }
 
 type Placement = Pick<OrderLine,'marketId'|'station'|'media'|'program'|'days'|'source'>;

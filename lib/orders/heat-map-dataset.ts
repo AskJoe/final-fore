@@ -47,6 +47,7 @@ function printFields(line:OrderLine,year:number){
   audience:line.audience,weeks:line.weeks,spotsPerWeek:line.spotsPerWeek,spotsPerDay:line.spotsPerDay,
   feeBasisPoints:line.feeBasisPoints,inclusiveCapCents:line.inclusiveCapCents,feeBasis:line.feeBasis,
   ...(line.workbook&&{workbook:{weekly:line.workbook.weekly,approved:line.workbook.approved}}),
+  ...(line.media==='TV'&&network?{source:{facts:[{label:'Network',value:network}]}}:{}),
   plan:{genre,affiliation:network}};
 }
 function card(input:{id:string;medium:Medium;station:string;program:string;slot:string;window:ReturnType<typeof offerWindow>;

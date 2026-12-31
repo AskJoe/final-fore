@@ -361,9 +361,10 @@ async function performOrder(m,action,issue,send){
  let feedback='',issued=false;
  try{
   if(action==='pdf'){
-   const issueId=issue?.id||m.issueId;
+   // Only the history picker requests archived bytes. Preview uses the current print layout.
+   const issueId=issue?.id;
    const file=issueId?await sendRequest('/api/orders?'+new URLSearchParams({view:'issued-pdf',id:m.orderId,issueId})):
-    orderDirty(m)||m.number!==m.header.number?await requestChange(m,{action,...captureOrder(m)}):
+    !orderLocked(m)&&(orderDirty(m)||m.number!==m.header.number)?await requestChange(m,{action,...captureOrder(m)}):
     await sendRequest('/api/orders?'+new URLSearchParams({view:'saved-pdf',id:m.orderId,revision:m.revision}));
    downloadOrderFile(file,issue?.number||((orderNumber(m)||m.title)+'-preview'));
    return;

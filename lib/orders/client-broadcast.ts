@@ -92,7 +92,7 @@ export function clientBroadcast(line:Line,doc:PrintOrder){
   const year=Number((line.start||doc.start).slice(0,4));
   const radio=line.media==='Radio';
   const [call,...extra]=line.station.trim().split(/\s+/);
-  const station=radio?call:clientStation(line.marketId,line.station.trim(),year);
+  const station=radio?call:clientStation(line.marketId,line.station.trim(),year,line.source?.facts);
   const fact=(label:RegExp)=>{
     const value=line.source?.facts?.find(f=>label.test(f.label))?.value;
     return typeof value==='string'?value.trim():'';

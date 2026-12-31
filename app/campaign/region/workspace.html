@@ -352,7 +352,7 @@ const flight=m=>!m.start||!m.end?'—':date(m.start)+' – '+date(m.end);
 const delta=(a,b)=>a==null||b==null?null:a-b;
 const deltaHTML=(v,alert=false)=>v==null?'<span class="dash">—</span>':'<span class="'+(v>0||alert?'up':'')+'">'+(v>0?'+':'')+money(v)+'</span>';
 const program=r=>r.show.toUpperCase().startsWith(r.station.toUpperCase()+' ')?r.show.slice(r.station.length+1):r.show;
-const name=r=>r.station+' · '+program(r);
+const name=r=>(r.media==='TV'?heatMapOrder.clientStation(r.m.id,r.station,boot.year,r.order?.printFacts):r.station)+' · '+program(r);
 const timing=r=>digital(r)?flight(r)+' · '+r.format:[r.hours,r.start&&r.end&&(r.start!==r.m.start||r.end!==r.m.end)?flight(r):''].filter(Boolean).join(' · ');
 const navigation='<div id="saveState" role="status" hidden><span></span><button type="button" hidden>Retry</button></div><div class="campaignLinks"><a href="/campaigns">Campaigns</a><a href="/campaign.html?workflow=broadcast&amp;plan=1&amp;id='+encodeURIComponent(boot.id)+'">Campaign plan</a></div>';
 let renderId=0;

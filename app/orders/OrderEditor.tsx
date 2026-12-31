@@ -1,5 +1,5 @@
 import { Fragment, createContext,useContext,useCallback, useEffect, useRef, useState } from 'react';
-import { placementLabel } from '@/lib/orders/placement-label';
+import { clientStation, placementLabel } from '@/lib/orders/placement-label';
 import {comparison,type BroadcastEvidence} from '@/lib/orders/broadcast-comparison';
 import {useOrdersQuery} from './OrdersCatalog';
 import { calculatedOrderCpm, orderLineCharges, replaceResearchLine, spreadsheetScheduleChanges } from '@/lib/orders/metrics';
@@ -63,8 +63,9 @@ function valueLabel(value: unknown, type: FieldType = 'text') {
 }
 
 const DraftYear = createContext(0);
-function PaperValue({ value, placement, type = 'text', label, changed, readOnly, onChange, missing, spreadsheet = false, max, fieldKey = label }: {
+function PaperValue({ value, placement, station, type = 'text', label, changed, readOnly, onChange, missing, spreadsheet = false, max, fieldKey = label }: {
   placement?: OrderLine;
+  station?: OrderLine;
   value: string | number | null; type?: FieldType; label: string; changed?: boolean;
   readOnly: boolean; onChange: (value: string | number | null) => void; missing?: string;
   spreadsheet?: boolean; max?: number; fieldKey?:string;
@@ -115,7 +116,9 @@ function PaperValue({ value, placement, type = 'text', label, changed, readOnly,
   };
   const year=useContext(DraftYear);
   const display=raw!==undefined ? raw+' (needs review)' : value==null && missing ? missing :
-    valueLabel(placement ? placementLabel(placement,year) : value,type);
+    valueLabel(station?.media==='TV'
+      ? clientStation(station.marketId,station.station,Number(station.start?.slice(0,4))||year,station.source?.facts)
+      : placement ? placementLabel(placement,year) : value,type);
   return readOnly ? <span>{display}</span>
     : editing && type === 'multiline' ? <textarea {...attrs} />
     : editing ? <input {...attrs} type="text" inputMode={numeric?'decimal':undefined} placeholder={type==='date'?'YYYY-MM-DD':undefined} aria-invalid={raw!==undefined&&!parseEditorValue(raw,type,max).valid}
@@ -253,7 +256,7 @@ function OrderSpreadsheet({ clientId,lines, markets, marketIds, digital, shared,
               {key==='notes'&&!digital?<div className="ow-rate-comparison">
                 {line.notes&&<div>{line.notes}</div>}
                 {line.workbook?.internalNotes?<div>{line.workbook.internalNotes}</div>:crossCheck&&evidence.value&&<div>{comparison(line,year,evidence.value)}</div>}
-              </div>:<PaperValue spreadsheet placement={key==='program'?line:undefined} fieldKey={'line:'+line.id+':'+key} value={value} label={title + ', line ' + (index + 1)} type={type} max={max}
+              </div>:<PaperValue spreadsheet station={shared&&key==='station'?line:undefined} placement={key==='program'?line:undefined} fieldKey={'line:'+line.id+':'+key} value={value} label={title + ', line ' + (index + 1)} type={type} max={max}
                 readOnly={readOnly || formula} onChange={next => onLine(line.id, { [key]: next })} />}
             </td>;
           })}
@@ -322,7 +325,7 @@ function OrderPaper({ document, baseline, markets, marketIds, workflow, editingD
   const placementReadOnly = (digital: boolean) => readOnly || (editingDigital !== undefined && editingDigital !== digital);
 
   function field(line: OrderLine, key: LineKey, index: number, type?: FieldType, missing?:string) {
-    return <PaperValue placement={key==='program'?line:undefined} fieldKey={'line:'+line.id+':'+key} value={line[key] ?? null} type={type} label={lineLabels[key] + ', line ' + (index + 1)} readOnly={placementReadOnly(line.media === 'Digital')} max={key==='feeBasisPoints'?100:undefined}
+    return <PaperValue station={editingDigital!==undefined&&key==='station'?line:undefined} placement={key==='program'?line:undefined} fieldKey={'line:'+line.id+':'+key} value={line[key] ?? null} type={type} label={lineLabels[key] + ', line ' + (index + 1)} readOnly={placementReadOnly(line.media === 'Digital')} max={key==='feeBasisPoints'?100:undefined}
       missing={missing} changed={line[key] !== baseline.lines.find(item => line.id === item.id)?.[key]} onChange={value => onLine(line.id, { [key]: value })} />;
   }
 
@@ -840,7 +843,7 @@ export function OrderEditor({ selection, client, markets, canEdit, busy, fromCal
         onClick={()=>void askChatGPT()}><img src="/brand/frankie.webp" alt="" width={28} height={28} style={{borderRadius:'50%'}}/>{launching?'Opening Frankie…':'Ask Frankie'}</button>}
       <button type="button" className="ow-link" aria-pressed={researchOpen} onClick={() => setResearchOpen(!researchOpen)}>{researchOpen ? 'Hide research' : 'Show research'}</button>
       {broadcast && (issue && order
-        ? <a className="ow-link" href={ordersUrl({view: 'issued-pdf', id: order.id, issueId: issue.id})}
+        ? <a className="ow-link" href={ordersUrl(marketOrder?{view:'saved-pdf',id:order.id,revision:String(order.revision)}:{view: 'issued-pdf', id: order.id, issueId: issue.id})}
             target="_blank" rel="noopener">Print order ↗</a>
         : <button type="button" className="ow-link" onClick={() => setPrinting(true)}>Print order</button>)}
       {issue && <>

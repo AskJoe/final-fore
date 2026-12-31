@@ -77,6 +77,45 @@ test('draft and final group consecutive stations only, preserve data, escape tit
   assert.deepEqual(doc,original);
 });
 
+test('client TV station labels include networks in preview and final without editing the buy',()=>{
+  for(const [market,raw,label] of [
+    ['arkansas-nwa','KHBS/KHOG','KHBS/KHOG-ABC'],
+    ['arkansas-nwa','khog / khbs','KHOG/KHBS-ABC'],
+    ['hill-cincinnati','WCPO','WCPO-ABC'],
+    ['hill-fresno-ca','KGPE','KGPE-CBS'],['hill-fresno-ca','KFSN','KFSN-ABC'],
+    ['hill-fresno-ca','KMPH','KMPH-FOX'],['hill-fresno-ca','KSEE','KSEE-NBC'],
+    ['hill-knoxville','WBIR','WBIR-NBC'],['hill-nashville','WTVF','WTVF-CBS'],
+    ['springfield-ozarks','KOLR','KOLR-CBS'],['chicagoland','WLS','WLS-ABC'],
+    ['chicagoland','WGN-TV','WGN-CW'],['green-bay-appleton','WFRV','WFRV-CBS'],
+    ['madison','WISC','WISC-CBS'],['milwaukee-racine-kenosha','WDJT','WDJT-CBS'],
+  ]){
+    const line=broadcast('1',{marketId:'epic3-'+market,station:raw,program:'News'});
+    const doc={...order,lines:[line,{...line,id:'second'}]};
+    const original=structuredClone(doc);
+    assert.equal(clientBroadcast(line,doc).station,label);
+    for(const draft of [true,false]){
+      const html=orderPdfMarkup(doc,'',{},draft,true);
+      assert.equal(html.split('<td>'+label+'</td>').length,2,label);
+      assert.ok(html.includes('<td>MEDIA:</td><td>$370.00</td><td>100.00%</td>'));
+    }
+    assert.deepEqual(doc,original);
+  }
+});
+
+test('only unambiguous TV affiliations apply to the matching market and flight',()=>{
+  const line=broadcast('1',{marketId:'epic3-arkansas-nwa',station:'KHBS'});
+  for(const station of ['KHBS-ABC','KHBS/UNKNOWN','KHBS/KFSM','WISC','KHBS/KHOG-ABC']){
+    assert.equal(clientBroadcast({...line,station},order).station,station);
+  }
+  assert.equal(clientBroadcast({...line,media:'Radio'},order).station,'KHBS');
+  assert.equal(clientBroadcast({...line,start:'2026-03-08'},order).station,'KHBS');
+  const source={kind:'broadcast' as const,id:'row',label:'TV',facts:[{label:'Affiliation',value:'CBS'}]};
+  assert.equal(clientBroadcast({...line,source},order).station,'KHBS');
+  assert.equal(clientBroadcast({...line,source,station:'WXYZ'},order).station,'WXYZ-CBS');
+  const conflicting={...source,facts:[...source.facts,{label:'Network',value:'NBC'}]};
+  assert.equal(clientBroadcast({...line,source:conflicting,station:'WXYZ'},order).station,'WXYZ');
+});
+
 test('client preview and final order show scheduled weeks only on rows and allocate the full amount due',()=>{
   const radio=broadcast('4 4 4 4 4',{media:'Radio',station:'KLBJ-AM',program:'Midday',days:'Tu/Th',weeks:5,rate:31000});
   const sports:Line={...flight,id:'sports',marketId,media:'Digital',station:'Jellyfish',program:'YouTube TV - Live Sports',
@@ -94,7 +133,7 @@ test('client preview and final order show scheduled weeks only on rows and alloc
     assert.ok(html.includes('<td>Combined total</td><td>$95,615.21</td><td>$3,384.79</td><td>$99,000.00</td>'));
     const split=html.split('<table class="split">')[1].split('</table>')[0];
     for(const cells of [['TV','$17,650.00','17.83%'],['Radio','$6,200.00','6.26%'],
-      ['Digital','$75,150.00','75.91%'],['Total','$99,000.00','100.00%']]){
+      ['Digital','$75,150.00','75.91%'],['MEDIA:','$99,000.00','100.00%']]){
       assert.ok(split.includes('<td>'+cells.join('</td><td>')+'</td>'),cells.join(' '));
     }
   }
@@ -109,5 +148,5 @@ test('proposal labels survive and event ranges follow the YouTube TV placement o
   assert.ok(html.includes('<small>Frankie’s Proposed Order</small>'));
   assert.ok(html.includes('<td>02/01/28 - 02/11/28</td>'));
   assert.equal(html.match(/<td>Event dates<\/td>/g)?.length,1);
-  assert.ok(html.includes('<td>Total</td><td>$0.00</td><td>0.00%</td>'));
+  assert.ok(html.includes('<td>MEDIA:</td><td>$0.00</td><td>0.00%</td>'));
 });

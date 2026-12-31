@@ -9,7 +9,7 @@ import { check, Conflict, object, today, type Data } from '@/lib/domain/types';
 import { failure, json, privateHeaders, sameOrigin } from '@/lib/http';
 import { ORDER_PDF_VERSION, renderOrderPdf } from '@/lib/orders/pdf';
 import { isMarketOrder, marketOrderKey } from '@/lib/orders/market-order';
-import {clientPdfFilename,workingNumber} from '@/lib/orders/client-version';
+import {clientPdfFilename,clientPreviewHeader,workingNumber} from '@/lib/orders/client-version';
 import {officialClientDocument} from '@/lib/orders/client-issue';
 import { orderMediaTotals } from '@/lib/orders/metrics';
 import { verifyDraftSources } from '@/lib/orders/provenance';
@@ -125,13 +125,15 @@ export async function GET(request: Request) {
       const order=await ctx.orders.readOrder(id);
       if(!order)throw new AccessError('Order not found.',404);
       if(order.revision!==revision)throw new Conflict('The order changed. Reload to download the current saved revision.');
-      if(order.currentIssue)return await serveIssuedPdf(ctx,{id,issueId:order.currentIssue.id});
       const market=isMarketOrder(order);
-      const document=market?{...order.document,number:workingNumber(order)}:order.document;
-      const bytes=await renderOrderPdf(document,marketNames,market,true);
+      const issue=order.currentIssue;
+      // Preview uses the current layout without writing a revision or replacing the archived PDF.
+      if(issue&&!market)return await serveIssuedPdf(ctx,{id,issueId:issue.id});
+      const document=market?{...order.document,...clientPreviewHeader(order)}:order.document;
+      const bytes=await renderOrderPdf(document,marketNames,market,!issue);
       const filename=market?clientPdfFilename((document.number||'Media-Order')+'-preview'):'Media-Order-draft-v'+revision+'.pdf';
       return new Response(new Uint8Array(bytes),{headers:{...privateHeaders,'Content-Type':'application/pdf',
-        'Content-Disposition':'attachment; filename="'+filename+'"'}});
+        'Content-Disposition':(issue?'inline':'attachment')+'; filename="'+filename+'"'}});
     }
     if (view === 'order') {
       requireId(get('id'));

@@ -1,6 +1,7 @@
 import {clientMarketName,topcoPrint} from '../../../lib/orders/topco-print';
 import type {PrintOrder} from '../../../lib/orders/print-markup';
 import {orderLineCharges} from '../../../lib/orders/metrics';
+export {clientStation} from '../../../lib/orders/placement-label';
 
 type BroadcastActions = {rate:number|null;spots:number|null;target:string|null;needsNegotiation?:boolean};
 

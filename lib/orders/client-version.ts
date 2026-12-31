@@ -33,6 +33,17 @@ export function workingNumber(order:ClientOrder) {
   return last && (!number || /^draft\b/i.test(number)) ? last.number : number;
 }
 
+// Reprint a saved order using its original issue date, even if the editable
+// header was left blank. A preview never proposes or reserves a new number.
+export function clientPreviewHeader(order:ClientOrder & {
+  document:{date:string};currentIssue?:Pick<OrderIssue,'number'|'issuedAt'>|null;
+}) {
+  const issue=order.currentIssue;
+  const date=order.document.date||!issue?order.document.date:
+    new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York'}).format(new Date(issue.issuedAt));
+  return {number:issue?.number||workingNumber(order),date};
+}
+
 export function proposedNumber(order:ClientOrder) {
   const last=lastClientIssue(order.issues);
   const current=numberParts(workingNumber(order));
