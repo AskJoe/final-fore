@@ -113,6 +113,14 @@ export function clientBroadcast(line:Line,doc:PrintOrder){
   const run=labels==='M/Tu/W/Th/F'?'M-F':labels==='M/Tu/W/Th/F/Sa/Su'?'M-Su':labels||line.days;
   const day=days.length===1?dayNames[days[0]]:run;
   const daily=radio?radioDaily(line,days,Number(flight.frequency),shortDays):'';
+  if(daily&&flight.note.includes(' in weeks ')){
+    // Compact a variable flight without losing the campaign week numbers.
+    flight.note=flight.note.replace(/(\d+) in weeks (\d+(?:, \d+)*)/g,(_,count,list)=>{
+      const weeks=String(list).trim().split(', ').map(Number);
+      const range=weeks.length>2&&weeks.at(-1)!-weeks[0]+1===weeks.length?weeks[0]+'–'+weeks.at(-1):weeks.join(', ');
+      return count+' in '+(weeks.length===1?'wk ':'wks ')+range;
+    });
+  }
   if(labelsForRadio?.bundle)return {...flight,station,genre,run,daily,title:labelsForRadio.bundle,
     detail:[daily||day,flight.note].filter(Boolean).join(' · ')};
   let time=start==null?'':end==null?clock(start):

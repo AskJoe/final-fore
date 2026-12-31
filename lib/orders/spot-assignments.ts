@@ -1,3 +1,4 @@
+import {recount} from './broadcast-delivery';
 import {z} from 'zod/v4';
 import {validOrderDate} from './dates';
 import {orderTime} from './order-time';
@@ -73,7 +74,7 @@ export function projectBroadcastSchedule(line:OrderLine,flight:Pick<OrderDocumen
   if(count>53||total>1_000_000_000)return {error:'This placement exceeds the supported schedule range.'};
   const weekly=Array.from({length:count},(_,index)=>totals[datePlus(monday(start),index*7)]??0);
   const next:OrderLine={...line,amount:null,spotAssignments:spots,quantity:total,
-    impressions:line.quantity===total?line.impressions:line.audience==null?null:line.audience*total,
+    ...recount(line,total),
     weeks:weekly.filter(Boolean).length,spotsPerDay:null,
     spotsPerWeek:weekly.length&&weekly[0]>0&&weekly.every(value=>value===weekly[0])?weekly[0]:null,
     workbook:{vendor:'',internalNotes:'',terms:'',fixedCPM:null,...line.workbook,weekly:weekly.join(' ')}};

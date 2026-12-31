@@ -122,7 +122,8 @@ test('fixed radio schedules use the South examples while preserving specific ass
   assert.deepEqual(line,before);
   const explicit={...line,notes:'2 each Tue and Thu and 1 each Mon, Wed and Fri.'};
   assert.equal(clientBroadcast(explicit,order).detail,'2/day Tu/Th, 1/day M/W/F');
-  for(const change of [{days:'M/W/F'},{pendingSpots:1},{spotsPerWeek:8},{notes:'Confirm 2 each Mon and Fri.'},
+  assert.equal(clientBroadcast({...line,days:'M/W/F'},order).detail,'2–3/day M/W/F');
+  for(const change of [{pendingSpots:1},{spotsPerWeek:8},{notes:'Confirm 2 each Mon and Fri.'},
     {spotAssignments:{dated:{'2027-03-08':3},weekly:{}}},{workbook:{...line.workbook!,weekly:'6 7 8'}}]){
     const saved={...line,...change};
     const preview={...saved,radioSplit:savedRadioSplit(saved)??null,notes:'',spotAssignments:undefined};
@@ -332,4 +333,31 @@ test('proposal labels survive and event ranges follow the YouTube TV placement o
   assert.ok(html.includes('<td>02/01/28 - 02/11/28</td>'));
   assert.equal(html.match(/<td>Event dates<\/td>/g)?.length,1);
   assert.ok(html.includes('<td>MEDIA:</td><td>$0.00</td><td>0.00%</td>'));
+});
+
+test('non-South balanced radio ranges retain exact weekly totals in the app and print',()=>{
+  for(const [days,weekly,expected] of [['M/W/F','7 7','2–3/day M/W/F'],['M/T/TH','8 8','2–3/day M/Tu/Th'],
+    ['M-F','8 8 8 8 8 8 5','1–2/day M/Tu/W/Th/F (8/wk) · 1/day M/Tu/W/Th/F (5/wk)'],
+    ['M/W/F','1 1','1/day on 1 of M/W/F']] as const){
+    const line=broadcast(weekly,{media:'Radio',marketId:'epic3-colorado-springs',station:'KKFM-FM',days,
+      program:'M-F 6-10A',weeks:weekly.split(' ').length});
+    const original=structuredClone(line);
+    const preview={...line,radioSplit:savedRadioSplit(line)??null,notes:''};
+    for(const row of [line,preview]){
+      assert.equal(clientBroadcast(row,order).daily,expected);
+      assert.ok(orderPdfMarkup({...order,lines:[row]},'',{},false,true).includes(expected));
+    }
+    assert.equal(clientBroadcast({...line,marketId:'epic3-austin'},order).daily,'');
+    assert.deepEqual(line,original);
+  }
+});
+
+test('a package daily label requires the matching station, spot counts and spend',()=>{
+  const schedule='WTAQ-AM · M–F 6–10 a.m. · $25.00 per spot · 60 spots · by week 10, 10, 10, 10, 10, 10, 0';
+  const row=broadcast('',{marketId:'epic3-green-bay-appleton',media:'Radio',days:'M–F 6–10 a.m.',
+    station:'WTAQ-AM',program:'M–F 6–10 a.m.',rate:2500,amount:150000,quantity:60});
+  row.workbook!.approved={schedule,amount:150000,spots:60,impressions:null,impsLabel:'',placement:'',weekly:''};
+  assert.equal(clientBroadcast(row,order).daily,'2/day M/Tu/W/Th/F');
+  for(const patch of [{quantity:58},{amount:149999},{station:'OTHER'}])
+    assert.equal(clientBroadcast({...row,...patch},order).daily,'');
 });

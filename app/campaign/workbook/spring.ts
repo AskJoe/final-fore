@@ -25,7 +25,7 @@ function tvMatch(r:Rating,s:string){
 export function spring(rows:Rating[],year:number,line:{placement:string;group:string;spots?:number;gross:number}){
  const station=calls(line.placement),march=(year-1)+'-03',radio=line.group==='Radio';
  const needed=windowOf(line.placement);
- const fallback={basis:'Unverified · requires matched Mar '+(year-1)+' A35-64',trend:station+' · insufficient comparable ratings',imps:undefined as number|undefined,cpm:'Pending',hours:''};
+ const fallback={impressionBasis:undefined as {impressions:number;spots:number}|undefined,basis:'Unverified · requires matched Mar '+(year-1)+' A35-64',trend:station+' · insufficient comparable ratings',imps:undefined as number|undefined,cpm:'Pending',hours:''};
  const eligible=rows.filter(r=>calls(r.station)===station&&
   /^(?:adults |(?:CS-)?A)35-64$/i.test(r.demo)&&Number.isFinite(r.people)&&r.people>0&&
   (!radio||(!r.program&&r.station.toUpperCase()===line.placement.split(' ')[0].toUpperCase())));
@@ -105,9 +105,10 @@ export function spring(rows:Rating[],year:number,line:{placement:string;group:st
  }
  const hours=radio?needed:[0];
  if(!hours.length||hours.some(h=>!base.get(h)))return fallback;
- const audience=hours.reduce((n,h)=>n+base.get(h)!,0)/hours.length;
+ const impressionBasis={impressions:hours.reduce((n,h)=>n+base.get(h)!,0),spots:hours.length};
+ const audience=impressionBasis.impressions/impressionBasis.spots;
  const imps=line.spots?Math.round(audience*line.spots):undefined;
- return {...fallback,imps,cpm:imps&&line.gross?'$'+(line.gross*10/imps).toFixed(2):'Pending',
+ return {...fallback,impressionBasis,imps,cpm:imps&&line.gross?'$'+(line.gross*10/imps).toFixed(2):'Pending',
   basis:(radio||/^Nielsen/i.test([...keys][0])?'Nielsen':'Comscore')+(seasonal?' · Spring ':' · Mar ')+(year-1)+' · A35-64',
   hours:radio?'Equal rotation · '+hours.map(h=>(h%12||12)+(h>=12?'p':'a')+' '+base.get(h)!.toLocaleString('en-US')).join(', '):'Submitted audience per spot'};
 }

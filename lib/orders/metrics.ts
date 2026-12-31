@@ -1,3 +1,4 @@
+import {recount} from './broadcast-delivery';
 import type { OrderLine } from './store';
 
 function mediaFee(media: number, bps: number) {
@@ -56,13 +57,19 @@ export function calculatedOrderCpm(line: Pick<OrderLine,'rate'|'quantity'|'amoun
   return value!==null && Number.isFinite(value) && value>=0 ? Math.round(value) : null;
 }
 
+export function withBroadcastDelivery(line:OrderLine):OrderLine {
+  if (!isBroadcastPlacement(line)||line.impressions!=null||!line.quantity) return line;
+  const next={...line,...recount(line,line.quantity)};
+  return next.impressions?{...next,calculatedCpm:calculatedOrderCpm(next)}:line;
+}
+
 export function replaceResearchLine(target:OrderLine,quote:OrderLine):OrderLine {
   const digital = quote.media === 'Digital';
   const quantity = digital ? quote.quantity ?? target.quantity : target.quantity ?? quote.quantity;
   const scheduleChanged = !digital && quantity !== quote.quantity;
   const next = { ...quote, id: target.id, marketId: target.marketId, quantity,
     start: digital ? quote.start : target.start || quote.start, end: digital ? quote.end : target.end || quote.end,
-    ...(scheduleChanged && { amount: null, impressions: quote.audience != null && quantity != null ? quote.audience * quantity : null }),
+    ...(scheduleChanged && { amount: null, ...recount(quote,quantity) }),
     ...(scheduleChanged && quote.media === 'Radio' && quote.spotsPerWeek != null &&
       { weeks: target.weeks ?? quote.weeks, spotsPerWeek: target.spotsPerWeek ?? null }) };
   return {...next,calculatedCpm:calculatedOrderCpm(next)};
@@ -75,7 +82,13 @@ export function spreadsheetScheduleChanges(line: OrderLine, changes: Partial<Ord
     if (scheduledSpots !== line.quantity) changes = { ...changes, quantity: scheduledSpots };
   }
   const spots = 'quantity' in changes ? changes.quantity : line.quantity;
-  if ('quantity' in changes || 'audience' in changes) {
+  if (isBroadcastPlacement(line) && ('impressions' in changes || 'audience' in changes && changes.audience!==line.audience)) {
+    if (line.impressionBasis) changes={...changes,impressionBasis:undefined};
+    if (!('impressions' in changes) && next.audience!=null && spots!=null)
+      changes={...changes,impressions:next.audience*spots};
+  } else if ('quantity' in changes && isBroadcastPlacement(line)) {
+    changes={...changes,...recount(line,spots??null)};
+  } else if ('quantity' in changes || 'audience' in changes) {
     // Preserve a booked measurement when only the rate or a text field changes.
     const impressions = next.audience != null && spots != null ? next.audience * spots : null;
     if (impressions != null || 'quantity' in changes) changes = { ...changes, impressions };

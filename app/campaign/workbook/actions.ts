@@ -4,6 +4,7 @@ import {checkBuyingPolicy,publishedBroadcastQuotes,publishedSpotRate,verifyChang
 import {Service} from '@/lib/service';
 import {SupabaseStore} from '@/lib/store';
 import {assignmentCount,broadcastChangeSchema,canSaveBroadcastSchedule,projectBroadcastSchedule,type BroadcastChange} from '@/lib/orders/spot-assignments';
+import {recount} from '@/lib/orders/broadcast-delivery';
 import {calculatedOrderCpm} from '@/lib/orders/metrics';
 import {loadBuyingPolicy} from '@/lib/orders/order-policy';
 import {verifiedInputs} from '@/lib/orders/verified-inputs';
@@ -102,7 +103,7 @@ export async function saveBroadcastChange(campaign:string,market:string,revision
   const end=order.document.end&&order.document.end<quote.end?order.document.end:quote.end;
   if(start>end||change.spots.pending||!assignmentCount(change.spots))
    return 'Choose spots within the saved order and quote flight.';
-  line={...quote,id:crypto.randomUUID(),start,end,amount:null,quantity:null,impressions:null};
+  line={...quote,id:crypto.randomUUID(),start,end,amount:null,quantity:null,...recount(quote,null)};
  }else line=order.document.lines.find(item=>item.id===change.lineId);
  if(!line||!canSaveBroadcastSchedule(line))return 'This line needs verified per-spot pricing in the saved order.';
  const start=line.start||order.document.start,end=line.end||order.document.end;

@@ -1,4 +1,5 @@
 'use client';
+import {recount} from '@/lib/orders/broadcast-delivery';
 
 import {useEffect,useMemo,useRef,useState,type FormEvent} from 'react';
 import type {DraftNegotiations, WorkingOrder as Draft} from '@/lib/order-assistant/working-order';
@@ -53,6 +54,9 @@ function newLine(original:OrderLine,data:FormData):OrderLine {
     amount:number(data,'amount',100),feeBasisPoints:digital?number(data,'fee',100):null,
     noCharge:data.has('noCharge'),notes:String(data.get('notes')??''),impressions:number(data,'impressions'),
   };
+  if(digital||media!==original.media||station!==original.station||program!==original.program||line.impressions!==original.impressions)
+    delete line.impressionBasis;
+  else if(line.quantity!==original.quantity)Object.assign(line,recount(original,line.quantity));
   if(counts.length){
     line.weeks=counts.filter(Boolean).length;
     line.spotsPerWeek=counts.every(count=>count===counts[0])?counts[0]:null;

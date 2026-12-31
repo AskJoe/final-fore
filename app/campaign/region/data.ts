@@ -9,6 +9,7 @@ import {verifiedInputs} from '@/lib/orders/verified-inputs';
 import {marketTitle,pilotCampaign} from '../workbook/hosted';
 import {displayEstimate} from './core-display';
 import {withRadioGenre} from '@/lib/orders/radio-display';
+import {deliveryBasis} from '@/lib/orders/broadcast-delivery';
 import {savedRadioSplit} from '@/lib/orders/client-radio';
 import {pricePeriod} from './flight-edit';
 import {proposedNumber,workingNumber} from '@/lib/orders/client-version';
@@ -60,7 +61,7 @@ export function placement(l:OrderLine){
   gross:l.feeBasisPoints==null?charges.due:null,
   net:l.feeBasisPoints!=null?charges.media:charges.due==null?null:Math.round(charges.due*85/100),
   count:l.quantity,rate:l.rate,total:charges.due,fee:charges.fee,cap:l.inclusiveCapCents,bp:l.feeBasisPoints,feeBasis:l.feeBasis,amount:charges.media,
-  imps:l.impressions,audience:l.audience??null,originalCpm:calculatedOrderCpm(l),weekly:l.workbook?.weekly,
+  imps:l.impressions,impressionBasis:deliveryBasis(l),audience:l.audience??null,originalCpm:calculatedOrderCpm(l),weekly:l.workbook?.weekly,
   weeks:l.weeks,spotsPerWeek:l.spotsPerWeek,notes:l.notes||l.workbook?.internalNotes,vendor:l.workbook?.vendor,
   terms:l.workbook?.terms,pattern:l.media==='Digital'?l.format:l.workbook?.approved?.schedule,
   negotiation:l.negotiation,approved:l.rateApproval?.rate,source:l.source?.label,sourceId:l.source?.id,researchRowId:l.source?.researchRowId,locator:l.source?.locator};

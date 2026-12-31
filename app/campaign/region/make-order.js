@@ -23,7 +23,7 @@ function clientLine(r){
   radioSplit:keepRotation?o.radioSplit:undefined,
   pendingSpots:line(r).edited?0:o.pendingSpots,
   days:f.days||'',format:f.format||'',start:f.start,end:f.end,
-  quantity:f.spots,rate:f.rate,audience:o.audience??r.imps??null,impressions:f.imps??null,
+  quantity:f.spots,rate:f.rate,audience:r.order?o.audience??null:o.audience??r.imps??null,impressions:f.imps??null,
   spotsPerWeek:line(r).edited||!r.order?(typeof f.perWeek==='number'?f.perWeek:null):o.spotsPerWeek,
   weeks:line(r).edited||!r.order?f.weekCount:o.weeks,
   amount:d&&o.total===f.total?o.amount:bp!=null?f.net:d||fixed(r)?f.total:null,

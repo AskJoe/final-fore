@@ -1,6 +1,7 @@
 import { check,object } from '../domain/types';
 import type { ResearchRow } from '../orders/sources';
 import { cleanOrderDocument,type OrderDetail,type OrderDocument,type OrderLine } from '../orders/store';
+import {recount} from '../orders/broadcast-delivery';
 import { spreadsheetScheduleChanges } from '../orders/metrics';
 import { canonicalDigest } from './digest';
 import { sectionForSheet, type OrderChanges, type OrderSection } from './types';
@@ -98,7 +99,7 @@ export function buildOrderChanges(order:OrderDetail,raw:unknown,rows:ResearchRow
         line.quantity=addition.quantity;
       }
     }
-    if (!keepQuote) line.impressions = line.audience != null && line.quantity != null ? line.audience * line.quantity : null;
+    if (!keepQuote) Object.assign(line,recount(quote,line.quantity));
     check(!document.lines.some(existing=>identity(existing)===identity(line)),'This placement and period are already on the order.');
     document.lines.push(line);
   }

@@ -1,6 +1,7 @@
 import {z} from 'zod/v4';
 import {check} from '@/lib/domain/types';
 import {json,privateHeaders} from '@/lib/http';
+import {recount} from '@/lib/orders/broadcast-delivery';
 import {calculatedOrderCpm,orderLineCharges,splitInclusiveBudget} from '@/lib/orders/metrics';
 import {loadBuyingPolicy} from '@/lib/orders/order-policy';
 import {renderOrderPdf} from '@/lib/orders/pdf';
@@ -149,7 +150,7 @@ export async function change(ctx:OrderRuntime,o:RegionalOrder,raw:unknown,flight
     const booking=quoteScheduleWindow(flight,{quoteStart:q.start,quoteEnd:q.end,tieredQuote});
     check(e.flightEdit||e.scheduleStart===undefined||booking.start===e.scheduleStart&&booking.end===e.scheduleEnd,'Reload to review the campaign flight.');
     line={...q,id:crypto.randomUUID(),...booking,
-     amount:null,quantity:null,impressions:null};
+     amount:null,quantity:null,...recount(q,null)};
    }
    const added=e.flightEdit?{...line,start:e.scheduleStart||line.start,end:e.scheduleEnd||line.end}:line;
    check(![...lines,...doc.lines.filter(l=>!removed.has(l.id))].some(l=>l.media===added.media&&l.source?.researchRowId===e.source&&

@@ -5,7 +5,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { AccessError } from '../access-error';
 import { Conflict, InputError, check, object } from '../domain/types';
 import { StorageError } from '../store';
-import { calculatedOrderCpm, orderLineCharges, splitInclusiveBudget } from './metrics';
+import type {ImpressionBasis} from './broadcast-delivery';
+import { withBroadcastDelivery, calculatedOrderCpm, orderLineCharges, splitInclusiveBudget } from './metrics';
 import { isWorkbookDigitalPlan } from './workbook-digital-plan';
 
 export type OrderWorkflow = 'broadcast' | 'digital';
@@ -38,6 +39,7 @@ export type OrderLine = {
   feeBasis?: 'client-budget';
   inclusiveCapCents?: number;
   impressions: number | null;
+  impressionBasis?: ImpressionBasis;
   noCharge: boolean;
   notes: string;
   priorFlight?: string;
@@ -305,9 +307,18 @@ export function cleanOrderDocument(raw: unknown, scope: { marketIds: string[]; w
       check(target===null||target>0,'Enter a positive proposed rate.');
       negotiation={note:exactSourceText(draft.note,'negotiation note',5000),target};
     }
+    let impressionBasis:ImpressionBasis|undefined;
+    if(line.impressionBasis!=null){
+      const basis=line.impressionBasis;
+      check(media!=='Digital'&&object(basis),'Invalid broadcast audience basis.');
+      const total=integer(basis.impressions,'basis impressions',1_000_000_000);
+      const spots=integer(basis.spots,'basis spots',1_000_000_000);
+      check(total!==null&&total>0&&spots!==null&&spots>0,'Invalid impression basis.');
+      impressionBasis={impressions:total,spots};
+    }
     const source = cleanSource(line.source);
     const placement = {
-      ...fields,...(workbook&&{workbook}), media, rate, quantity, amount, impressions, noCharge: line.noCharge === true,
+      ...fields,...(impressionBasis&&{impressionBasis}),...(workbook&&{workbook}), media, rate, quantity, amount, impressions, noCharge: line.noCharge === true,
       ...(line.feeBasisPoints !== undefined && {feeBasisPoints}),
       ...(feeBasis!==undefined && {feeBasis}),
       ...(cap!==null && {inclusiveCapCents:cap}),
@@ -389,6 +400,11 @@ function rpcFailure(error: {code?: string; message: string}): never {
   throw new StorageError('Orders storage is unavailable. Try again.');
 }
 
+// Project delivery on the current working copy only. Issued snapshots remain immutable.
+function currentDelivery<T extends {document:OrderDocument}>(order:T|null):T|null{
+  return order?{...order,document:{...order.document,lines:order.document.lines.map(withBroadcastDelivery)}}:null;
+}
+
 export function orderStore(db: Pick<SupabaseClient, 'rpc'>) {
   async function rpc<Result>(name: string, parameters: Record<string, unknown>): Promise<Result> {
     const {data, error} = await db.rpc(name, parameters);
@@ -400,10 +416,10 @@ export function orderStore(db: Pick<SupabaseClient, 'rpc'>) {
       return rpc<OrderWorkspace>('ff_orders_workspace', { p_client_id: clientId, p_year: year });
     },
     readOrder(id: string) {
-      return rpc<OrderDetail | null>('ff_orders_detail', { p_id: id });
+      return rpc<OrderDetail | null>('ff_orders_detail', { p_id: id }).then(currentDelivery);
     },
     readRegionalOrder(id: string) {
-      return rpc<RegionalOrder | null>('ff_orders_regional_detail', { p_id: id });
+      return rpc<RegionalOrder | null>('ff_orders_regional_detail', { p_id: id }).then(currentDelivery);
     },
     readCalendar(id: string) {
       return rpc<Calendar | null>('ff_order_calendar_detail', { p_id: id });

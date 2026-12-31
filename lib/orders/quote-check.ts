@@ -1,3 +1,4 @@
+import {recount} from './broadcast-delivery';
 import {marketQuoteLoader} from '../broadcast/store';
 import type {Directory} from '../domain/directory';
 import {check} from '../domain/types';
@@ -90,7 +91,7 @@ export async function verifyChangedOrderInputs(
        line.rate===prior.rate&&line.audience===prior.audience&&
        line.feeBasisPoints===prior.feeBasisPoints&&line.noCharge===prior.noCharge&&
        (line.amount==null||line.amount===line.rate*(line.quantity??0))&&
-       line.impressions===(line.quantity===prior.quantity?prior.impressions:line.audience==null||line.quantity==null?null:line.audience*line.quantity)){
+       line.impressions===recount(prior,line.quantity).impressions){
       checkBuyingPolicy(policy,line,line.workbook?.weekly?line.workbook.weekly.split(' ').map(Number).filter(Boolean):undefined);
       continue;
     }
@@ -110,7 +111,7 @@ export async function verifyChangedOrderInputs(
       (line.amount==null||line.amount===line.rate!*(line.quantity??0)||
         line.amount===quote.amount&&line.quantity===quote.quantity&&line.start===quote.start&&line.end===quote.end)&&
       (line.impressions==null||line.impressions===quote.impressions&&line.quantity===quote.quantity||
-        line.impressions===(line.audience==null||line.quantity==null?null:line.audience*line.quantity)),missing);
+        line.impressions===recount(quote,line.quantity).impressions),missing);
     checkBuyingPolicy(policy,line);
   }
 }

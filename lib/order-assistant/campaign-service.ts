@@ -6,7 +6,7 @@ import { heatMapDataset } from '../orders/heat-map-dataset';
 import { readBroadcastSlotIdentities } from '../orders/broadcast-slot-store';
 import { marketOrderKey } from '../orders/market-order';
 import { reviewOrderNegotiations } from '../orders/negotiations';
-import { orderLineCharges } from '../orders/metrics';
+import { withBroadcastDelivery, orderLineCharges } from '../orders/metrics';
 import { loadBuyingPolicy } from '../orders/order-policy';
 import type { OrderRuntime } from '../orders/runtime';
 import { broadcastOrderResearch } from '../orders/sources';
@@ -195,7 +195,7 @@ export class CampaignPlanner {
     const flight = market.flight ?? flightDates(doc.start,doc.end);
     const enabled = library.client?.content.broadcastPlanning === true;
     const allowed = policy.effective.allowedMedia;
-    const savedBroadcast = doc.lines.filter(line => line.media !== 'Digital');
+    const savedBroadcast = doc.lines.filter(line => line.media !== 'Digital').map(withBroadcastDelivery);
     const cards = flight ? heatMapDataset({...doc,start:flight.start,end:flight.end}, {
       market:market.name, marketId:market.id, orderId:saved?.id??'', campaign:campaign.id,
       revision:saved?.revision??0, year:scope.year, budget:0, sheets:{TV:tv,Radio:radio},

@@ -1,4 +1,5 @@
 export {numberParts,clientVersionNumber,proposedNumber,clientPdfFilename} from '../../../lib/orders/client-version';
+export {scaleImpressions} from '../../../lib/orders/broadcast-delivery';
 export {splitInclusiveBudget} from '../../../lib/orders/metrics';
 export {programRates} from '../../../lib/orders/program-rates';
 export {quoteScheduleWindow,editableQuoteWindow} from '../../../lib/orders/quote-flight';

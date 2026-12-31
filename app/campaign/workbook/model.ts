@@ -1,3 +1,4 @@
+import {scaleImpressions,type ImpressionBasis} from '@/lib/orders/broadcast-delivery';
 import {splitInclusiveBudget} from '@/lib/orders/metrics';
 
 type Cell={formattedValue?:string,effectiveValue?:{numberValue?:number},userEnteredValue?:{formulaValue?:string},hyperlink?:string,note?:string};
@@ -50,7 +51,7 @@ export function model(s:Sheet){
  return {id:s.market_id,title:s.title,region:s.region,order:s.order_id,revision:s.revision,edits:s.edits,lines,budget,reserve,available,totals,summary:rows[8]?.B?.formattedValue,flight:rows[3].B.formattedValue?.split('/')[2]?.trim()};
 }
 export type Market=ReturnType<typeof model>&{unified?:boolean;sharedWith?:string};
-export type Line=Market['lines'][number]&{feeBasis?:'client-budget'};
+export type Line=Market['lines'][number]&{feeBasis?:'client-budget';impressionBasis?:ImpressionBasis};
 export function project(l:Line,e:Edit={}){
  const weeks=e.weeks?.trim().split(/\s+/).map(Number);
  const spots=weeks?weeks.reduce((n,v)=>n+v,0):l.spots;
@@ -61,7 +62,7 @@ export function project(l:Line,e:Edit={}){
  const split=changed&&!gross&&l.group==='Digital'&&l.price?splitInclusiveBudget(amount,1500,l.feeBasis):null;
  const net=split?.base??(changed?Math.round(gross*85/100):l.net);
  const fee=split?.fee??(gross?0:l.fee);
- const imps=!changed?l.imps:l.simple&&l.imps?Math.round(l.imps*spots/l.spots):
+ const imps=!changed?l.imps:l.simple&&l.impressionBasis?scaleImpressions(l.impressionBasis,spots)??undefined:l.simple&&l.imps?Math.round(l.imps*spots/l.spots):
    l.fixedCPM?Math.round((gross||net)*10/l.fixedCPM):undefined;
  const cpm=imps?(gross||net)*10/imps:0;
  const prior=l.vs.match(/^(Higher|Lower|Same)\s*·\s*\$([\d.]+)$/);

@@ -155,8 +155,12 @@ function facts(r){
  const unchanged=total===o.total&&!s.edited;
  const split=net&&total!=null&&!unchanged?scheduleLink.splitInclusiveBudget(total,o.bp,o.feeBasis):null;
  const base=unchanged&&net?o.net:split?.base??total;
- const audience=r.order?o.audience:r.submitted??r.imps;
- const imps=d?r.order?.imps??r.imps:fixed(r)?o.imps??null:r.order&&(!s.edited||o.count===spots(r))?o.imps:audience!=null?Math.round(audience*spots(r)):null;
+ const audience=r.submitted??r.imps;
+ let imps;
+ if(d)imps=r.order?.imps??r.imps;
+ else if(fixed(r)||r.order&&(!s.edited||o.count===spots(r)))imps=o.imps??null;
+ else if(r.order)imps=scheduleLink.scaleImpressions(o.impressionBasis,spots(r));
+ else imps=audience!=null?Math.round(audience*spots(r)):null;
  const planned=unchanged&&o.originalCpm!=null?o.originalCpm:imps>0&&base!=null?Math.round(base*1000/imps):null;
  const {start,end}=s.edited?scheduleWindow(r):{start:o.start||r.start||r.m.start,end:o.end||r.end||r.m.end};
  return {placement:o.title||name(r),media:r.media,vendor:o.vendor||r.firm||r.station,rate:d?null:rate,spots:quantity(r),total,imps,

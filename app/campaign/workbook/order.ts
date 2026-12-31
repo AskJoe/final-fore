@@ -1,3 +1,4 @@
+import {deliveryBasis,recount} from '@/lib/orders/broadcast-delivery';
 import {cleanOrderDocument,orderLineAmount,type OrderDetail,type OrderLine} from '@/lib/orders/store';
 import {calculatedOrderCpm,orderLineCharges} from '@/lib/orders/metrics';
 import {model,linesFor,money,validate,type Edits,type Sheet,type Market,type Line} from './model';
@@ -52,7 +53,7 @@ export function toLine(l:OrderLine,m:Market):Line{
   simple:!digital&&!l.noCharge&&l.amount===null&&spots>0&&rate>0,
   price:digital&&!l.noCharge&&l.quantity===null&&l.rate===null&&(!net||l.feeBasisPoints===1500&&l.inclusiveCapCents!=null),
   days:l.days,start:match&&iso(old.start)===l.start?old.start:l.start,end:match&&iso(old.end)===l.end?old.end:l.end,
-  imps:l.impressions??undefined,impsLabel:unchanged?w?.approved?.impsLabel||'Pending':'Pending',fixedCPM:w?.fixedCPM??undefined,
+  impressionBasis:deliveryBasis(l),imps:l.impressions??undefined,impsLabel:unchanged?w?.approved?.impsLabel||'Pending':'Pending',fixedCPM:w?.fixedCPM??undefined,
   terms:w?.terms??l.source?.label??'',link:match?old.link:undefined,
   cpm:unchanged?old.cpm:cpm===null?'Pending':money(cpm),
   vs:unchanged?old.vs:prior&&priorCents!==null&&cpm!==null?(cpm===priorCents?'Same':cpm>priorCents?'Higher':'Lower')+' · $'+prior[2]:'',
@@ -82,7 +83,7 @@ export function changeMarket(m:Market,o:OrderDetail,revision:number,edits:Edits)
   if(e.weeks!==undefined){
    delete next.spotAssignments;
    next.quantity=l.spots;next.weeks=e.weeks.split(' ').length;next.spotsPerWeek=null;
-   next.impressions=l.imps??null;
+   Object.assign(next,recount(prev,l.spots));
   }
   if(e.amount!==undefined){
    next.amount=l.gross||l.net;next.impressions=l.imps??null;

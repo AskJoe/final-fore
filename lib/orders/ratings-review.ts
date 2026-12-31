@@ -21,7 +21,10 @@ export function acceptRadioEstimate(line:OrderLine,year:number,rows:Rating[],exp
  const impressions=estimate.imps;
  const basis=estimate.basis+(provisional?' · provisional':'')+' · equal rotation';
  const terms=line.workbook.terms.replace(/^Nielsen · (?:Spring|Mar) \d{4} · A35-64(?: · provisional)? · equal rotation(?: · |$)/,'');
- const next={...line,impressions,audience:impressions%line.quantity===0?impressions/line.quantity:null,
+ const basisCounts=estimate.impressionBasis!;
+ const whole=basisCounts.impressions%basisCounts.spots===0;
+ const next={...line,impressions,audience:whole?basisCounts.impressions/basisCounts.spots:null,
+  impressionBasis:whole?undefined:basisCounts,
   workbook:{...line.workbook,terms:[basis,terms].filter(Boolean).join(' · ')}};
  return {...next,calculatedCpm:calculatedOrderCpm(next)};
 }

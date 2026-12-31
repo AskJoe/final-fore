@@ -7,6 +7,8 @@ import type {CellValue} from '@/lib/broadcast/workbook';
 import {orderLineCharges} from '@/lib/orders/metrics';
 import {weeklyAssignmentCounts,type SpotAssignments} from '@/lib/orders/spot-assignments';
 import {placementLabel} from '@/lib/orders/placement-label';
+import {deliveryBasis} from './broadcast-delivery';
+import {withBroadcastDelivery} from './metrics';
 import {savedRadioSplit} from '@/lib/orders/client-radio';
 import type {broadcastOrderResearch} from '@/lib/orders/sources';
 import type {PriorBroadcastPlacement} from '@/lib/orders/verified-inputs';
@@ -165,7 +167,7 @@ export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
  const picks:Record<string,{row:number;station:string;program:string;rate:number|null;weekly:number[];spots:number;start:string;end:string;
   cost:number;impressions:number|null;pending:boolean;timing:string;assignments?:SpotAssignments;original:ReturnType<typeof printFields>}>={};
  const digital=[];
- for(const [index,line] of doc.lines.entries()){
+ for(const [index,line] of doc.lines.map(withBroadcastDelivery).entries()){
   const detail=printFields(line,year);
   const charges=orderLineCharges(line);
   if(line.media==='Digital'){
@@ -175,7 +177,8 @@ export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
   const id='saved:'+line.id;
   const medium=line.media;
   const slot=sourceFact(line,'Schedule')||sourceFact(line,'Daypart')||line.program;
-  const audience=number(line.audience)??(line.quantity&&line.impressions!=null?number(line.impressions/line.quantity):null);
+  const basis=deliveryBasis(line);
+  const audience=basis?number(basis.impressions/basis.spots):null;
   const window=offerWindow(line.days,slot,line.program);
   const scheduleWindow=window.days.length?undefined:orderTime(line.days,slot,line.program);
   const start=validOrderDate(line.start)?monday(line.start):flight.start;
