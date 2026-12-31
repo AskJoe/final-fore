@@ -245,7 +245,6 @@ function orderControls(m){
   return;
  }
  const dirty=orderDirty(m),locked=orderLocked(m);
- const pendingBooking=m.placements?.some(l=>l.sourceId?.startsWith('workbook-draft:'));
  const planned=m.planningRows?.filter(r=>r.midDigitalPlan)??[];
  const amendments=m.digitalAmendments?.filter(q=>m.placements?.some(o=>o.id===q.replacesLineId&&o.sourceId!==q.id))??[];
  const showPlan=!locked&&planned.some(r=>!line(r).on);
@@ -259,7 +258,6 @@ function orderControls(m){
    (locked?action('edit','Edit',false,'btn'):'')+action('details','Order details')+
    action('save','Save',locked,'btn')+
    (locked&&!m.sent?action('sent','Mark sent',false,'btn'):'')+
-   (pendingBooking?'<span class="muted">Workbook placements still require booking verification.</span>':'')+
    action('pdf','Preview',false,'btn')+action('official','Finalize &amp; Download',dirty,'primary')+
    (m.issues.length?action('history',historyLabel):'')+'</div>';
  bar.onclick=e=>{

@@ -919,7 +919,6 @@ export function OrderEditor({ selection, client, markets, canEdit, busy, fromCal
           if(field instanceof HTMLInputElement)field.value=event.currentTarget.checked?'2':'1';
         }}/>The first version was sent outside the app. Use V2.</label>}
         <p>Version 1 has no suffix. Later versions use -V2, -V3 and so on. Previous PDFs stay in history.</p>
-        {document.lines.some(line=>line.source?.id.startsWith('workbook-draft:'))&&<p>Workbook placements still require booking verification.</p>}
         <button type="submit" className="ow-primary" disabled={busy||!!problems.length}>Finalize &amp; Download</button>
       </form>
     </OrdersDialog> : confirmation && <OrdersDialog title={confirmation === 'send' ? 'Send order' : confirmation === 'finalize' ? 'Finalize order'
