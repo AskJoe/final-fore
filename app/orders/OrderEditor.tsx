@@ -8,7 +8,7 @@ import { OrderAssistantChanges } from './OrderAssistantChanges';
 import { useDraftSync } from './useDraftSync';
 import { useOrderResearchState,assistantRequest } from './useOrderResearchState';
 import { isMarketOrder } from '@/lib/orders/market-order';
-import {clientVersionNumber,numberParts,proposedNumber} from '@/lib/orders/client-version';
+import {clientVersionNumber,numberParts,proposedNumber,unsentCopy} from '@/lib/orders/client-version';
 import {clientContentProblems} from '@/lib/orders/store';
 import { parseEditorValue, type EditorValueType } from '@/lib/orders/editor-values';
 import { orderPdfMarkup } from '@/lib/orders/print-markup';
@@ -449,8 +449,8 @@ function OrderHistory({ order, canRestore, busy, onRestore, onDownload, onClose 
 }) {
   return <OrdersDialog title="Edit history & activity" drawer onClose={onClose}>
     <section className="ow-history">
-      {!!order.issues.length && <><h3>Finalized documents</h3><ul>{[...order.issues].reverse().map(issue => <li key={issue.id}>
-        <strong>{isMarketOrder(order)?issue.number:'Revision '+issue.revision}</strong> · {displayTime(issue.issuedAt)}
+      {!!order.issues.length && <><h3>Finalized documents</h3><ul>{[...order.issues].sort((a,b)=>b.revision-a.revision).map((issue,index) => <li key={issue.id}>
+        <strong>{isMarketOrder(order)?issue.number:'Revision '+issue.revision}</strong> · {index===0?'Latest':'Archived'} · {displayTime(issue.issuedAt)}
         <button type="button" className="ow-link" disabled={busy} onClick={() => void onDownload(issue.id)}>Download PDF</button>
       </li>)}</ul></>}
       <h3>Activity</h3>
@@ -743,6 +743,7 @@ export function OrderEditor({ selection, client, markets, canEdit, busy, fromCal
     return { ...current, [key]: value };
   });
   const suggested=marketOrder && order ? proposedNumber(order) : null;
+  const reusable=marketOrder && order && !issue ? unsentCopy(order.issues,order.document.number) : undefined;
   const problems=confirmation==='finalize'&&suggested?clientContentProblems(document):[];
   async function applyNumber(value:string){
     const number=!order?.issues.length && /^draft-/i.test(document.number)?'DRAFT-'+value:value;
@@ -914,6 +915,14 @@ export function OrderEditor({ selection, client, markets, canEdit, busy, fromCal
         {!!problems.length&&<div>Resolve before finalizing<ul>{problems.map((p,i)=><li key={i}>{p}</li>)}</ul></div>}
         <label>Order number<input name="base" required defaultValue={suggested.base}/></label>
         <label>Version<input name="version" type="number" readOnly={!order?.issues.length} required min="1" defaultValue={suggested.version}/></label>
+        {reusable&&<label><input type="checkbox" name="reissueId" value={reusable.id} onChange={event=>{
+          const {checked,form}=event.currentTarget;
+          const fields=checked?numberParts(reusable.number):suggested;
+          for(const key of ['base','version'] as const){
+            const input=form?.elements.namedItem(key);
+            if(input instanceof HTMLInputElement){input.value=String(fields[key]);input.readOnly=checked}
+          }
+        }}/>I confirm this order has not been sent. Keep {reusable.number} and archive the earlier PDF.</label>}
         {!order?.issues.length&&<label><input type="checkbox" name="externalFirst" onChange={event=>{
           const field=event.currentTarget.form?.elements.namedItem('version');
           if(field instanceof HTMLInputElement)field.value=event.currentTarget.checked?'2':'1';

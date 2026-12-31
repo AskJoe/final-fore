@@ -272,6 +272,12 @@ async function issuePdf(ctx: OrderContext, input: Data) {
   }
   const persisted = await pdfBytes(ctx,storageKey);
   check(Buffer.from(persisted.subarray(0,5)).toString('ascii') === '%PDF-','The order PDF could not be verified.');
+  // Send events can change while the PDF renders without advancing the draft revision.
+  if(clientOrder && object(input.versionDetails) && input.versionDetails.reissueId!==undefined){
+    const current=await ctx.orders.readOrder(input.id);
+    if(!current||current.revision!==draft.revision)throw new Conflict('The order changed. Reload before finalizing.');
+    officialClientDocument(current,input.versionDetails);
+  }
   if (input.newVersionFrom) {
     draft=await ctx.orders.command(ctx.user.id,'createRevision',{
       id:draft.id,expectedRevision:draft.revision,operationId:crypto.randomUUID(),

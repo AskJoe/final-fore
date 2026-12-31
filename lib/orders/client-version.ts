@@ -21,9 +21,17 @@ export function clientVersionNumber(base:string,version:number) {
   return number;
 }
 
-export function lastClientIssue(issues:readonly Version[]) {
-  return issues.reduce<Version|undefined>((last,item)=>
+export function lastClientIssue<T extends Version>(issues:readonly T[]) {
+  return issues.reduce<T|undefined>((last,item)=>
     !last || item.revision>last.revision ? item : last, undefined);
+}
+
+// Repeated numbers must stay protected if any copy has been sent.
+export function unsentCopy(issues:readonly Pick<OrderIssue,'id'|'number'|'revision'|'sent'>[],number:string) {
+  const latest=lastClientIssue(issues);
+  if(!latest || latest.number!==number || !number || /^draft\b/i.test(number))return;
+  if(issues.some(i=>i.number.toLowerCase()===number.toLowerCase()&&i.sent!==false))return;
+  return latest;
 }
 
 // Keep the current number until Finalize & Download creates another issue.

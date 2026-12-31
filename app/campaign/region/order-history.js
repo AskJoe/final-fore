@@ -36,6 +36,8 @@ function editHeader(m,official=false){
  const fields={base:'Order number',version:'Version'};
  if(!official)Object.assign(fields,{date:'Order date',buyer:'Buyer',buyerEmail:'Buyer email',billing:'Billing contact',terms:'Terms'});
  const current=scheduleLink.numberParts(orderNumber(m));
+ const reusable=official&&!orderLocked(m)&&scheduleLink.unsentCopy(
+  m.issues.map(i=>({...i,revision:i.version})),orderNumber(m));
  const header={...m.header,...m.changes,...(official||!current.base?m.proposedNumber:current)};
  const problems=official?m.issueProblems||[]:[];
  const types={version:'number',date:'date',buyerEmail:'email'};
@@ -46,12 +48,21 @@ function editHeader(m,official=false){
   '<label>'+label+'<input name="'+key+'" type="'+(types[key]||'text')+'" value="'+esc(header[key]??'')+'" '+
    (key==='version'?'min="1" step="1" '+(official&&!m.issues.length?'readonly ':''):'')+(official||key==='base'||key==='version'?'required':'')+'></label>').join('')+
   (official&&!m.issues.length?'<label class="externalFirst"><input type="checkbox" name="externalFirst">The first version was sent outside the app. Use V2.</label>':'')+
+  (reusable?'<label class="externalFirst"><input type="checkbox" name="reissueId" value="'+esc(reusable.id)+'">I confirm this order has not been sent. Keep '+esc(reusable.number)+' and archive the earlier PDF.</label>':'')+
   '<div><strong id="numberPreview"></strong><br><small>Version 1 has no suffix. Later versions use -V2, -V3 and so on. '+
    (official?'This finalizes the order and downloads the PDF. No email is sent.':'Save keeps your edits. Preview downloads a copy. Neither changes the version.')+'</small></div>'+
   '<div class="bar"><button type="button" data-act="cancel">Cancel</button><button class="primary">'+(official?title:'Apply details')+'</button></div></form>');
  const form=$('#orderDetails');
  const showNumber=()=>{
   const {base,version}=form.elements;
+  if(reusable){
+   const keep=form.elements.reissueId.checked;
+   if(keep!==version.readOnly){
+    const selected=keep?current:header;
+    base.value=selected.base;version.value=String(selected.version);
+    base.readOnly=version.readOnly=keep;
+   }
+  }
   if(form.elements.externalFirst)version.value=form.elements.externalFirst.checked?'2':'1';
   if(official)form.querySelector('.primary').disabled=!!problems.length;
   base.setCustomValidity('');
@@ -66,12 +77,12 @@ function editHeader(m,official=false){
   if(official&&form.querySelector('.primary').disabled)return;
   const {base,version,...fields}=Object.fromEntries(new FormData(form));
   const number=$('#numberPreview').textContent;
-  if(official&&m.issues.some(i=>i.number.toLowerCase()===number.toLowerCase())){
-   form.elements.version.setCustomValidity('This version is already in the PDF history. Choose another version.');
+  if(official&&!fields.reissueId&&m.issues.some(i=>i.number.toLowerCase()===number.toLowerCase())){
+   form.elements.version.setCustomValidity(reusable?'Check the unsent confirmation to keep this number, or choose a new version.':'This version is already in the PDF history. Choose another version.');
    form.reportValidity();form.elements.version.setCustomValidity('');return;
   }
   modal.close();
-  if(official)return void performOrder(m,'official',null,{base,version:Number(version),externalFirst:fields.externalFirst==='on'});
+  if(official)return void performOrder(m,'official',null,{base,version:Number(version),externalFirst:fields.externalFirst==='on',reissueId:fields.reissueId});
   const changes=Object.fromEntries(Object.entries({...fields,number}).filter(([k,v])=>v!==m.header[k]));
   if(orderLocked(m)){
    if(Object.keys(changes).length)void performOrder(m,'edit',null,changes);
@@ -279,7 +290,7 @@ function orderControls(m){
   }
   if(key==='details'||key==='official')return editHeader(m,key==='official');
   if(key==='history'){
-   dialog(historyLabel+' · '+m.title,m.issues.slice().sort((a,b)=>b.version-a.version).map(item=>'<div class="bar"><div><b>'+esc(item.number)+'</b><br><small>'+new Date(item.at).toLocaleDateString('en-US')+'</small></div><button data-version="'+item.version+'">Download PDF</button></div>').join(''));
+   dialog(historyLabel+' · '+m.title,m.issues.slice().sort((a,b)=>b.version-a.version).map((item,index)=>'<div class="bar"><div><b>'+esc(item.number)+'</b> '+(index===0?'Latest':'Archived')+'<br><small>'+new Date(item.at).toLocaleString('en-US')+'</small></div><button data-version="'+item.version+'">Download PDF</button></div>').join(''));
    for(const button of modal.querySelectorAll('[data-version]'))button.onclick=()=>performOrder(m,'pdf',m.issues.find(i=>i.version===Number(button.dataset.version)));
    return;
   }

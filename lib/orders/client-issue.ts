@@ -1,6 +1,6 @@
 import {check,object} from '../domain/types';
 import type {OrderDetail} from './store';
-import {clientVersionNumber} from './client-version';
+import {clientVersionNumber,unsentCopy} from './client-version';
 
 // A client PDF versions the saved order. Only Details can edit its contents.
 export function officialClientDocument(order:OrderDetail,fields:unknown) {
@@ -13,10 +13,17 @@ export function officialClientDocument(order:OrderDetail,fields:unknown) {
     check(order.issues.length || fields.version===1,'The first official order has no version suffix.');
   }
   const number=clientVersionNumber(fields.base,fields.version);
-  check(!order.issues.some(issue=>issue.number.toLowerCase()===number.toLowerCase()),
-    'That order number and version are already in the PDF history. Choose another version or download the existing PDF.');
   const doc=order.document;
-  check(Object.keys(fields).every(key=>['base','version','externalFirst'].includes(key)),
+  if(fields.reissueId!==undefined){
+    const previous=unsentCopy(order.issues,doc.number);
+    check(!order.currentIssue && previous && previous.id===fields.reissueId &&
+      previous.revision<order.revision && number===previous.number,
+      'Only the latest unsent PDF can keep its number. Reload the order and review its history.');
+  }else{
+    check(!order.issues.some(issue=>issue.number.toLowerCase()===number.toLowerCase()),
+      'That version is in PDF history. Choose a new version or confirm the latest copy is unsent.');
+  }
+  check(Object.keys(fields).every(key=>['base','version','externalFirst','reissueId'].includes(key)),
     'Reload the order. Change order details separately before saving a PDF.');
   if(!externalFirst && number===doc.number)return doc;
   const next={...doc,number};
