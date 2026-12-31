@@ -51,13 +51,13 @@ export const clientMarketName=(id:string,title:string)=>clientNames[id]??title;
 /* The workbook and PDF use the same Austin client order. The editor only adds controls. */
 const css=`
 @page {size:letter;margin:21pt 32pt}
+@page longOrder {size:letter;margin:10pt 24pt}
 *{box-sizing:border-box}
 body{--gold:#d8a62a;--magenta:#db268a;font:6.6pt/1.1 Arial,sans-serif;color:#191919;margin:0;print-color-adjust:exact}
 @media print{
- .compact .buy tbody tr:not(.subtotal) td{padding-block:.35pt}
- .compact .buy:not(.air),.compact .buy+h3,.compact h2{margin-top:3pt}
- .compact footer{padding-top:5pt}
- .compact .lower,.compact .legal,.compact .due{margin-top:5pt}
+ body.longOrder{page:longOrder}
+ /* Only when the smaller margins are insufficient, use the space left of the centered logo. */
+ .sharedHeading h1{width:39%;margin-top:-1.1em}
 }
 img{display:block;width:103pt;margin:0 auto}
 h1,h2,.subtotal{color:var(--gold)}

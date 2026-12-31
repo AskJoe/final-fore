@@ -27,13 +27,18 @@ export async function renderOrderPdf(doc: PrintOrder, markets: Readonly<Record<s
     const scale = isClientSheet ? 0.9 : 1;
     if (isClientSheet) {
       await page.emulateMedia({media:'print'});
-      // Measure at the effective Letter content width, including the print scale.
-      await page.setViewportSize({width:Math.floor((612-64)*4/3/scale),height:Math.floor((792-42)*4/3/scale)});
-      await page.evaluate(() => {
-        if (document.body.getBoundingClientRect().height > innerHeight - 4) {
-          document.body.classList.add('compact');
+      // Reclaim paper margins on long orders while preserving row and signature spacing.
+      const fits = async (vertical:number, horizontal:number, roundingBuffer = 4) => {
+        const pixels = (pt:number) => Math.floor(pt * 4 / 3 / scale);
+        await page.setViewportSize({width:pixels(612-2*horizontal),height:pixels(792-2*vertical)});
+        return page.evaluate(buffer => document.body.getBoundingClientRect().height <= innerHeight - buffer, roundingBuffer);
+      };
+      if (!await fits(21,32)) {
+        await page.evaluate(() => document.body.classList.add('longOrder'));
+        if (!await fits(10,24,2)) {
+          await page.evaluate(() => document.body.classList.add('sharedHeading'));
         }
-      });
+      }
     }
     const controller = new AbortController();
     try {
