@@ -217,8 +217,18 @@ export async function change(ctx:OrderRuntime,o:RegionalOrder,raw:unknown,flight
   if(e.lineId)key=originalKeys.get(e.lineId);
   if(e.restore)key=linkedKey(line);
   const approved=key?approvals.get(key):undefined;
-  check(e.approval===approved?.quote_key,'The approved price changed. Reload to review this placement.');
-  if(approved&&!(newCatalogLine&&line.media!=='Digital')&&(canSaveBroadcastSchedule(line)?line.rate:orderLineCharges(line).due)!==approved.approved_rate){
+  // An older tab opened after a date edit may have loaded this saved catalog
+  // line without its offer. Only accept its existing, still-approved spot rate.
+  const detached=approved&&e.approval===undefined&&e.source===undefined&&(e.lineId||e.restore)&&
+   line.media!=='Digital'&&line.source?.id.startsWith('catalog:')&&!line.rateApproval&&
+   approved.media===line.media&&approved.approved_rate===line.rate&&e.rate===line.rate;
+  check(e.approval===approved?.quote_key||detached,'The approved price changed. Reload to review this placement.');
+  // Imported rows can match a catalog entry by their original description
+  // alone. Preserve that exact decision before a flight edit changes the match.
+  const pinApproval=validatedFlights.has(line.id)&&!line.rateApproval&&!line.source?.id.startsWith('catalog:')&&
+   offers?.unquoted.some(item=>item.key===key);
+  if(approved&&!(newCatalogLine&&line.media!=='Digital')&&(pinApproval||
+    (canSaveBroadcastSchedule(line)?line.rate:orderLineCharges(line).due)!==approved.approved_rate)){
    check(approved.media===line.media,'The approved price is for another medium.');
    line=priceForSchedule(line,approved);
   }

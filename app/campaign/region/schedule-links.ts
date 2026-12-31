@@ -44,6 +44,13 @@ export async function scheduleLinks(ctx:OrderRuntime,c:Campaign,o:RegionalOrder,
   if(line.media!=='Digital'&&!canSaveBroadcastSchedule(line))return;
   const decision=approved.find(d=>d.id===line.rateApproval?.recordId&&d.media===line.media);
   if(decision)return {key:decision.quote_key};
+  // The catalog owns the quote dates. The order owns the editable run dates.
+  // An explicit source must never drift to a different, similar-looking offer.
+  const sourceId=line.source?.id;
+  if(line.media!=='Digital'&&sourceId?.startsWith('catalog:')){
+   const item=entries.find(e=>'catalog:'+e.id===sourceId&&e.details.media===line.media&&!programSummary(e));
+   return item?{key:quoteKey(line.media,sourceId,item.details.start,item.details.end)}:undefined;
+  }
   const exact=direct(line);
   const entry=entries.find(e=>!programSummary(e)&&sameDetails(e,line));
   if(entry){
