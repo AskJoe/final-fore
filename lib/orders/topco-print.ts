@@ -69,7 +69,7 @@ td:first-child,th:first-child,.buy tr:not(.subtotal)>:nth-child(2){text-align:le
 .buy tbody tr:first-child td{padding-top:2.5pt}
 .buy:not(.air) tbody tr:first-child td,.buy tbody tr.youtube td{padding-top:4.5pt;padding-bottom:2.5pt}
 .buy tbody tr+tr{border-top:.6pt solid #ddd}
-.buy tbody tr.broadcastComment{border-top:0;break-before:avoid;break-after:avoid}
+.buy tbody tr.broadcastComment{break-before:avoid;break-after:avoid}
 .buy tbody tr.broadcastComment td:last-child{text-align:left}
 .buy tr.subtotal{font-weight:bold;break-before:avoid;border-top:.85pt solid #222}
 .buy tr.subtotal td{text-align:right;padding-top:1.7pt;font-size:6.1pt;white-space:nowrap}
