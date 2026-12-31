@@ -2,6 +2,7 @@ export {numberParts,clientVersionNumber,proposedNumber,clientPdfFilename} from '
 export {splitInclusiveBudget} from '../../../lib/orders/metrics';
 export {programRates} from '../../../lib/orders/program-rates';
 export {quoteScheduleWindow,editableQuoteWindow} from '../../../lib/orders/quote-flight';
+export {flightSlots,endForWeeks,planFlight,flightError} from './flight-edit';
 export {rangeEligible,compatibleSources,rangeClock,summarizeRange} from './time-range';
 type Link={key?:string;source?:string;slot?:string;reviewed?:string};
 type Offer={key:string;medium:string;id:string;researchRowId?:string;slotId?:string;quoteStart?:string;quoteEnd?:string;tieredQuote?:boolean;rate?:number|null;audience?:number|null};

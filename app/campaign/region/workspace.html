@@ -726,11 +726,18 @@ document.addEventListener('focusout',e=>{
  const draft=drafts[input.closest('[data-item]').dataset.item];
  if(draft)draft.value=input.value=input.value.trim().slice(0,-3);
 });
+document.addEventListener('change',e=>{
+ const el=e.target;
+ if(!el.matches('[data-count="weekCount"]'))return;
+ const tr=el.closest('[data-order]');
+ changeSpots(el,tr,byId.get(tr.dataset.order));
+});
 document.addEventListener('input',e=>{
  const el=e.target,card=el.closest('[data-item],[data-order]');
  if(!card)return;
  const r=byId.get(card.dataset.item||card.dataset.order);
  if(phase&&orderLocked(r.m)&&!el.matches('.dealEditor textarea'))return;
+ if(el.dataset.count==='weekCount')return;
  if(el.hasAttribute('data-count')){changeSpots(el,card,r);return}
  if(!el.closest('.deal'))return;
  const value=card.querySelector('.dealEditor input')?.value||'',note=card.querySelector('textarea').value;

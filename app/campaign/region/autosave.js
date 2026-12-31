@@ -47,7 +47,7 @@ function queueSchedule(m){
   if(!orderDirty(m))return;
   if(!m.orderId||m.ambiguous||orderLocked(m))throw Error('Review the order in Make order.');
   const rows=scheduleRows(m);
-  const snapshot={rows,weeks:rows.map(r=>line(r).weeks.slice()),changes:m.changes};
+  const snapshot={rows,weeks:rows.map(r=>line(r).weeks.slice()),flights:rows.map(r=>line(r).flight),changes:m.changes};
   const result=await requestChange(m,{action:'save',...captureOrder(m)});
   if(result.placements?.length!==rows.length||
     (result.revision!==m.revision&&result.revision!==m.revision+1))

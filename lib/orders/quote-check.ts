@@ -55,6 +55,7 @@ export async function verifyChangedOrderInputs(
   scope:{clientId:string;year:number},document:OrderDocument,previous?:OrderDocument,
   readPolicy=(scope:OrderInputScope)=>verifiedInputs(db,scope,'buying-policy').then(result=>result.records[0]?.payload),
   campaignFlight?:ResearchQuery['campaignFlight'],
+  editedFlights?:ReadonlyMap<string,{start:string;end:string}>,
 ) {
   const originals=new Map(previous?.lines.map(line=>[line.id,line]));
   const policies=new Map<string,BuyingPolicy|undefined>();
@@ -99,7 +100,7 @@ export async function verifyChangedOrderInputs(
     const quote=quotes.find(item=>{
       const tieredQuote=item.source?.facts?.some(f=>f.label==='Selected period start');
       const window=campaignFlight
-        ? quoteScheduleWindow(campaignFlight,{quoteStart:item.start,quoteEnd:item.end,tieredQuote})
+        ? quoteScheduleWindow(editedFlights?.get(line.id)??campaignFlight,{quoteStart:item.start,quoteEnd:item.end,tieredQuote})
         : item;
       return identityFields.every(key=>item[key]===line[key])&&item.source?.id===line.source?.id&&
         item.source?.locator===line.source?.locator&&publishedSpotRate(item)===line.rate&&line.rate!==null&&

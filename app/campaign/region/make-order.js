@@ -13,13 +13,14 @@ function disposeOrder(){
 function clientLine(r){
  const f=facts(r),o=r.order||r.terms||{},w=line(r).weeks,d=digital(r);
  const bp=d?o.bp??null:null;
+ const keepRotation=!line(r).edited||!!line(r).flight&&o.spotsPerWeek&&o.spotsPerWeek===f.perWeek;
  const weekly=!line(r).edited&&r.order?o.weekly||'':!d&&f.weekCount?
   flightWeeks(r).map(i=>w[i]).join(' '):'';
  return {
   id:r.id,marketId:r.m.id,media:r.media,station:o.station||r.station||'',
   program:o.program||r.show||'',
-  source:{facts:o.printFacts},spotsPerDay:line(r).edited?null:o.spotsPerDay,
-  radioSplit:line(r).edited?undefined:o.radioSplit,
+  source:{facts:o.printFacts},spotsPerDay:keepRotation?o.spotsPerDay:null,
+  radioSplit:keepRotation?o.radioSplit:undefined,
   pendingSpots:line(r).edited?0:o.pendingSpots,
   days:f.days||'',format:f.format||'',start:f.start,end:f.end,
   quantity:f.spots,rate:f.rate,audience:o.audience??r.imps??null,impressions:f.imps??null,
@@ -112,11 +113,15 @@ function mountOrder(m){
     const cell=cells[index],button=document.createElement('button');
     button.type='button';button.className='order-edit';button.dataset.orderEdit=key;
     button.setAttribute('aria-label',title+' for '+name(r));
-    button.textContent=cell.textContent.trim()||'Set';
+    if(key==='flightDates')button.append(...cell.childNodes);
+    else button.textContent=cell.textContent.trim()||'Set';
     cell.replaceChildren(button);
    }
    if(digital(r)&&r.key)editable(cells.length-2,'rate','Edit flight total');
-   else if(!digital(r)&&!fixed(r))editable(4,'perWeek','Edit spots per week');
+   else if(!digital(r)&&!fixed(r)){
+    editable(4,'perWeek','Edit spots per week');
+    editable(6,'flightDates','Edit flight dates');
+   }
    const remove=document.createElement('a');
    remove.href='#picks';remove.className='lineRemove';remove.textContent='×';
    remove.title='Remove '+name(r)+' from order';
@@ -203,6 +208,7 @@ function mountOrder(m){
   if(!row)return;
   const r=byId.get(row.dataset.lineId);
   if(action.matches('.lineRemove'))scheduleClick(action,'remove',r,m.id);
+  else if(action.dataset.orderEdit==='flightDates')editFlight(r);
   else if(action.dataset.orderEdit)editLine(r,action.closest('td').cellIndex===5?'weekCount':action.dataset.orderEdit);
  }
  orderRoot.addEventListener('click',handleClick,{signal});
@@ -212,7 +218,9 @@ function mountOrder(m){
  },{signal});
  panel.addEventListener('keydown',event=>{
   if(event.target.matches('[data-count]')&&['Escape','Enter'].includes(event.key)){
-   event.preventDefault();closeEditor();
+   event.preventDefault();
+   if(event.key==='Enter'&&event.target.dataset.count==='weekCount')event.target.blur();
+   closeEditor();
   }
  },{signal});
  closeEditor();

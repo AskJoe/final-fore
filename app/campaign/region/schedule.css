@@ -424,3 +424,9 @@ dialog .candidateFilters input[type=search]{flex:1;min-width:0}
  .fitOrder thead tr{grid-template-areas:"placement placement placement placement placement total total total total notes notes notes"}
  .fitOrder th .fieldSort{font-size:10px}
 }
+.flightFields{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:16px}
+.flightFields strong,.flightFields output{grid-column:1/-1}
+.flightFields label{display:grid;gap:5px;font-weight:600;min-width:0}
+.flightFields input{width:100%;font-weight:400}
+.flightFields output{font-weight:600;color:var(--ink)}
+.orderTable [data-act=editFlight]{color:#064fa8;font-weight:500;line-height:1.25}

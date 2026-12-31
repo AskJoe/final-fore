@@ -24,8 +24,9 @@ const orderCommand=(m,action,extra={})=>sendRequest('/api/orders',{action,id:m.o
 function captureOrder(m){
  const lines=scheduleRows(m).map(r=>{
   const s=line(r),f=facts(r);
-  const weekly=!digital(r)&&!fixed(r)&&(s.edited||!r.lineId&&!r.restore)?Object.fromEntries(s.weeks.flatMap((v,i)=>v?[[offsetDate(m,i),v]]:[])):undefined;
-  return {lineId:r.lineId,restore:r.restore,media:r.media,source:r.sourceKey,start:r.quoteStart||f.start,end:r.quoteEnd||f.end,
+  const weekly=!digital(r)&&!fixed(r)&&(s.edited||!r.lineId&&!r.restore)?weeklyCounts(r):undefined;
+  return {lineId:r.lineId,restore:r.restore,media:r.media,source:r.sourceKey,start:r.quoteStart||(s.flight&&r.start)||f.start,end:r.quoteEnd||(s.flight&&r.end)||f.end,
+   flightEdit:s.flight?true:undefined,
    scheduleStart:f.start,scheduleEnd:f.end,
    rate:fixed(r)?r.order.rate:f.rate??null,total:f.total,weekly,approval:fieldRate(r)!=null?r.sharedQuote?.key??r.key:undefined};
  });
@@ -324,7 +325,9 @@ function applySaved(m,result,snapshot){
  result.placements.forEach((o,i)=>{
   const r=scheduled[i];
   r.order=o;r.lineId=o.id;delete r.restore;delete r.origin;r.pos=i;
-  line(r).edited=!!snapshot&&line(r).weeks.some((v,j)=>v!==snapshot.weeks[i][j]);
+  const s=line(r);
+  s.edited=!!snapshot&&(s.flight!==snapshot.flights?.[i]||s.weeks.some((v,j)=>v!==snapshot.weeks[i][j]));
+  if(!s.edited)delete s.flight;
  });
  const changes=snapshot&&snapshot.changes!==m.changes?m.changes:{};
  Object.assign(m,result,{changes});

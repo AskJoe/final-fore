@@ -25,7 +25,7 @@ function spotRates(r){
 const quantity=r=>digital(r)?null:line(r).count;
 function attachSchedule(m,snapshot){
  Object.assign(m,snapshot);
- m.anchor=weekStart([m.start,...(m.placements||[]).map(o=>o.start)].filter(Boolean).sort()[0]);
+ m.anchor=weekStart(m.start);
  const h=m.header;
  m.sheet={budget:m.available,header:[h.clientName,h.start,h.end,h.terms].filter(Boolean).join(' · '),
   intro:h.notes,after:[m.shared?'Budget shared with '+m.shared:'',h.billing].filter(Boolean)};
@@ -52,19 +52,20 @@ function attachSchedule(m,snapshot){
   }
   if(i>=active.length){r.restore=o.id;delete r.lineId;r.origin='Removed'}
   const w=weeks.map(()=>0);
+  const first=weekStart(o.start||m.start);
+  const anchor=first<m.anchor||o.end>=offsetDate(m,weeks.length)?first:m.anchor;
+  const offset=(Date.parse(first)-Date.parse(anchor))/604800000;
   if(o?.assignments){
    for(const [day,n] of Object.entries(o.assignments)){
-    const i=(Date.parse(day)-Date.parse(r.m.anchor))/604800000;
+    const i=(Date.parse(day)-Date.parse(anchor))/604800000;
     if(Number.isInteger(i)&&i>=0&&i<w.length)w[i]=n;
    }
   }else if(o?.weekly){
-   const offset=Math.max(0,Math.floor((Date.parse(weekStart(o.start||r.m.start))-Date.parse(r.m.anchor))/604800000));
    o.weekly.split(' ').forEach((v,i)=>{if(i+offset<w.length)w[i+offset]=Number(v)});
   }else if(o?.spotsPerWeek&&o?.weeks&&o.spotsPerWeek*o.weeks===o.count){
-   const offset=Math.max(0,Math.floor((Date.parse(weekStart(o.start||r.m.start))-Date.parse(r.m.anchor))/604800000));
    w.fill(o.spotsPerWeek,offset,offset+o.weeks);
   }
-  plan.set(r.id,{on:!!r.lineId,scheduled:true,weeks:w,count:o.count,edited:false});
+  plan.set(r.id,{on:!!r.lineId,scheduled:true,weeks:w,count:o.count,edited:false,anchor});
  });
 }
 const spots=r=>quantity(r)??0;
@@ -72,17 +73,76 @@ const cost=r=>digital(r)?rateOf(r):fixed(r)?r.order.total:rateOf(r)==null?null:s
 const units=rs=>[rs.some(r=>!digital(r))?num(sum(rs,spots))+' spots':'',rs.some(digital)?rs.filter(digital).length+' digital':''].filter(Boolean).join(' · ');
 const scheduleRows=m=>pool(m).filter(r=>line(r).on).sort((a,b)=>(a.pos??1e6)-(b.pos??1e6));
 const offsetDate=(m,i)=>new Date(Date.parse(m.anchor)+i*604800000).toISOString().slice(0,10);
+const weekDate=(r,i,s=line(r))=>offsetDate(s.anchor?s:r.m,i);
+const weeklyCounts=(r,s=line(r))=>Object.fromEntries(s.weeks.flatMap((v,i)=>v?[[weekDate(r,i,s),v]]:[]));
 function flightWeeks(r){
  if(!r.m.anchor)return [];
  const {start,end}=scheduleWindow(r);
- return weeks.map((_,i)=>i).filter(i=>offsetDate(r.m,i)<=end&&offsetDate(r.m,i+1)>start);
+ return weeks.map((_,i)=>i).filter(i=>weekDate(r,i)<=end&&weekDate(r,i+1)>start);
 }
 function scheduleWindow(r){
+ if(line(r)?.flight)return line(r).flight;
  const saved={start:r.order?.start||r.start||r.m.start,end:r.order?.end||r.end||r.m.end};
  const card=r.quoteCard||r.sharedQuote?.quoteCard;
  if(!card||!r.order||fixed(r)||r.m.locked)return saved;
  const flight={start:r.m.header?.start||r.m.start,end:r.m.header?.end||r.m.end};
  return scheduleLink.editableQuoteWindow(flight,saved,card);
+}
+function flightTerms(r){
+ const card=r.quoteCard||r.sharedQuote?.quoteCard;
+ return {days:r.order?.days||r.hours||'',program:r.order?.program||r.show||'',
+  period:card?.tieredQuote?card:r.range?.pricePeriod||r.order?.pricePeriod};
+}
+function setFlight(r,flight,plan){
+ const s=line(r);
+ s.anchor=weekStart(flight.start);
+ s.flight=flight;
+ s.weeks=weeks.map((_,i)=>plan.weekly[weekDate(r,i)]||0);
+ s.count=plan.total;
+ s.edited=true;
+ for(const detail of document.querySelectorAll('.weekDetail[data-order="'+r.id+'"]')){
+  detail.previousElementSibling.querySelector('[data-act=editWeeks]')?.setAttribute('aria-expanded','false');
+  detail.remove();
+ }
+ queueSchedule(r.m);
+ updateOrder(r);
+}
+function editFlight(r,requested){
+ if(!r||digital(r)||fixed(r)||orderLocked(r.m))return;
+ const f=facts(r),{days,program,period}=flightTerms(r);
+ const previous=weeklyCounts(r),initial=f.weekCount||1;
+ const bounds=period?.tieredQuote?' min="'+esc(period.quoteStart)+'" max="'+esc(period.quoteEnd)+'"':'';
+ dialog('Edit flight','<form id="flightForm"><div class="flightFields"><strong>'+esc(name(r))+'</strong>'+
+  '<label>Start date<input type="date" name="start" required'+bounds+' value="'+esc(f.start)+'"></label>'+
+  '<label>End date<input type="date" name="end" required'+bounds+' value="'+esc(f.end)+'"></label>'+
+  '<label>Scheduled weeks<input type="number" name="weeks" min="1" max="53" required value="'+initial+'"></label>'+
+  '<output aria-live="polite"></output></div><div class="bar"><button type="button" data-act="cancel">Cancel</button>'+
+  '<button class="primary" type="submit">Apply flight</button></div></form>');
+ const form=$('#flightForm'),{start,end,weeks:count}=form.elements;
+ const output=form.querySelector('output'),apply=form.querySelector('[type=submit]');
+ let customEnd=false;
+ function preview(changed){
+  if(changed===end)customEnd=true;
+  if(!customEnd&&(changed===count||changed===start)){
+   const suggested=scheduleLink.endForWeeks(start.value,+count.value,days,program,period);
+   if(suggested)end.value=suggested;
+  }
+  const flight={start:start.value,end:end.value};
+  if(changed===end)count.value=scheduleLink.flightSlots(flight,days,program).length||'';
+  const plan=scheduleLink.planFlight(flight,+count.value,days,program,previous,f.spots||0,period);
+  apply.disabled=!!plan.error;
+  output.textContent=plan.error||num(plan.total)+' spots · '+money(plan.total*f.rate)+' total';
+  return {plan,flight};
+ }
+ form.oninput=e=>preview(e.target);
+ form.onsubmit=e=>{
+  e.preventDefault();
+  const {flight,plan}=preview();
+  if(plan.error||orderLocked(r.m))return;
+  modal.close();
+  if(flight.start!==f.start||flight.end!==f.end||+count.value!==f.weekCount)setFlight(r,flight,plan);
+ };
+ if(requested){count.value=requested;preview(count)}else preview();
 }
 function scheduleMetrics(s){
  const active=s.weeks.filter(n=>n>0);
@@ -159,8 +219,22 @@ function changeSpots(el,tr,r){
  if(orderLocked(r.m)||fixed(r))return;
  const s=line(r),k=el.dataset.count,initial=el._initial||s;
  if(el.value==='')return;
+ if(k==='weekCount'&&!el.validity.valid){syncCount(el,facts(r));return message('Enter a whole number from 0 to 53 weeks.')}
  const v=Math.max(0,Math.min(+el.max,Math.floor(+el.value)));
  if(+el.value!==v)el.value=v;
+ if(k==='weekCount'&&v>0){
+  const f=facts(r),{days,program,period}=flightTerms(r);
+  if(v===f.weekCount)return;
+  const current={start:f.start,end:f.end};
+  const slots=scheduleLink.flightSlots(current,days,program);
+  if(v>slots.length){
+   syncCount(el,f);
+   return editFlight(r,v);
+  }
+  const next=scheduleLink.planFlight(current,v,days,program,weeklyCounts(r,initial),initial.count||0,period);
+  if(next.error){syncCount(el,f);return message(next.error)}
+  return setFlight(r,current,next);
+ }
  const allowed=flightWeeks(r);
  if(!allowed.length){syncCount(el,facts(r));return message('Check the placement flight dates first.')}
  const active=allowed.filter(i=>initial.weeks[i]>0),old=scheduleMetrics(initial);
@@ -186,7 +260,7 @@ function toggleWeeks(btn,r){
  btn.setAttribute('aria-expanded',String(!open));
  if(open){row.nextElementSibling.remove();return}
  const f=facts(r);
- const inputs=flightWeeks(r).map(i=>'<label>'+date(offsetDate(r.m,i))+cell('w'+i,r,f)+'</label>').join('');
+ const inputs=flightWeeks(r).map(i=>'<label>'+date(weekDate(r,i))+cell('w'+i,r,f)+'</label>').join('');
  row.insertAdjacentHTML('afterend','<tr class="weekDetail" data-order="'+r.id+'"><td colspan="'+orderKeys.length+'"><div class="weekEditor"><div><strong>Spots by week</strong><button data-act="closeWeeks">Done</button></div><div class="weekInputs">'+inputs+'</div></div></td></tr>');
 }
 function dialog(title,html,wide=false){
@@ -245,6 +319,9 @@ document.addEventListener('click',e=>{
  if(!e.target.closest('#schedMedia'))closeMedia();
 });
 document.addEventListener('keydown',e=>{
+ if(!e.defaultPrevented&&e.key==='Enter'&&e.target.matches('[data-count="weekCount"]')){
+  e.preventDefault();e.target.blur();
+ }
  if(e.key==='Escape'&&$('#schedMedia')?.open){closeMedia();$('#schedMedia summary').focus()}
 });
 function orderAction(r){
@@ -501,11 +578,14 @@ function cell(k,r,f){
   return '<button class="orderName" data-act="detail" title="'+value+'">'+value+'</button>'+format+
    (orderLocked(r.m)?'':'<button class="removeLine" data-act="remove" aria-label="Remove '+value+' from order">− Remove</button>');
  }
- if(k==='flightDates')return shortDate(f.start)+'<br>'+shortDate(f.end);
+ if(k==='flightDates'){
+  const dates=shortDate(f.start)+'<br>'+shortDate(f.end);
+  return digital(r)||fixed(r)||orderLocked(r.m)?dates:'<button data-act="editFlight" aria-label="Edit flight dates for '+esc(name(r))+'">'+dates+'</button>';
+ }
  if(k==='days')return '<span>'+value+'</span>';
  if((k==='spots'||k==='weekCount'||k==='perWeek'||weekly)&&!digital(r)&&!fixed(r)&&!orderLocked(r.m)){
-  const desc=(weekly?date(offsetDate(r.m,+k.slice(1)))+' spots':label(k))+' for '+r.m.title+' · '+name(r);
-  const max=k==='weekCount'?flightWeeks(r).length:k==='spots'?11988:999;
+  const desc=(weekly?date(weekDate(r,+k.slice(1)))+' spots':label(k))+' for '+r.m.title+' · '+name(r);
+  const max=k==='weekCount'?53:k==='spots'?11988:999;
   const missing=weekly&&!flightWeeks(r).includes(+k.slice(1));
   if(missing)return '—';
   const input='<input type="number" inputmode="numeric" min="0" max="'+max+'" step="1" aria-label="'+esc(desc)+'" data-count="'+k+'" placeholder="'+(v==='Var.'?'Var.':'—')+'" value="'+(typeof v==='number'?v:'')+'">';
@@ -666,6 +746,7 @@ function scheduleClick(btn,act,r,market){
  }
  if(act==='clearSearchStatus'){query='';status='All';activate(m.id);return}
  if(act==='editWeeks')toggleWeeks(btn,r);
+ if(act==='editFlight')editFlight(r);
  if(act==='closeWeeks')toggleWeeks(btn.closest('tr').previousElementSibling.querySelector('[data-act=editWeeks]'),r);
  if(act==='readNote')openPlacementNote(btn,r);
  if(act==='detail')details(r);

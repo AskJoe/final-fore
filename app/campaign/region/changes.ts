@@ -18,6 +18,7 @@ import {type Campaign,digitalQuotes,orderView} from './data';
 import {workingNumber} from '@/lib/orders/client-version';
 import {checkWorkbookDigitalPlanAvailable,workbookDigitalPlans} from '@/lib/orders/workbook-digital-plan';
 import {editableQuoteWindow,quoteScheduleWindow} from '@/lib/orders/quote-flight';
+import {flightError,pricePeriod} from './flight-edit';
 
 export function priceForSchedule(line:OrderLine,approval:{id:string;approved_rate:number|null}){
  const rate=approval.approved_rate;
@@ -39,6 +40,7 @@ const edit=z.object({
  approval:z.string().max(1200).optional(),restore:z.string().optional(),lineId:z.string().optional(),source:z.string().optional(),media:z.enum(['TV','Radio','Digital']),
  start:z.string(),end:z.string(),rate:z.number().int().nullable(),total:z.number().int().nullable(),
  scheduleStart:z.string().optional(),scheduleEnd:z.string().optional(),
+ flightEdit:z.boolean().optional(),
  weekly:z.record(z.string(),z.number().int()).optional()
 });
 export const draft=z.object({action:z.enum(['save','pdf']),lines:z.array(edit).max(200),removed:z.array(z.string()).max(200),
@@ -145,17 +147,33 @@ export async function change(ctx:OrderRuntime,o:RegionalOrder,raw:unknown,flight
     key=quoteKey(e.media,e.source,q.start,q.end);
     const tieredQuote=q.source?.facts?.some(f=>f.label==='Selected period start');
     const booking=quoteScheduleWindow(flight,{quoteStart:q.start,quoteEnd:q.end,tieredQuote});
-    check(e.scheduleStart===undefined||booking.start===e.scheduleStart&&booking.end===e.scheduleEnd,'Reload to review the campaign flight.');
+    check(e.flightEdit||e.scheduleStart===undefined||booking.start===e.scheduleStart&&booking.end===e.scheduleEnd,'Reload to review the campaign flight.');
     line={...q,id:crypto.randomUUID(),...booking,
      amount:null,quantity:null,impressions:null};
    }
-   const added=line;
+   const added=e.flightEdit?{...line,start:e.scheduleStart||line.start,end:e.scheduleEnd||line.end}:line;
    check(![...lines,...doc.lines.filter(l=>!removed.has(l.id))].some(l=>l.media===added.media&&l.source?.researchRowId===e.source&&
     l.start<=added.end&&l.end>=added.start),'This quote is already on the order.');
   }
-  if(e.weekly&&(!e.restore||Object.keys(e.weekly).length)){
+  if(e.flightEdit){
+   check(e.weekly&&canSaveBroadcastSchedule(line)&&e.scheduleStart&&e.scheduleEnd,'Enter flight dates and weekly spots for a broadcast placement.');
+   const next={start:e.scheduleStart,end:e.scheduleEnd};
+   const sourceKey=e.lineId?originalKeys.get(e.lineId):e.restore?keyFor(line):key;
+   const card=cards.find(c=>c.key===sourceKey);
+   const error=flightError(next,pricePeriod(line.source?.facts))||flightError(next,card);
+   check(!error,error);
+   if(sourceKey&&card){
+    const currentId=line.id;
+    check(!doc.lines.some(other=>other.id!==currentId&&!removed.has(other.id)&&
+     keyFor(other)===sourceKey&&other.start<=next.end&&other.end>=next.start),
+     'This quote already has a separate placement in that flight.');
+   }
+   validatedFlights.set(line.id,next);
+   line={...line,...next};
+  }
+  if(e.weekly&&(!e.restore||Object.keys(e.weekly).length||e.flightEdit)){
    check(canSaveBroadcastSchedule(line),'Select a placement with a rate per spot.');
-   if(e.lineId||e.restore){
+   if(!e.flightEdit&&(e.lineId||e.restore)){
     const sourceKey=e.lineId?originalKeys.get(e.lineId):keyFor(line);
     const card=cards.find(c=>c.key===sourceKey);
     if(card){
@@ -174,6 +192,8 @@ export async function change(ctx:OrderRuntime,o:RegionalOrder,raw:unknown,flight
    check(spots.success,'Check weekly spot counts.');
    const projected=projectBroadcastSchedule(line,doc,spots.data);
    check(projected.line,projected.error||'Check the schedule.');
+   if(e.flightEdit&&line.spotsPerWeek&&line.spotsPerWeek===projected.line.spotsPerWeek)
+    projected.line.spotsPerDay=line.spotsPerDay;
    line=projected.line;
   }
   // Validate the published placement and weekly schedule first. Only a stored
@@ -183,7 +203,7 @@ export async function change(ctx:OrderRuntime,o:RegionalOrder,raw:unknown,flight
    const range=offers?.ranges.find(r=>r.id===sourceId);
    const approval=range&&approvals.get(range.key);
    check(range&&approval?.approved_rate&&'rotation:'+approval.id===range.id&&approval.media===line.media&&
-    range.start<=line.start&&range.end>=line.end&&range.days===line.days&&range.station===line.station&&
+    !flightError(line,range.pricePeriod)&&range.days===line.days&&range.station===line.station&&
     range.program===line.program&&range.format===line.format&&range.audience===line.audience,
     'Review the original programs and approved terms for this range.');
    check(!lines.some(l=>l.source?.id===range.id),'This time range is already on the order.');
@@ -212,7 +232,7 @@ export async function change(ctx:OrderRuntime,o:RegionalOrder,raw:unknown,flight
  const validated=cleanOrderDocument(header,o);
  const document={...doc,...Object.fromEntries(Object.keys(input.header).map(k=>[k,validated[k as keyof typeof validated]])),number:validated.number,lines};
  const previousLines=[...doc.lines,...restored].map(line=>({...line,...validatedFlights.get(line.id)}));
- await verifyChangedOrderInputs(ctx.admin,ctx.supabase,directory,scope,{...document,lines:originalTerms},{...doc,lines:previousLines},market=>loadBuyingPolicy(ctx.admin,market).then(r=>r.effective),quoteFlight);
+ await verifyChangedOrderInputs(ctx.admin,ctx.supabase,directory,scope,{...document,lines:originalTerms},{...doc,lines:previousLines},market=>loadBuyingPolicy(ctx.admin,market).then(r=>r.effective),quoteFlight,validatedFlights);
  if(input.action==='pdf'){
   const bytes=await renderOrderPdf(document,{[scope.marketId]:marketTitle(scope.marketId)},true,true);
   return new Response(new Uint8Array(bytes),{headers:{...privateHeaders,'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="Media-Order-draft.pdf"'}});

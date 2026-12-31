@@ -47,7 +47,10 @@ export function rangeOffer(range:ResolvedRange,id:string){
  const {key,station,days,media,program,start,end,format,audience,average,gaps,reported,sources}=range;
  const evidence=sources.map(c=>({program:c.program,slot:c.slot,imps:c.quotedImpressionsPerSpot,
   row:c.researchRowId,source:c.sourceName,locator:c.locator}));
- return {id:'rotation:'+id,key,station,days,media,program,start,end,format,audience,average,gaps,reported,evidence,
+ const tiers=sources.filter(c=>c.tieredQuote!==false);
+ const pricePeriod=tiers.length?{tieredQuote:true,quoteStart:tiers.map(c=>c.quoteStart).sort().at(-1),
+  quoteEnd:tiers.map(c=>c.quoteEnd).sort()[0]}:undefined;
+ return {id:'rotation:'+id,key,station,days,media,program,start,end,format,audience,average,gaps,reported,evidence,pricePeriod,
   rep:sources[0].rep,firm:sources[0].firm};
 }
 export function savedRanges(saved:{id:string;quote_key:string;media:string}[],cards:RangeSource[],m:Flight){
