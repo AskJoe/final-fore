@@ -1,4 +1,5 @@
 import type {PrintOrder} from './print-markup';
+import {orderTime} from './order-time';
 
 type Line=PrintOrder['lines'][number];
 
@@ -41,12 +42,28 @@ const day='(?:mon|tue|wed|thu|fri|sat|sun)';
 const group=new RegExp('^(one|two|[1-9]\\d?) each ('+day+'(?:(?:, | and |/)'+day+')*)$','i');
 export type RadioSplit={groups:{count:number;days:number[]}[]};
 
+// Display the South rotation patterns only for a fixed buy with explicit run days.
+// Specific dates and buyer instructions take precedence over a weekly pattern.
+function weeklyRadioSplit(line:Line):RadioSplit|undefined{
+  const frequency=line.spotsPerWeek;
+  if(!frequency||!line.weeks||line.weeks*frequency!==line.quantity||
+     Object.keys(line.spotAssignments?.dated??{}).length)return;
+  const days=orderTime(line.days).days;
+  if(!days.length)return;
+  if(frequency%days.length===0)return {groups:[{count:frequency/days.length,days}]};
+  // Northwest Arkansas's seven-spot weekday rotation.
+  if(frequency===7&&days.join()==='0,1,2,3,4')
+    return {groups:[{count:2,days:[0,4]},{count:1,days:[1,2,3]}]};
+}
+
 // Only structured counts cross into the client sheet. Pricing, research and
 // buyer follow-up text in the same private note must never be copied there.
 export function savedRadioSplit(line:Line):RadioSplit|undefined{
   if(line.media!=='Radio'||line.spotsPerDay!=null)return;
   const note=(line.notes||line.workbook?.internalNotes||'').trim();
   const matches=[...note.matchAll(/(?:^|\.\s+|\n+|\d+ spots over \w+ active weeks, )((?:one|two|\d+) each [^.\n]+?)(?: at (?:the iHeart approved )?\$\d+(?:\.\d\d)?| for \w+ active weeks)?(?=\.(?:\s|$)|$)/gi)];
+  if(!matches.length&&!/\b(?:each (?:mon|tue|wed|thu|fri|sat|sun)|per day|daily)\b|\/day\b/i.test(note))
+    return weeklyRadioSplit(line);
   if(matches.length!==1)return;
   const groups:RadioSplit['groups']=[];
   for(const clause of matches[0][1].toLowerCase().split(/ and (?=(?:one|two|\d+) each )/)){
@@ -62,7 +79,7 @@ export function radioDaily(line:Line,days:number[],frequency:number,shortDays:st
   if(!days.length||line.pendingSpots||line.spotAssignments?.pending)return '';
   const split=line.spotsPerDay!=null
     ? {groups:[{count:line.spotsPerDay,days}]}
-    : line.radioSplit??savedRadioSplit(line);
+    : line.radioSplit===undefined?savedRadioSplit(line):line.radioSplit;
   if(!split||!Number.isInteger(frequency)||frequency<=0)return '';
   const weekly=line.workbook?.weekly?.trim();
   const counts=weekly?.split(/\s+/).map(Number);

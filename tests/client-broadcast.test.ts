@@ -73,6 +73,32 @@ test('radio daily labels use short day names and preserve the scheduled week exc
   assert.ok(stationOrder.includes('2/day M/W/F · M/W/F 6-10A'));
   assert.doesNotMatch(clientBroadcast({...line,spotsPerDay:1},order).detail,/\/day/);
 });
+test('fixed radio schedules use the South examples while preserving specific assignments',()=>{
+  const line=broadcast('7 7 7',{media:'Radio',station:'KDRB-FM',marketId:'epic3-des-moines',
+    program:'Morning drive 6a-10a',days:'M-F',weeks:3,spotsPerWeek:7});
+  const before=structuredClone(line);
+  const label='2/day M/F, 1/day Tu/W/Th';
+  assert.equal(clientBroadcast(line,order).detail,label);
+  for(const draft of [true,false]){
+    const html=orderPdfMarkup({...order,lines:[line]},'',{},draft,true);
+    assert.ok(html.includes('<small>'+label+'</small>'));
+  }
+  assert.deepEqual(line,before);
+  const explicit={...line,notes:'2 each Tue and Thu and 1 each Mon, Wed and Fri.'};
+  assert.equal(clientBroadcast(explicit,order).detail,'2/day Tu/Th, 1/day M/W/F');
+  for(const change of [{days:'M/W/F'},{pendingSpots:1},{spotsPerWeek:8},{notes:'Confirm 2 each Mon and Fri.'},
+    {spotAssignments:{dated:{'2027-03-08':3},weekly:{}}},{workbook:{...line.workbook!,weekly:'6 7 8'}}]){
+    const saved={...line,...change};
+    const preview={...saved,radioSplit:savedRadioSplit(saved)??null,notes:'',spotAssignments:undefined};
+    assert.doesNotMatch(clientBroadcast(saved,order).detail,/\/day/);
+    assert.doesNotMatch(clientBroadcast(preview,order).detail,/\/day/);
+  }
+  for(const [days,n,daily] of [['M/W/F',6,'2/day M/W/F'],['M/T/TH/F',8,'2/day M/Tu/Th/F'],
+    ['M-F',5,'1/day M/Tu/W/Th/F'],['Tu/Th',4,'2/day Tu/Th']] as const){
+    const row={...line,days,quantity:n*3,spotsPerWeek:n,workbook:{...line.workbook!,weekly:[n,n,n].join(' ')}};
+    assert.equal(clientBroadcast(row,order).detail,daily);
+  }
+});
 test('pending and inconsistent assignments never turn into invented air dates',()=>{
   const line=broadcast('1 0 1',{quantity:3,spotAssignments:{dated:{},weekly:{'2027-03-08':1,'2027-03-22':1},pending:1}});
   assert.match(clientBroadcast(line,order).detail,/1 pending/);

@@ -53,7 +53,7 @@ export function placement(l:OrderLine){
  return {id:l.id,media:l.media,station:l.station,program:l.program,days:l.days,format:l.format,start:l.start,end:l.end,
   assignments:l.spotAssignments?weeklyAssignmentCounts(l.spotAssignments):undefined,
   pendingSpots:l.spotAssignments?.pending,spotsPerDay:l.spotsPerDay,
-  radioSplit:savedRadioSplit(l),
+  radioSplit:savedRadioSplit(l)??null,
   pricePeriod:pricePeriod(l.source?.facts),
   printFacts:withRadioGenre(l).source?.facts?.filter(f=>/^(?:(?:show|program)(?: name| title)?|schedule|daypart|genre|station format|network|network affiliation|affiliation|affiliate)$/i.test(f.label))
     .map(({label,value})=>({label,value})),

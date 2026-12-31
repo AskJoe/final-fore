@@ -18,7 +18,7 @@ type PrintLine = {
   priorFlight?: string;
   source?: OrderLine['source'];
   pendingSpots?: number;
-  radioSplit?: RadioSplit;
+  radioSplit?: RadioSplit | null;
   spotAssignments?: OrderLine['spotAssignments'];
 };
 
