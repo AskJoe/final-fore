@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import orderTemplate from '../epic3/order-template.json';
 import {clientBroadcast} from '../lib/orders/client-broadcast';
+import {savedRadioSplit} from '../lib/orders/client-radio';
 import {orderPdfMarkup,type PrintOrder} from '../lib/orders/print-markup';
 
 type Line=PrintOrder['lines'][number];
@@ -60,6 +61,64 @@ test('pending and inconsistent assignments never turn into invented air dates',(
   const line=broadcast('1 0 1',{quantity:3,spotAssignments:{dated:{},weekly:{'2027-03-08':1,'2027-03-22':1},pending:1}});
   assert.match(clientBroadcast(line,order).detail,/1 pending/);
   assert.equal(clientBroadcast({...line,spotAssignments:undefined},order).detail,'Sun 8–9A');
+});
+
+test('radio client sheet and both PDF modes show the documented split, never private notes',()=>{
+  for(const [days,n,slot,instruction,title,daily] of [
+    ['M/W/F','6','Morning drive 6a-10a','2 each Mon, Wed and Fri at the iHeart approved $25','Morning drive · 6–10A','2/day M/W/F'],
+    ['M-F','7','Midday 10a-3p','2 each Mon and Fri and 1 each Tue, Wed and Thu at $20','Midday · 10A–3P','2/day M/F, 1/day Tu/W/Th'],
+  ]){
+    const line=broadcast(Array(8).fill(n).join(' '),{media:'Radio',station:'KKIX-FM',marketId:'epic3-arkansas-nwa',
+      program:'Country · '+slot,days,spotsPerDay:null});
+    line.workbook!.internalNotes=instruction+'. Nielsen private. Keep at least one hour between KKIX spots. Confirm rates.';
+    const original=structuredClone(line);
+    const browser={...line,radioSplit:savedRadioSplit(line),workbook:{...line.workbook!,internalNotes:''}};
+    const row=clientBroadcast(browser,order);
+    assert.deepEqual(row,clientBroadcast(line,order));
+    assert.equal(row.genre,'Country');
+    assert.equal(row.title,title);
+    assert.equal(row.detail,daily+' · ≥1 hr apart');
+    assert.equal(row.frequency,n);
+    for(const draft of [true,false]){
+      const html=orderPdfMarkup({...order,number:'27-example-V2',lines:[line]},'',{},draft,true);
+      assert.match(html,/<strong>KKIX-FM<\/strong><br><small>Country<\/small>/);
+      assert.ok(html.includes(daily));
+      assert.doesNotMatch(html,/Country ·|iHeart|Nielsen|private|Confirm rates/);
+    }
+    assert.deepEqual(line,original);
+  }
+});
+
+test('written counts work for active weeks without inferring buys from arithmetic or ratings',()=>{
+  const line=broadcast('8 8 8 8 8 8 8',{media:'Radio',station:'KOMA-FM Classic Hits',days:'M/Tu/Th/F',
+    program:'M-F 11 a.m.–1 p.m.',notes:'Model 28 spots in each hour. Two each Mon/Tue/Thu/Fri for seven active weeks.'});
+  assert.equal(clientBroadcast(line,order).detail,'2/day M/Tu/Th/F');
+  const mwf=broadcast('6 6 6 6 6 6 6',{...line,days:'M/W/F',quantity:42,workbook:{...line.workbook!,weekly:'6 6 6 6 6 6 6'},
+    notes:'Buyer notes.\n42 spots over seven active weeks, two each Mon/Wed/Fri. Nielsen hourly rotation.'});
+  assert.equal(clientBroadcast(mwf,order).detail,'2/day M/W/F');
+  for(const change of [{days:'M/Tu/F'},{pendingSpots:1},{quantity:40,spotsPerWeek:6},{notes:'Equal rotation.'},
+    {notes:'Confirm 2 each Mon, Wed and Fri.'},{notes:'2 each Mon, Wed and Fri at $25 if approved.'},
+    {notes:'2 each Mon, Mon and Fri.'},{notes:'1 each Mon, Wed and Fri.'},
+    {workbook:{...mwf.workbook!,weekly:'5 7 6 6 6 6 6'}},{notes:'2 each Mon, Wed and Fri. 3 each Mon, Wed and Fri.'}]){
+    assert.doesNotMatch(clientBroadcast({...mwf,...change},order).detail,/\/day/);
+  }
+});
+
+test('legacy formats stay market and year specific, retaining every bundled time',()=>{
+  const item=broadcast('6 6',{media:'Radio',marketId:'epic3-hill-cincinnati',station:'WGRR-FM',days:'Mon/Wed/Fri',program:'6–10 a.m.'});
+  assert.equal(clientBroadcast(item,order).genre,'Classic Hits');
+  assert.equal(clientBroadcast({...item,start:'2028-03-01'},order).genre,'');
+  assert.equal(clientBroadcast({...item,marketId:'different'},order).genre,'');
+  assert.equal(clientBroadcast({...item,station:'WGRR-FM Updated'},order).genre,'Updated');
+  const wsjy=clientBroadcast({...item,marketId:'epic3-madison',days:'By program',program:'',
+    station:'WSJY M–F 6–10 a.m.\nWSJY M–F 10 a.m.–3 p.m.\nWSJY M–F 3–7 p.m.'},order);
+  assert.equal(wsjy.genre,'Adult Contemporary');
+  assert.equal(wsjy.title,'6–10 a.m. / 10 a.m.–3 p.m. / 3–7 p.m.');
+  assert.equal(wsjy.run,'M-F');
+  const wls=clientBroadcast({...item,marketId:'epic3-chicagoland',station:'WLS-FM',days:'By program',
+    program:'M-F 6a-10a\nWLS-FM · M-F 3p-7p'},order);
+  assert.equal(wls.genre,'Classic Hits');
+  assert.equal(wls.title,'6a-10a / 3p-7p');
 });
 test('draft and final group consecutive stations only, preserve data, escape titles, and hide empty sections',()=>{
   const a=broadcast('1 0 1'),b={...a,id:'b',station:'OTHER',program:'<script>Example</script>'};

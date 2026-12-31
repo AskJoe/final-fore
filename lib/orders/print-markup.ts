@@ -2,6 +2,7 @@ import { clientMarketName, topcoPrint } from './topco-print';
 import originalTemplate from '../../epic3/order-template.json';
 import { clientOrderPlacement, clientOrderText, isInternalOrderVendor } from '../../epic3/web/client-order-labels.js';
 import type { OrderLine } from './store';
+import type { RadioSplit } from './client-radio';
 import { orderLineCharges } from './metrics';
 import { orderVendorGroups, orderVendorLabel } from './vendor-groups';
 
@@ -16,6 +17,7 @@ type PrintLine = {
   priorFlight?: string;
   source?: OrderLine['source'];
   pendingSpots?: number;
+  radioSplit?: RadioSplit;
   spotAssignments?: OrderLine['spotAssignments'];
 };
 

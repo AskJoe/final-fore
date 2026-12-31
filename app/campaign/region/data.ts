@@ -9,6 +9,7 @@ import {verifiedInputs} from '@/lib/orders/verified-inputs';
 import {marketTitle,pilotCampaign} from '../workbook/hosted';
 import {displayEstimate} from './core-display';
 import {withRadioGenre} from '@/lib/orders/radio-display';
+import {savedRadioSplit} from '@/lib/orders/client-radio';
 import {proposedNumber,workingNumber} from '@/lib/orders/client-version';
 
 type Market={marketId:string;region:string;start?:string;end?:string;override?:number|null;channels?:{r3?:number};sharedBudgetMarketId?:string};
@@ -51,6 +52,7 @@ export function placement(l:OrderLine){
  return {id:l.id,media:l.media,station:l.station,program:l.program,days:l.days,format:l.format,start:l.start,end:l.end,
   assignments:l.spotAssignments?weeklyAssignmentCounts(l.spotAssignments):undefined,
   pendingSpots:l.spotAssignments?.pending,spotsPerDay:l.spotsPerDay,
+  radioSplit:savedRadioSplit(l),
   printFacts:withRadioGenre(l).source?.facts?.filter(f=>/^(?:(?:show|program)(?: name| title)?|schedule|daypart|genre|station format|network|network affiliation|affiliation|affiliate)$/i.test(f.label))
     .map(({label,value})=>({label,value})),
   gross:l.feeBasisPoints==null?charges.due:null,

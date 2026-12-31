@@ -19,6 +19,7 @@ function clientLine(r){
   id:r.id,marketId:r.m.id,media:r.media,station:o.station||r.station||'',
   program:o.program||r.show||'',
   source:{facts:o.printFacts},spotsPerDay:line(r).edited?null:o.spotsPerDay,
+  radioSplit:line(r).edited?undefined:o.radioSplit,
   pendingSpots:line(r).edited?0:o.pendingSpots,
   days:f.days||'',format:f.format||'',start:f.start,end:f.end,
   quantity:f.spots,rate:f.rate,audience:o.audience??r.imps??null,impressions:f.imps??null,

@@ -1,5 +1,6 @@
 import type {PrintOrder} from './print-markup';
 import {orderTime} from './order-time';
+import {radioDaily,radioLabels} from './client-radio';
 import {clientStation,placementLabel} from './placement-label';
 
 type Line=PrintOrder['lines'][number];
@@ -91,15 +92,16 @@ function clientTime(days:string,...slots:string[]){
 export function clientBroadcast(line:Line,doc:PrintOrder){
   const year=Number((line.start||doc.start).slice(0,4));
   const radio=line.media==='Radio';
-  const [call,...extra]=line.station.trim().split(/\s+/);
+  const [call]=line.station.trim().split(/\s+/);
   const station=radio?call:clientStation(line.marketId,line.station.trim(),year,line.source?.facts);
   const fact=(label:RegExp)=>{
     const value=line.source?.facts?.find(f=>label.test(f.label))?.value;
     return typeof value==='string'?value.trim():'';
   };
-  const genre=radio?fact(/^(?:genre|station format)$/i)||extra.join(' '):'';
+  const labelsForRadio=radio?radioLabels(line,year,fact(/^(?:genre|station format)$/i)):null;
+  const genre=labelsForRadio?.genre||'';
   // A preview may already contain the internal label from the planning grid.
-  const program=(radio?line.program:placementLabel({...line,station,media:'TV'},year,'client'))
+  const program=(labelsForRadio?.program??placementLabel({...line,station,media:'TV'},year,'client'))
     .replace(/\s*·\s*Title unverified\s*$/i,'');
   const [name,...parts]=program.split(/\s+·\s+/);
   const submitted=fact(/^(?:show|program)(?: name| title)?$/i);
@@ -109,11 +111,16 @@ export function clientBroadcast(line:Line,doc:PrintOrder){
   const labels=days.map(i=>shortDays[i]).join('/');
   const run=labels==='M/Tu/W/Th/F'?'M-F':labels==='M/Tu/W/Th/F/Sa/Su'?'M-Su':labels||line.days;
   const day=days.length===1?dayNames[days[0]]:run;
+  if(labelsForRadio?.bundle)return {...flight,station,genre,run,title:labelsForRadio.bundle,
+    detail:[day,flight.note].filter(Boolean).join(' · ')};
   const time=start==null?'':end==null?clock(start):
     clock(start,Math.floor(start/720)!==Math.floor(end/720))+'–'+clock(end);
   const detail=parts.filter(p=>clientTime(line.days,p).start==null && p!==line.days &&
     !(flight.note && /^(?:Weekly \d+ *\/|Weeks? \d|Skip \w+ \d)/i.test(p)));
   let title=name;
+  if(radio&&time&&/^(?:Morning drive|Midday|Afternoon drive|Evening) \d/i.test(name)){
+    title=name.replace(/ \d.*$/,'');
+  }
   if(radio && parts.length>=2 && (name===genre||name==='Radio'))title=detail.shift()||name;
   if(start!=null && /^(?:M-F|Mo-Fr|Sa|Su|Sat|Sun|Weekdays?)\s+\d/i.test(name)){
     if(submitted && submitted!==name)title=submitted;
@@ -132,14 +139,14 @@ export function clientBroadcast(line:Line,doc:PrintOrder){
   if(radio && time && clientTime(line.days,title).start==null){
     title=[titleCase(title,call.split('-')[0]),time].filter(Boolean).join(' · ');
   }
-  let daily='';
+  let daily=radio?radioDaily(line,days,Number(flight.frequency),shortDays):'';
   if(radio && line.spotsPerDay && days.length && line.spotsPerDay*days.length===Number(flight.frequency)){
     const list=days.map(i=>dayNames[i]);
     daily=line.spotsPerDay+' each '+(list.length>1?list.slice(0,-1).join(', ')+' and ':'')+list.at(-1);
     if(!flight.note)daily+=' · every week';
   }
-  const timing=time?(radio?daily||day:[day,time].filter(Boolean).join(' ')):
-    days.length && run!==line.days && /\d/.test(line.days)?line.days:'';
+  const timing=daily||(time?(radio?day:[day,time].filter(Boolean).join(' ')):
+    days.length && run!==line.days && /\d/.test(line.days)?line.days:'');
   return {...flight,station,genre,run,title:titleCase(title,call.split('-')[0]),
     detail:[timing,...detail,flight.note].filter(Boolean).join(' · ')};
 }

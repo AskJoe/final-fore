@@ -7,6 +7,7 @@ import type {CellValue} from '@/lib/broadcast/workbook';
 import {orderLineCharges} from '@/lib/orders/metrics';
 import {weeklyAssignmentCounts,type SpotAssignments} from '@/lib/orders/spot-assignments';
 import {placementLabel} from '@/lib/orders/placement-label';
+import {savedRadioSplit} from '@/lib/orders/client-radio';
 import type {broadcastOrderResearch} from '@/lib/orders/sources';
 import type {PriorBroadcastPlacement} from '@/lib/orders/verified-inputs';
 import {priorPlacementMatcher,priorRateMatcher,type PriorRate} from '@/lib/orders/prior-broadcast';
@@ -45,6 +46,7 @@ function printFields(line:OrderLine,year:number){
   days:line.days,start:line.start,end:line.end,format:line.format,rate:line.rate,quantity:line.quantity,
   amount:line.amount,impressions:line.impressions,noCharge:line.noCharge,notes:'',
   audience:line.audience,weeks:line.weeks,spotsPerWeek:line.spotsPerWeek,spotsPerDay:line.spotsPerDay,
+  radioSplit:savedRadioSplit(line),
   feeBasisPoints:line.feeBasisPoints,inclusiveCapCents:line.inclusiveCapCents,feeBasis:line.feeBasis,
   ...(line.workbook&&{workbook:{weekly:line.workbook.weekly,approved:line.workbook.approved}}),
   ...(line.media==='TV'&&network?{source:{facts:[{label:'Network',value:network}]}}:{}),
