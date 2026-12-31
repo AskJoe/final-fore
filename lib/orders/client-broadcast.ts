@@ -78,7 +78,7 @@ function schedule(line:Line,doc:PrintOrder,days:number[]){
 function titleCase(show:string,call:string){
   if(show!==show.toUpperCase())return show;
   return show.replace(/[A-Z]+[0-9]*/g,(word,index)=>{
-    if(word===call || /^(?:ABC|NBC|CBS|FOX|CW|PBS|ESPN|CNN|NFL|NBA|MLB|NHL|NCAA|AM|PM|TV\d*|USA|[AP])$/.test(word))return word;
+    if(word.replace(/\d+$/,'')===call || /^(?:ABC|NBC|CBS|FOX|CW|PBS|ESPN|CNN|NFL|NBA|MLB|NHL|NCAA|AM|PM|TV\d*|USA|[AP])$/.test(word))return word;
     if(index && /^(?:AT|IN|ON|OF|THE|AND|TO|WITH)$/.test(word))return word.toLowerCase();
     return word[0]+word.slice(1).toLowerCase();
   });

@@ -16,6 +16,26 @@ const date=(s:string)=>esc(s.replace(/^\d\d(\d\d)-(\d\d)-(\d\d)$/,'$2/$3/$1'));
 const sum=(a:Line[],k:'media'|'fee'|'due'='due')=>a.reduce((n,l)=>n+(orderLineCharges(l)[k]??0),0);
 const imp=(a:Line[])=>count(a.reduce((n,l)=>n+(l.impressions??0),0))+(a.some(l=>l.impressions==null)?' + TBD':'');
 const row=(a:(number|string)[],cls='')=>'<tr class="'+cls+'">'+a.map(x=>'<td>'+x+'</td>').join('')+'</tr>';
+// Keep a single editable placement and a single set of totals for a TV package.
+// Match the approved rate order by time slot, retaining the saved client titles.
+function packageShows(line:Line,doc:PrintOrder,rates:ReturnType<typeof programRates>){
+ if(line.media!=='TV'||rates.length<2)return [];
+ const titles=line.program.trim().split(/\r?\n/);
+ const rows=line.workbook!.approved!.schedule.trim().split(/\r?\n/);
+ if(titles.length!==rates.length)return [];
+ const shows=[];
+ for(const row of rows){
+  const label=row.split(' · $')[0];
+  const slot=label.split(' · ').at(-1)!;
+  const matches=titles.filter(title=>title.endsWith(' · '+slot));
+  const program=titles.includes(label)?label:matches.length===1?matches[0]:null;
+  if(!program)return [];
+  titles.splice(titles.indexOf(program),1);
+  // The weekly pattern describes the entire package and is printed once below.
+  shows.push(clientBroadcast({...line,program,days:slot,workbook:undefined,pendingSpots:0},doc));
+ }
+ return shows;
+}
 // Printed once after the placements. This is never a schedule line or an editable note.
 export function broadcastComment(columns:number){
  return '<tr class="broadcastComment"><td></td><td><em>COMMENTS:</em></td><td colspan="'+
@@ -69,6 +89,9 @@ td:first-child,th:first-child,.buy tr:not(.subtotal)>:nth-child(2){text-align:le
 .buy tbody tr:first-child td{padding-top:2.5pt}
 .buy:not(.air) tbody tr:first-child td,.buy tbody tr.youtube td{padding-top:4.5pt;padding-bottom:2.5pt}
 .buy tbody tr+tr{border-top:.6pt solid #ddd}
+.air .package td:nth-child(n+2):nth-child(-n+4){vertical-align:top}
+.air .show{display:flex;flex-direction:column;justify-content:center;min-height:2.5em}
+.air .show+.show{border-top:.4pt solid #ddd}
 .buy tbody tr.broadcastComment{break-before:avoid;break-after:avoid}
 .buy tbody tr.broadcastComment td:last-child{text-align:left}
 .buy tr.subtotal{font-weight:bold;break-before:avoid;border-top:.85pt solid #222}
@@ -117,19 +140,24 @@ export function topcoPrint(doc:PrintOrder,logo:string,market:string,draft:boolea
    const repeat=stationKey===previousStation;
    previousStation=stationKey;
    const programs=l.rate==null?programRates(l.workbook?.approved?.schedule,l.quantity,sum([l])):[];
-   const spotPrice=programs.length?programs.map(p=>p.spots+' × '+money(p.rate)).join('<br>'):
+   const shows=packageShows(l,doc,programs);
+   const stack=(items:string[])=>items.map(s=>'<span class="show">'+s+'</span>').join('');
+   const prices=programs.map(p=>p.spots+' × '+money(p.rate));
+   const spotPrice=shows.length?stack(prices):prices.length?prices.join('<br>'):
     l.quantity==null&&l.rate===l.amount?'—':money(l.rate);
    const mixed=l.workbook?.approved?.schedule?.match(/1\/week × (\d+) at \$(\d+(?:\.\d+)?)\b/g);
    const rates=mixed?.map(x=>x.split(' at $')).map(([q,p])=>[Number(q.split('× ')[1]),Number(p)]);
    const split=rates&&rates.length>1&&rates.reduce((n,[q,p])=>n+q*p*100,0)===sum([l])&&rates.reduce((n,[q])=>n+q,0)===l.quantity;
    const stationLabel=repeat?'':isTV?publicText(item.station):'<strong>'+publicText(item.station)+'</strong>'+
     (item.genre?'<br><small>'+publicText(item.genre)+'</small>':'');
-   const program='<strong>'+publicText(item.title)+'</strong>'+(item.detail?'<br><small>'+publicText(item.detail)+'</small>':'');
+   const program=shows.length?stack(shows.map(show=>'<strong>'+publicText(show.title)+'</strong><small>'+publicText(show.detail)+'</small>'))+
+    (item.note?'<small>Combined · '+publicText(item.note)+'</small>':''):
+    '<strong>'+publicText(item.title)+'</strong>'+(item.detail?'<br><small>'+publicText(item.detail)+'</small>':'');
    return row([stationLabel,program,
-    split?rates.map(([q,p])=>q+' × '+money(p*100)).join('<br>'):spotPrice,esc(item.run),
+    split?rates.map(([q,p])=>q+' × '+money(p*100)).join('<br>'):spotPrice,shows.length?stack(shows.map(s=>esc(s.run))):esc(item.run),
     split?1:item.frequency,item.weeks!==''?item.weeks:split?l.quantity!:'',
     date(item.start)+'<br>'+date(item.end),l.quantity??'',l.impressions?money(sum([l])*1000/l.impressions):'TBD',
-    l.audience?(l.audience/1000).toFixed(1):l.quantity&&l.impressions?(l.impressions/l.quantity/1000).toFixed(1):'',money(sum([l])),count(l.impressions)]);
+    l.audience?(l.audience/1000).toFixed(1):l.quantity&&l.impressions?(l.impressions/l.quantity/1000).toFixed(1):'',money(sum([l])),count(l.impressions)],shows.length?'package':'');
   }).join('')+broadcastComment(widths.length)+subtotal(lines,widths.length,kind.toUpperCase()+' TOTAL'),'air buy');
  }
  if(digital.length)html+='<section class="next"><h2 data-media="Digital">Digital buys</h2>';

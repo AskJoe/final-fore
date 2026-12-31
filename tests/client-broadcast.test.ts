@@ -16,6 +16,42 @@ function broadcast(weekly:string,changes:Partial<Line>={}):Line{
     days:'Sun 8:00a-9:00a',noCharge:false,notes:'',format:':30',rate:18500,amount:null,quantity,
     impressions:quantity*15800,workbook:{weekly,vendor:'',fixedCPM:null,internalNotes:'',terms:''},...changes};
 }
+test('a fixed TV package keeps all shows aligned with their own prices in one order row',()=>{
+  const a='GREAT DAY 7-9A · M-F/7a-9a',b='GREAT DAY 9-10A · M-F/9a-10a',c="10 O'CLOCK NEWS HOUR · M-Su/10p-11p";
+  const line=broadcast('22 21 21 22 21 21',{marketId:'epic3-hill-fresno-ca',station:'KMPH',days:'By program',
+    program:[c,a,b].join('\n'),amount:1200000,rate:null,impressions:895680});
+  const schedule=[a+' · $90.00 per spot · 60 spots · by week 10, 10, 10, 10, 10, 10',
+    b+' · $75.00 per spot · 56 spots · by week 10, 9, 9, 10, 9, 9',
+    c+' · $200.00 per spot · 12 spots · by week 2, 2, 2, 2, 2, 2'].join('\n');
+  line.workbook!.approved={schedule,amount:1200000,spots:128,impressions:895680,impsLabel:'',placement:'',weekly:line.workbook!.weekly};
+  const doc={...order,lines:[line]},original=structuredClone(doc);
+  for(const draft of [false,true]){
+    const html=orderPdfMarkup(doc,'',{},draft,true);
+    const rows=[...html.matchAll(/<tr class="package">(.*?)<\/tr>/g)];
+    assert.equal(rows.length,1);
+    const cells=rows[0][1].split('</td>');
+    assert.equal(cells.length-1,12);
+    assert.match(cells[1],/Great Day 7-9A.*M-F 7–9A.*Great Day 9-10A.*M-F 9–10A.*10 O'Clock News Hour.*M-Su 10–11P/);
+    assert.equal(cells[1].match(/21 in weeks/g)?.length,1);
+    assert.match(cells[2],/60 × \$90\.00.*56 × \$75\.00.*12 × \$200\.00/);
+    assert.match(cells[3],/>M-F<.*>M-F<.*>M-Su</);
+    assert.equal(cells[7],'<td>128');
+    assert.equal(cells[10],'<td>$12,000.00');
+    assert.equal(cells[11],'<td>895,680');
+  }
+  assert.deepEqual(doc,original);
+  const changed=orderPdfMarkup({...doc,lines:[{...line,amount:1200100}]},'',{},false,true);
+  assert.doesNotMatch(changed,/class="package"|60 × \$90/);
+});
+test('a TV package uses the saved title and preserves numbered call letters',()=>{
+  const a='KSEE24 NEWS AT 6P · Mo-Fr 6:00p-6:30p',b='NBC Nightly News · Mo-Fr 5:30p-6:00p';
+  const line=broadcast('2',{marketId:'epic3-hill-fresno-ca',station:'KSEE',days:'By program',program:a+'\n'+b,amount:19000,rate:null});
+  const schedule=a+' · $65.00 per spot · 1 spot · by week 1\n'+b.replace('Nightly','NIGHLTY')+' · $125.00 per spot · 1 spot · by week 1';
+  line.workbook!.approved={schedule,amount:19000,spots:2,impressions:null,impsLabel:'',placement:'',weekly:'2'};
+  const html=orderPdfMarkup({...order,lines:[line]},'',{},false,true);
+  assert.match(html,/KSEE24 News at 6 PM.*M-F 6–6:30P.*NBC Nightly News.*M-F 5:30–6P/);
+  assert.doesNotMatch(html,/NIGHLTY/);
+});
 test('one per active week, a skipped weekend and both morning airtimes',()=>{
   for(const [day,run,skip] of [['Sat','Sa','29'],['Sun','Su','30']]){
     const row=clientBroadcast(broadcast('1 1 1 1 1 1 1 1 1 1 1 0',{
