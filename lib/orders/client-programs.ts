@@ -52,3 +52,54 @@ export function radioDaypart(market:string,title:string,start:number){
   if(!timeOnlyMarkets.has(market)||!/^\d{1,2}(?::\d\d)?\s*(?:[ap]\.?m?\.?)?\s*[-–]\s*\d{1,2}(?::\d\d)?\s*[ap]\.?m?\.?$/i.test(title))return title;
   return start<600?'Morning drive':start<780?'Midday':start<900?'Afternoon':start<1140?'Afternoon drive':'Evening';
 }
+
+// Expand the station's shorthand in the printed Mid orders. The day and
+// time come from the placement. Never fill in or replace a time here.
+const midTitles:Record<string,Record<string,string>>={
+  'epic3-boise|KTVB-NBC':{
+    'KTVB Sat Ln Early Edition':'KTVB Saturday Late News, Early Edition',
+    'KTVB Sat News at 10 PM':'KTVB Saturday News at 10 PM',
+    'KTVB Sat Morning News':'KTVB Saturday Morning News',
+  },
+  'epic3-denver|KCNC-CBS':{'Sun Early News':'Sunday Early News'},
+  'epic3-denver|KUSA-NBC':{
+    '9News 9PM Tues Fllw NBA':'9News at 9 PM following the NBA',
+    '9News 5PM Sat':'9News at 5 PM',
+  },
+  'epic3-kansas-city|WDAF-FOX':{
+    'FOX4 News 9–10 p.m.':'FOX 4 News at 9 PM',
+    'FOX 4 News 10 PM Sun':'FOX 4 News at 10 PM',
+    'FOX 4 News 6 PM':'FOX 4 News at 6 PM',
+  },
+  'epic3-kansas-city|KSHB-NBC':{'KSHB 41 News 10 PM Sun':'KSHB 41 News at 10 PM'},
+  'epic3-omaha|KETV-ABC':{
+    'First News @ 4:30a':'First News at 4:30 AM',
+    'NewsWatch 7 @ 10p M-F':'NewsWatch 7 at 10 PM',
+  },
+  'epic3-omaha|WOWT-NBC':{'First Alert 6 at 5 Sat':'First Alert 6 at 5 PM'},
+  'epic3-springfield-ozarks|KYTV-NBC':{
+    'NBC Nightly News-Sun':'NBC Nightly News',
+    'Ky3 News @ 5PM -M-F':'KY3 News at 5 PM',
+  },
+  'epic3-springfield-ozarks|KOLR-CBS':{
+    'Ozarks First News @ 6':'Ozarks First News at 6 PM',
+    'Ozark First News @ 10P Sun':'Ozark First News at 10 PM',
+  },
+};
+
+export function midProgramTitle(market:string,station:string,title:string,start:string){
+  const names=midTitles[market+'|'+station];
+  const key=title.replace(/\s+/g,' ').trim();
+  // The title names the 5 PM news even though this buy starts at 4:56.
+  if(station==='KTVB-NBC'&&market==='epic3-boise'&&key==='KTVB News at 5PM-the 208')
+    return 'KTVB News at 5 PM · The 208';
+  if(names&&Object.hasOwn(names,key)){
+    const label=names[key];
+    const hour=label.match(/\bat (\d+(?::\d\d)?) ([AP])M\b/);
+    if(!hour||hour[1]+hour[2]===start)return label;
+  }
+  if(market==='epic3-kansas-city'&&
+     (station==='KCTV-CBS'&&title==='KCTV News'||station==='KSHB-NBC'&&title==='KSHB News'))
+    return title+' at '+start.replace(/([AP])$/,' $1M');
+  return title;
+}

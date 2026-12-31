@@ -1,7 +1,7 @@
 import type {PrintOrder} from './print-markup';
 import {orderTime} from './order-time';
 import {radioDaily,radioLabels} from './client-radio';
-import {clientProgram,radioDaypart} from './client-programs';
+import {clientProgram,radioDaypart,midProgramTitle} from './client-programs';
 import {clientStation,placementLabel} from './placement-label';
 
 type Line=PrintOrder['lines'][number];
@@ -148,7 +148,14 @@ export function clientBroadcast(line:Line,doc:PrintOrder){
   }
   if(year===2027&&start!=null){
     if(radio&&end!=null)title=radioDaypart(line.marketId,title,start);
-    if(!radio)({title,time}=clientProgram(line.marketId,station,day,clock(start),time,titleCase(title,call.split('-')[0])));
+    if(radio&&line.marketId==='epic3-omaha'&&station==='KOZN-AM'&&start===14*60&&end===18*60&&title==='Midday')
+      title='Afternoon';
+    if(!radio){
+      ({title,time}=clientProgram(line.marketId,station,day,clock(start),time,titleCase(title,call.split('-')[0])));
+      title=midProgramTitle(line.marketId,station,title,clock(start));
+      if(line.marketId==='epic3-colorado-springs'&&station==='KKTV-CBS'&&day==='Sun'&&detail[0]==='Sunday')
+        detail.shift();
+    }
   }
   if(radio && time && clientTime(line.days,title).start==null){
     title=[titleCase(title,call.split('-')[0]),time].filter(Boolean).join(' · ');

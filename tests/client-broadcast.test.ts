@@ -361,3 +361,33 @@ test('a package daily label requires the matching station, spot counts and spend
   for(const patch of [{quantity:58},{amount:149999},{station:'OTHER'}])
     assert.equal(clientBroadcast({...row,...patch},order).daily,'');
 });
+
+test('printed Mid orders expand rep shorthand and retain the exact saved days and times',()=>{
+  for(const [market,station,program,days,title,detail] of [
+    ['boise','KTVB','KTVB SAT LN EARLY EDITION','Sa 9:00p-9:30p','KTVB Saturday Late News, Early Edition','Sat 9–9:30P'],
+    ['boise','KTVB','KTVB NEWS AT 5PM-THE 208','Mo-Fr 4:56p-5:30p','KTVB News at 5 PM · The 208','M-F 4:56–5:30P'],
+    ['denver','KUSA','9NEWS 9PM TUES FLLW NBA','Tu 9:00p-9:30p','9News at 9 PM following the NBA','Tue 9–9:30P'],
+    ['colorado-springs','KKTV-CBS','CBS Evening News · Sunday · Sun 5:00p-5:30p','Sun 5:00p–5:30p','CBS Evening News','Sun 5–5:30P'],
+    ['omaha','KETV','NewsWatch 7 @ 10p M-F','Mo-Fr 10:00p-10:35p','NewsWatch 7 at 10 PM','M-F 10–10:35P'],
+    ['springfield-ozarks','KYTV','KY3 NEWS @ 5PM -M-F','Mo-Fr 5:00p-5:30p','KY3 News at 5 PM','M-F 5–5:30P'],
+    ['kansas-city','KCTV-CBS','SU 10P News','SU','KCTV News at 10 PM','Sun 10P'],
+    ['kansas-city','KSHB-NBC','SA 5:30P News','SA','KSHB News at 5:30 PM','Sat 5:30P'],
+  ]){
+    const line=broadcast('1 1',{marketId:'epic3-'+market,station,program,days});
+    const copy=structuredClone(line);
+    const row=clientBroadcast(line,order);
+    assert.equal(row.title,title);
+    assert.equal(row.detail,detail);
+    assert.ok(orderPdfMarkup({...order,lines:[line]},'',{},false,true).includes(title));
+    assert.deepEqual(line,copy);
+  }
+});
+test('Omaha sports uses Afternoon for KOZN 2–6P and preserves the one weekly spot',()=>{
+  const line=broadcast('1 1 1 1 1 1',{media:'Radio',marketId:'epic3-omaha',station:'KOZN-AM Sports',
+    program:'M-F 2-6P',days:'M/W/F',weeks:6,spotsPerWeek:1});
+  const row=clientBroadcast(line,order);
+  assert.equal(row.title,'Afternoon · 2–6P');
+  assert.equal(row.genre,'Sports');
+  assert.equal(row.detail,'1/day on 1 of M/W/F');
+  assert.equal(clientBroadcast({...line,program:'M-F 10A-2P'},order).title,'Midday · 10A–2P');
+});
