@@ -275,7 +275,7 @@ test('only unambiguous TV affiliations apply to the matching market and flight',
   assert.equal(clientBroadcast({...line,source:conflicting,station:'WXYZ'},order).station,'WXYZ');
 });
 
-test('client preview and final order show scheduled weeks only on rows and allocate the full amount due',()=>{
+test('client preview and final order show weeks on rows and allocate media excluding management fees',()=>{
   const radio=broadcast('4 4 4 4 4',{media:'Radio',station:'KLBJ-AM',program:'Midday',days:'Tu/Th',weeks:5,rate:31000});
   const sports:Line={...flight,id:'sports',marketId,media:'Digital',station:'Jellyfish',program:'YouTube TV - Live Sports',
     days:'Event dates',format:':15 / :30 spots',start:'2027-03-16',end:'2027-04-03',rate:null,quantity:null,
@@ -291,14 +291,38 @@ test('client preview and final order show scheduled weeks only on rows and alloc
     assert.doesNotMatch(html,/Event dates/);
     assert.ok(html.includes('<td>Combined total</td><td>$95,615.21</td><td>$3,384.79</td><td>$99,000.00</td>'));
     const split=html.split('<table class="split">')[1].split('</table>')[0];
-    for(const cells of [['TV','$17,650.00','17.83%'],['Radio','$6,200.00','6.26%'],
-      ['Digital','$75,150.00','75.91%'],['MEDIA:','$99,000.00','100.00%']]){
+    for(const cells of [['TV','$17,650.00','18.46%'],['Radio','$6,200.00','6.48%'],
+      ['Digital','$71,765.21','75.06%'],['MEDIA:','$95,615.21','100.00%']]){
       assert.ok(split.includes('<td>'+cells.join('</td><td>')+'</td>'),cells.join(' '));
     }
   }
   assert.deepEqual(doc,original);
   const inherited=orderPdfMarkup({...order,lines:[{...sports,start:'',end:''}]},'',{},true,true);
   assert.ok(inherited.includes('<td>03/16/27 - 04/03/27</td>'));
+});
+
+test('Northwest Arkansas MEDIA matches combined media while total due includes fees',()=>{
+  const marketId='epic3-arkansas-nwa';
+  const digital=(id:string,amount:number,cap?:number):Line=>({
+    ...flight,id,marketId,media:'Digital',station:'Vendor',program:id,days:'M-Su',format:'Display',
+    rate:null,quantity:null,amount,impressions:100000,noCharge:false,notes:'',
+    ...(cap!=null&&{feeBasisPoints:1500,inclusiveCapCents:cap}),
+  });
+  const doc={...order,lines:[
+    broadcast('1',{marketId,rate:133000}),broadcast('1',{id:'radio',marketId,media:'Radio',rate:232000}),
+    digital('Display',951000),digital('Amazon Display',1000000),digital('Premium CTV',360000,414000),
+    digital('YouTube Video',447826,515000),digital('ESPN In-App',300000,345000),digital('Live Sports',400000,460000),
+  ]};
+  for(const draft of [true,false]){
+    const html=orderPdfMarkup(doc,'',{},draft,true);
+    assert.ok(html.includes('<td>Combined total</td><td>$38,238.26</td><td>$2,261.74</td><td>$40,500.00</td>'));
+    assert.ok(html.includes('<div class="due"><span>$40,500.00</span>TOPCO TOTAL DUE</div>'));
+    const split=html.split('<table class="split">')[1].split('</table>')[0];
+    assert.deepEqual([...split.matchAll(/<td>([^<]*)<\/td>/g)].map(m=>m[1]),[
+      'TV','$1,330.00','3.48%','Radio','$2,320.00','6.07%',
+      'Digital','$34,588.26','90.45%','MEDIA:','$38,238.26','100.00%',
+    ]);
+  }
 });
 
 test('proposal labels survive and event ranges follow the YouTube TV placement only',()=>{

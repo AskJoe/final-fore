@@ -184,9 +184,10 @@ export function topcoPrint(doc:PrintOrder,logo:string,market:string,draft:boolea
   }).join('')+subtotal(lines,9,label.toUpperCase()+' DIGITAL TOTAL'),'buy');
  }
  if(digital.length)html+='</section>';
+ const mediaTotal=sum(a,'media');
  const allocation=[tv,radio,digital,a].map((lines,i)=>{
-  const due=sum(lines);
-  return row([['TV','Radio','Digital','MEDIA:'][i],money(due),(total?100*due/total:0).toFixed(2)+'%']);
+  const media=sum(lines,'media');
+  return row([['TV','Radio','Digital','MEDIA:'][i],money(media),(mediaTotal?100*media/mediaTotal:0).toFixed(2)+'%']);
  }).join('');
  const terms="Please sign and date below. By signing the FFM Media Order, the Client's (Advertiser's) Representative is acting on behalf of the Client (Advertiser), and signifies the Client's (Advertiser's) knowledge and acceptance of the FFM Media Order. This signature authorizes the ad placements conducted by FFM with Media Vendors on behalf of the Client (Advertiser), and Client (Advertiser) agrees to payment terms of the FFM Media Order.";
  html+='<footer>'+table([30,17,16,18,19],['Summary','Media','Mgmt fee','Total','TOTAL IMPs'],[gross,net,a].map((b,i)=>row([['Gross total','Net total','Combined total'][i],money(sum(b,'media')),money(sum(b,'fee')),money(sum(b)),imp(b)],i===2?'accent':'')).join(''),'summary')+
