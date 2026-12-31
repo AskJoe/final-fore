@@ -6,6 +6,7 @@ import {broadcastOrderResearch} from '@/lib/orders/sources';
 import {readBroadcastSlotIdentities} from '@/lib/orders/broadcast-slot-store';
 import {verifiedInputs} from '@/lib/orders/verified-inputs';
 import {heatMapDataset} from '@/lib/orders/heat-map-dataset';
+import {submissionFields,submissionLabels} from './reviewed-submissions';
 import type {OrderRuntime} from '@/lib/orders/runtime';
 import {regionsOffers,negotiationLabel,negotiationRows} from '../workbook/regions-data';
 import {placementFields,tvSheetAudience,type publishedFields} from './negotiation-fields';
@@ -75,6 +76,7 @@ export async function catalogue(ctx:OrderRuntime,c:Campaign,m:Market,signal:Abor
  const dataset=heatMapDataset({...flight,lines:[],number:'',date:'',clientName:'',vendor:'',rep:'',buyer:'',buyerEmail:'',billing:'',terms:'',notes:''},
   {market:m.title,marketId:m.id,year:c.year,budget:m.available??0,campaign:c.id,orderId:'',revision:0,
    sheets,identities,priorRates,priorPlacements:placements.records.map(r=>r.payload),unavailable});
+ dataset.cards=dataset.cards.map(card=>({...card,...submissionFields(card,c.id,m.id)}));
  const cards=await regionalRateCards(ctx.admin,c.clientId,dataset,[],{TV:sheets.TV?.rows,Radio:sheets.Radio?.rows},true,signal,(await directoryTask).data);
  const unquoted=entries.map(entry=>{
   const line=catalogLine(entry,m.id);
@@ -106,7 +108,7 @@ export async function catalogue(ctx:OrderRuntime,c:Campaign,m:Market,signal:Abor
   const fields=metadata.get(card.id);
   const rate=rankedQuote(slot).rate;
   const sheetAudience=fields&&sheet&&tvSheetAudience(sheet.get(fields.placementId),m.id,slot,rate);
-  return {...card,...fields,key:quoteKey(card.medium,card.researchRowId!,card.quoteStart,card.quoteEnd),
+  return {...card,...fields,...submissionLabels(card,c.id,m.id),key:quoteKey(card.medium,card.researchRowId!,card.quoteStart,card.quoteEnd),
    ...(kwwlIds?.size&&card.medium==='TV'&&card.station==='KWWL-TV'?{onKwwlSheet:kwwlIds.has(fields?.placementId??'')}:{}),
    rank:slot.rank?negotiationLabel(slot):undefined,program:rankedProgram(slot),rate,sheetAudience,
    radioQuoteDates:slot.radioQuoteDates,quotedImpressionsPerSpot:cpms.submittedImpressions,

@@ -42,8 +42,8 @@ function quoteStatus(c,audience){
  if(c.tieredQuote!==false&&(c.invalidQuoteDates||!c.quoteStart||!c.quoteEnd)){
   return {label:'Review',kind:'review',help:'The schedule needs dates before this rate can be used.'+(c.flight?' The source lists '+c.flight+'.':'')};
  }
- const availability=c.tieredQuote?'Applies '+date(c.quoteStart)+' – '+date(c.quoteEnd)+'.':'Single rate for the campaign flight.';
- const missing=audience>0?'':' No audience was supplied, so CPM is unavailable.';
+ const availability=c.submittedWindow?'Rep dates '+c.submittedWindow+'.':c.tieredQuote?'Applies '+date(c.quoteStart)+' – '+date(c.quoteEnd)+'.':'Single rate for the campaign flight.';
+ const missing=audience>0?'':' '+(c.audienceNote||'No usable audience was supplied, so CPM is unavailable.');
  if(c.status==='Negotiate'||c.negotiationTarget!=null){
   const reason=c.priorRate!=null&&c.rate>c.priorRate?'The quote of '+money(c.rate)+' is above last year’s '+money(c.priorRate)+'. ':'';
   return {label:'Negotiate',kind:'negotiate',help:reason+'Discuss the price with the rep. The quote applies until you approve a new rate. '+availability+missing};
