@@ -7,12 +7,20 @@ import type {OrderDocument, OrderLine} from './store';
 
 type Flight = Pick<OrderDocument,'start'|'end'>;
 type Window = {start:number; end:number};
-type Demand = {count:number; windows:Window[]; label:string};
+type Demand = {count:number; windows:Window[]; label:string; dayOnly?:boolean};
 const dayMs=86_400_000;
 const dayIndex=(date:string)=> (new Date(date).getUTCDay()+6)%7;
 const plus=(date:string,n:number)=>new Date(Date.parse(date)+n*dayMs).toISOString().slice(0,10);
 const monday=(date:string)=>plus(date,-dayIndex(date));
 const gap=60;
+
+// A title and its schedule can spell out the same window in different ways.
+export function distinctRanges(value:string){
+  const matches=value.match(/\b\d{1,2}(?::\d{2})?\s*(?:[ap](?:\.?m\.?)?)?\s*[-–—]\s*\d{1,2}(?::\d{2})?\s*(?:[ap](?:\.?m\.?)?)?/gi)??[];
+  if(matches.length<2)return false;
+  const times=matches.map(range=>orderTime('M',range.replace(/\./g,'')));
+  return times.some(t=>t.start==null||t.end==null||t.start!==times[0].start||t.end!==times[0].end);
+}
 
 // A window is half open. For any given ordering the earliest legal start for
 // each spot leaves the most options for the rest. Search the distinct orders,
@@ -24,7 +32,7 @@ function fits(demands:Demand[]):boolean|undefined {
   // Multiple rates and bonus spots may use exactly the same inventory.
   const merged=new Map<string,Demand>();
   for(const row of demands){
-    const key=JSON.stringify(row.windows);
+    const key=JSON.stringify([row.dayOnly,row.windows]);
     const previous=merged.get(key);
     if(previous)previous.count+=row.count;
     else merged.set(key,{...row});
@@ -50,7 +58,9 @@ function fits(demands:Demand[]):boolean|undefined {
     options.sort((a,b)=>a.end-b.end||a.start-b.start);
     for(const {index,start} of options){
       remaining[index]--;
-      const possible=place(start+gap,left-1);
+      // A start-only row reserves a whole date. Its one possible solver start
+      // is midnight, so it cannot share that date with an earlier or later row.
+      const possible=place(start+(rows[index].dayOnly?1440:gap),left-1);
       remaining[index]++;
       if(possible!==false)return possible;
     }
@@ -86,17 +96,23 @@ export function airingReview(doc:Flight & Pick<OrderDocument,'lines'>):{errors:s
     const schedule=line.source?.facts?.find(f=>/^(schedule|daypart)$/i.test(f.label))?.value;
     const slots=[line.days,line.program,typeof schedule==='string'?schedule:''];
     const time=orderTime(line.days,...slots.map(s=>s.replace(/(\d\s*[ap])\.?m\./gi,'$1m')));
-    const split=slots.some(s=>(s.match(/\d\s*(?:[ap]\.?m?\.?)?\s*[-–—]\s*\d/gi)?.length??0)>1);
+    const split=slots.some(distinctRanges);
+    const dayOnly=line.media==='TV'&&time.start!=null&&time.end==null;
     if(!validOrderDate(start)||!validOrderDate(end)||start>end||!time.days.length||
-       time.start==null||time.end==null||time.end>1440||split||line.program.includes('\n')){
+       time.start==null||(!dayOnly&&time.end==null)||(time.end??0)>1440||split||line.program.includes('\n')){
       if((line.quantity??0)>1)notes.add(label+' — check separation against the individual airing windows.');
       continue;
     }
-    const from=time.start,to=time.end;
+    // A start alone can establish separate days, never the duration of a show.
+    const from=time.start,to=time.end??from;
     const station=broadcastCallsign(line.station)||line.station.trim().toUpperCase();
     const spots=assignments(line,start,end);
-    const perDay=Math.ceil((to-from)/gap);
+    const perDay=dayOnly?1:Math.ceil((to-from)/gap);
     if(!spots){
+      if(dayOnly){
+        if((line.quantity??0)>1)notes.add(label+' — confirm active weeks and end time to check separation.');
+        continue;
+      }
       // A sparse schedule may omit which weeks air. Use only a provable upper bound.
       const span=1+(Date.parse(end)-Date.parse(start))/dayMs;
       const dates=time.days.reduce((n,day)=>n+Math.max(0,Math.ceil((span-(day-dayIndex(start)+7)%7)/7)),0);
@@ -118,13 +134,13 @@ export function airingReview(doc:Flight & Pick<OrderDocument,'lines'>):{errors:s
         notes.add(label+' — check the run days and flight for the week of '+week+'.');
         return;
       }
-      if(count>perDay*windows.length){
+      if(!dayOnly&&count>perDay*windows.length){
         errors.add(label+' — '+count+' spots in the week of '+week+' exceed the '+(perDay*windows.length)+' possible with 1 hour separation.');
         return;
       }
       const key=JSON.stringify([line.marketId,line.media,station,week]);
       const group=groups.get(key)??{station,week,rows:[]};
-      group.rows.push({windows,count,label});
+      group.rows.push({windows,count,label,dayOnly});
       groups.set(key,group);
     };
     for(const [date,count] of Object.entries(spots.dated)){
@@ -145,9 +161,18 @@ export function airingReview(doc:Flight & Pick<OrderDocument,'lines'>):{errors:s
     }
   }
   for(const {station,week,rows} of groups.values()){
-    if(rows.length<2)continue;
-    const possible=fits(rows);
-    if(possible===false)errors.add(station+' — the week of '+week+' cannot fit 1 hour separation across '+[...new Set(rows.map(r=>r.label))].join(', ')+'.');
+    const known=rows.filter(r=>!r.dayOnly);
+    if(known.length!==rows.length){
+      // Known windows may share dates if the hour gap fits. Unknown ones need their own dates.
+      const separate=rows.map(r=>!r.dayOnly?r:{...r,windows:r.windows.map(w=>{
+        const day=Math.floor(w.start/1440)*1440;
+        return {start:day,end:day+1};
+      })});
+      if(fits(separate)!==true)notes.add(station+' — confirm end times for 1 hour separation on '+rows.filter(r=>r.dayOnly).map(r=>r.label).join(', ')+'.');
+    }
+    if(known.length<2)continue;
+    const possible=fits(known);
+    if(possible===false)errors.add(station+' — the week of '+week+' cannot fit 1 hour separation across '+[...new Set(known.map(r=>r.label))].join(', ')+'.');
     if(possible===undefined)notes.add(station+' — check combined airing times in the week of '+week+'.');
   }
   return {errors:[...errors],notes:[...notes]};

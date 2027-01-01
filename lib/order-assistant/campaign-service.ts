@@ -7,6 +7,7 @@ import { readBroadcastSlotIdentities } from '../orders/broadcast-slot-store';
 import { marketOrderKey } from '../orders/market-order';
 import { weeklyAssignmentCounts } from '../orders/spot-assignments';
 import { buyingReview } from '../orders/buying-review';
+import { spendable } from '../orders/buyer-options';
 import { orderTime } from '../orders/order-time';
 import { reviewOrderNegotiations } from '../orders/negotiations';
 import { withBroadcastDelivery, orderLineCharges } from '../orders/metrics';
@@ -33,7 +34,7 @@ import {
 type Region = { id: string; name: string };
 type Market = {
   id: string; name: string; region: string; flight: Flight | null;
-  radioBudget: number | null; sharedBudget: boolean;
+  radioBudget: number | null; sharedBudget: boolean; available: number | null;
   budget: { allocation: number | null; broadcast: number | null; digital: number | null; sharedWith: string | null };
 };
 type Campaign = { id: string; name: string; clientId: string; year: number; revision: number; regions: Region[]; markets: Market[] };
@@ -143,7 +144,7 @@ export class CampaignPlanner {
           name: String(row.name || MARKETS[row.marketId]?.name || row.marketId),
           region,
           flight: flightDates(row.start || regional?.start || payload.start, row.end || regional?.end || payload.end),
-          radioBudget: money(row.channels?.r5),
+          radioBudget: money(row.channels?.r5), available:spendable(row),
           sharedBudget: Boolean(row.sharedBudgetMarketId),
           budget: {
             allocation:money(owner?.override),
@@ -226,7 +227,7 @@ export class CampaignPlanner {
     const identities=await readBroadcastSlotIdentities(admin,scope,history.records,priorPlacements.records);
     const approvedRates = new Map(approved.records.map(row => [row.id,row.payload]));
     const doc = (saved?.document as OrderDocument | undefined) ?? empty;
-    const review=buyingReview(doc,scope,library.client?.content);
+    const review=buyingReview(doc,scope,library.client?.content,market.available);
     const flight = market.flight ?? flightDates(doc.start,doc.end);
     const enabled = library.client?.content.broadcastPlanning === true;
     const allowed = policy.effective.allowedMedia;

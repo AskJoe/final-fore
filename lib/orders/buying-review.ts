@@ -1,6 +1,7 @@
 import type {ClientSettings} from '../instruction-library/model';
 import type {OrderDocument} from './store';
 import {airingReview} from './airing-review';
+import {budgetOption,radioOption} from './buyer-options';
 import {orderLineCharges,withBroadcastDelivery} from './metrics';
 import {weeklyAssignmentCounts} from './spot-assignments';
 import {clientBroadcast} from './client-broadcast';
@@ -26,6 +27,7 @@ export function buyingReview(doc:Buy,scope:Scope,settings?:ClientSettings,budget
   const channels={TV:0,Radio:0,Digital:0};
   const stations=new Map<string,number>();
   const programs=[];
+  const alternatives:string[]=[];
   for(const l of lines){
     const amount=orderLineCharges(l);
     const label=[l.station,l.program].filter(Boolean).join(' · ')||'Unnamed placement';
@@ -49,8 +51,13 @@ export function buyingReview(doc:Buy,scope:Scope,settings?:ClientSettings,budget
     }else if(l.media==='Radio'){
       if(!schedule.genre)notes.push(label+' has no station format on the client copy.');
       if(!schedule.daily&&(l.quantity??0)>1)notes.push(label+' needs a daily rotation or an explicit schedule.');
-      if((l.spotsPerDay??0)>2||/\b(?:[3-9]|\d{2,})\/day/.test(schedule.daily)&&!/^2–3\/day M\/W\/F$/.test(schedule.daily))
-        notes.push(label+' exceeds the two per day preference. Compare another week or a stronger TV program before adding frequency.');
+      const dated=Object.values(l.spotAssignments?.dated??{});
+      const overWeek=assigned&&Object.values(assigned).some(count=>count>10)&&schedule.run==='M-F';
+      if((l.spotsPerDay??0)>2||dated.some(count=>count>2)||overWeek||
+        (/\b(?:[3-9]|\d{2,})\/day/.test(schedule.daily)&&!/^2–3\/day M\/W\/F$/.test(schedule.daily))){
+        notes.push(label+' exceeds the two per day preference.');
+        alternatives.push(radioOption(doc,lines,l));
+      }
     }else if(active===1)notes.push(label+' runs in just one week. Compare extending an existing program at the same cost.');
   }
   for(const [station,quantity] of stations)if(quantity===1)
@@ -66,7 +73,11 @@ export function buyingReview(doc:Buy,scope:Scope,settings?:ClientSettings,budget
     return {...p,stations,spend,difference,placements:included.length};
   });
   if(media+fee!==due||channels.TV+channels.Radio+channels.Digital!==media)errors.push('Media and fees do not reconcile to the amount due.');
-  if(budget!=null&&due!==budget)notes.push('Order is '+dollars(Math.abs(due-budget))+(due>budget?' above':' below')+' the available budget. Review the difference before issuing.');
-  return {errors:[...new Set(errors)],notes:[...new Set(notes)],intelligence,packages,programs,
+  const remaining=budget==null||lines.some(l=>orderLineCharges(l).due==null)?null:budget-due;
+  if(remaining!=null&&remaining!==0){
+    notes.push('Order is '+dollars(Math.abs(remaining))+(remaining<0?' above':' below')+' the available budget.');
+    if(lines.length)alternatives.push(budgetOption(lines,remaining));
+  }
+  return {errors:[...new Set(errors)],notes:[...new Set(notes)],intelligence,packages,programs,remaining,alternatives,
     totals:{media,fee,due,channels,impressions,unknown,budget:budget??null}};
 }

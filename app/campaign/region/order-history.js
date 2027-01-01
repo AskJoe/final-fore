@@ -432,6 +432,7 @@ function buyerReport(report){
  return '<div class="buyerReport"><b>Media '+money(totals.media)+' · Fees '+money(totals.fee)+' · Total '+money(totals.due)+
   (totals.budget!=null?' · Available '+money(totals.budget):'')+'</b>'+
   list('Resolve before finalizing',errors)+list('Buyer review',notes)+
+  list('Options for buyer review · no changes applied',report.alternatives||[])+
   list('Station groups',packages.map(p=>p.group+' · '+p.stations.join(', ')+' · '+money(p.spend)+' scheduled'+
    (p.prior!=null?' · '+money(p.prior)+' prior year':'')+(p.minimum!=null?' · '+money(p.minimum)+' minimum':' · No confirmed minimum')+
    ' · '+p.detail+' ('+p.source+')'))+

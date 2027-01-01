@@ -6,6 +6,8 @@ import {checkBuyingPolicy} from '../orders/quote-check';
 import {followUp,type Offer} from '../orders/radio-market';
 import {stationBooks} from '../orders/station-books';
 import {buyingReview} from '../orders/buying-review';
+import {marketBudget,proposalBudgetError} from '../orders/buyer-options';
+import {isMarketOrder} from '../orders/market-order';
 import {ratingReview} from '../orders/ratings-review';
 import { loadBuyPerformance, loadDigitalPerformance, type PerformancePeriod } from '../orders/digital-performance';
 import { createHmac,randomUUID } from 'node:crypto';
@@ -93,8 +95,9 @@ export class MarketOrderAssistant {
   }
   async read(contextId:string){
     const {context,order}=await this.scoped(contextId);
-    const [state,sources]=await Promise.all([
+    const [state,sources,plans]=await Promise.all([
       stateCommand(this.runtime,order.id,'get'),this.versions(context.marketId),
+      isMarketOrder(order)?this.runtime.directoryStore.list('campaign'):[],
     ]);
     const library=await publishedLibrary(this.runtime.admin,context.clientId);
     if(digest(library.versions)!==digest(sources.database.library??{}))
@@ -114,7 +117,7 @@ export class MarketOrderAssistant {
     if(broadcast.length&&order.clientId==='epic3'&&(await this.runtime.orders.readOrder(order.id))?.revision!==order.revision)
       throw new Conflict('Order changed during ratings review. Refresh the order.');
     // Do not expose storage paths, PDF artifacts, historical attachments, or other markets to the model.
-    const review=buyingReview(order.document,context,library.client?.content);
+    const review=buyingReview(order.document,context,library.client?.content,marketBudget(plans,context));
     return {context, instructionLibrary:library,buyingReview:review,
       broadcastPlanningRules:library.client?.content.broadcastPlanning?campaignBuyingRules:[],
       effectiveBuyingPolicy:policy.effective,buyingPolicySources:policy.sources,
@@ -253,7 +256,10 @@ export class MarketOrderAssistant {
     }
     const rows=changes.add.length?await this.rows(contextId,changes.sheet,[...new Set(changes.add.map(item=>item.rowId))]):[];
     const after=buildOrderChanges(order,changes,rows,randomUUID);
-    const review=buyingReview(after,current.context,current.instructionLibrary.client?.content);
+    const beforeTotals=current.buyingReview.totals;
+    const review=buyingReview(after,current.context,current.instructionLibrary.client?.content,beforeTotals.budget);
+    const budgetError=proposalBudgetError(beforeTotals,review.totals);
+    check(!budgetError,budgetError);
     check(!review.errors.length,review.errors.join(' '));
     const savedIds=new Set(order.document.lines.map(line=>line.id));
     for(const line of after.lines){
@@ -329,8 +335,12 @@ export class MarketOrderAssistant {
           [...new Set(proposal.changes.add.map(item=>item.rowId))]):[];
         const added=proposal.after.lines.filter(line=>!proposal.before.lines.some(prior=>prior.id===line.id)).map(line=>line.id);
         const after=buildOrderChanges(order,proposal.changes,rows,()=>added.shift()!);
-        const review=buyingReview(after,context,current.instructionLibrary.client?.content);
+        const beforeTotals=current.buyingReview.totals;
+        const review=buyingReview(after,context,current.instructionLibrary.client?.content,beforeTotals.budget);
+        const budgetError=proposalBudgetError(beforeTotals,review.totals);
+        check(!budgetError,budgetError);
         check(!review.errors.length,review.errors.join(' '));
+        check((proposal.buyingReview?.totals.budget??null)===beforeTotals.budget,'The available budget changed. Review an updated proposal.');
         check(digest(after)===digest(proposal.after),'The applicable quote or schedule changed. Review an updated proposal.');
       }
     }
