@@ -1,5 +1,6 @@
 import { broadcastCallsign } from '../orders/broadcast-radio-evidence';
 import { validOrderDate } from '../orders/dates';
+import { weeklyAssignmentCounts, type SpotAssignments } from '../orders/spot-assignments';
 import { isNewsOrSports,negotiationRule,radioProgramRule,tvProgramRule } from '../orders/broadcast-shortlist';
 
 export type Medium = 'TV' | 'Radio';
@@ -38,6 +39,7 @@ export type Spot = {
   book: string;
   quality: number;
   onOrder: boolean;
+  tvCoverage?: TvCoverage;
   onPriorOrder?: boolean;
   ratingVerified: boolean;
   quotedSpotsPerWeek: number | null;
@@ -51,6 +53,8 @@ export type Spot = {
 
 export const campaignBuyingRules = [
   tvProgramRule,
+  'For TV, compare verified target audiences for comparable programs. Protect repeat exposure on strong programs before buying lower-CPM placements. Review active weeks and spots by week for each program separately. Test adding weeks before adding a station or stacking spots. Use CPM to compare otherwise comparable schedules.',
+  'Show any proposed TV trade at agreed rates within the budget, including the change in weeks, spots, impressions and CPM. Respect inventory, pricing periods and one-hour separation. Distinguish scheduled spots from measured viewer frequency. Explain any documented exception.',
   radioProgramRule,
   negotiationRule,
   'Wait for agreed rates, then recalculate CPMs and compare the buying mix.',
@@ -119,6 +123,32 @@ function daysInFlight(flight: Flight, days: number[]) {
   return count;
 }
 
+type TvCoverage = { activeWeeks: number; eligibleWeeks: number; openWeeks: string[] };
+
+// Count programming weeks, including partial flight weeks only when the show airs.
+// An open week is a scheduling possibility, never a claim of available inventory.
+export function tvCoverage(flight: Flight, days: number[], lines: {
+  quantity: number | null; spotAssignments?: SpotAssignments;
+}[]): TvCoverage | undefined {
+  if (!days.length || !validOrderDate(flight.start) || !validOrderDate(flight.end) || flight.start > flight.end) return;
+  const booked = new Set<string>();
+  for (const line of lines) {
+    if (!line.spotAssignments || line.spotAssignments.pending) return;
+    const weekly = weeklyAssignmentCounts(line.spotAssignments);
+    if (Object.values(weekly).reduce((a,b)=>a+b,0) !== line.quantity) return;
+    for (const [week,count] of Object.entries(weekly)) if (count > 0) booked.add(week);
+  }
+  const eligible = new Set<string>();
+  const dayMs = 86400000;
+  for (let t=Date.parse(flight.start), end=Date.parse(flight.end); t<=end; t+=dayMs) {
+    const day=(new Date(t).getUTCDay()+6)%7;
+    if (days.includes(day)) eligible.add(new Date(t-day*dayMs).toISOString().slice(0,10));
+  }
+  if (!eligible.size) return;
+  const openWeeks = [...eligible].filter(week=>!booked.has(week));
+  return {activeWeeks:eligible.size-openWeeks.length,eligibleWeeks:eligible.size,openWeeks};
+}
+
 export function planMix(spots: Spot[], flight: Flight | null, options: {
   enabled: boolean;
   radioPattern: RadioPattern;
@@ -134,9 +164,12 @@ export function planMix(spots: Spot[], flight: Flight | null, options: {
     total?: number; cost?: number; impressions?: number }[] = [];
   const needsNegotiation = (spot: Spot) => (options.flags[spot.id] ?? 0) > 0 || spot.needsNegotiation;
   const pendingTv = (spot: Spot) => !spot.approved || needsNegotiation(spot) || !spot.ratingVerified || spot.status!=='Eligible';
-  // Bring unresolved quotes to the front of the review. Compare cleared offers by CPM.
+  // Keep verification first. At equal audience, build on a returning program
+  // with weeks left to fill before comparing cost per thousand.
+  const extendable = (s: Spot) => !!s.tvCoverage?.activeWeeks && s.tvCoverage.openWeeks.length > 0;
   const tv = spots.filter(spot => spot.medium === 'TV').sort((a,b) =>
-    Number(pendingTv(b))-Number(pendingTv(a)) || (a.cpm ?? Infinity)-(b.cpm ?? Infinity) || byAudience(a,b));
+    Number(pendingTv(b))-Number(pendingTv(a)) || b.audience-a.audience ||
+    Number(extendable(b))-Number(extendable(a)) || (a.cpm ?? Infinity)-(b.cpm ?? Infinity) || byAudience(a,b));
   const tvPending = tv.some(pendingTv);
   const tvKept: Spot[] = [];
   const favoredRadio=(spot:Spot)=>isNewsOrSports(spot)||/\bclassic rock\b/i.test(spot.genre??'');
@@ -177,10 +210,21 @@ export function planMix(spots: Spot[], flight: Flight | null, options: {
       if (!spot.approved) { note('Verify', 'This is a quoted rate. Confirm the agreed rate before recommending the buy.'); continue; }
       if (tvPending) { note('Compare', 'Compare the final TV mix after the other selected rates and audience estimates are verified.'); continue; }
       if (tvKept.some(other=>stationKey(spot)===stationKey(other)&&overlaps(spot,other)&&spot.days.some(day=>other.days.includes(day)))) {
-        note('Hold', 'A lower-CPM option for this station already covers part of this window.'); continue;
+        note('Hold', 'Review the overlapping program on this station before adding spots. Protect repeat coverage and one-hour separation.'); continue;
       }
       tvKept.push(spot);
-      note('Consider', 'Keep in the CPM-ranked mix and confirm available inventory and weekly spot counts.'); continue;
+      const coverage=spot.tvCoverage;
+      const gaps=coverage?.openWeeks.length;
+      const prefix=coverage ? `Scheduled in ${coverage.activeWeeks} of ${coverage.eligibleWeeks} eligible weeks. ` : '';
+      const stronger=tvKept.find(other=>other.audience>spot.audience && extendable(other));
+      if (stronger) {
+        note('Compare', prefix+`First price additional weeks on ${stronger.station} ${stronger.program}, which has a larger audience per spot. Compare the schedules at the same budget.`);
+      } else {
+        note('Consider', prefix+(extendable(spot)
+          ? `Check inventory and agreed rates for the ${gaps} uncovered weeks before adding a weaker program.`
+          : 'Check repeat coverage, available inventory and weekly spacing before comparing CPM.'));
+      }
+      continue;
     }
     const {pattern:radioPattern,strategy:radioStrategy}=options.radioDayparts?.[spot.id]??
       {pattern:options.radioPattern,strategy:options.radioStrategy};

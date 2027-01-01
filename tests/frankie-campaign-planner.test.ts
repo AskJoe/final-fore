@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { planMix, rankSpots, type Spot } from '../lib/order-assistant/campaign-planning';
+import { planMix, rankSpots, tvCoverage, type Spot } from '../lib/order-assistant/campaign-planning';
 import { priorPlacementMatcher, priorRateMatcher } from '../lib/orders/prior-broadcast';
 import { heatMapDataset } from '../lib/orders/heat-map-dataset';
 import { quotedOrderFlight } from '../lib/orders/dates';
@@ -94,6 +94,32 @@ test('Austin-style short dates retain coverage without substituting a different 
   assert.deepEqual(quotedOrderFlight('2/1/2027 – 5/30/2027, 12 ACTIVE weeks',2027),{start:'2027-02-01',end:'2027-05-30',weeks:12});
   assert.equal(quotedOrderFlight('02/01/26-05/30/27',2027),null);
   assert.equal(quotedOrderFlight('02/30/27-05/30/27',2027),null);
+});
+
+test('TV protects repeat weeks on a stronger program before adding a cheap station',()=>{
+  const period={start:'2027-03-01',end:'2027-03-28'};
+  const coverage=tvCoverage(period,[5],[{quantity:2,spotAssignments:{
+    weekly:{'2027-03-01':1},dated:{'2027-03-20':1}}}]);
+  assert.deepEqual(coverage,{activeWeeks:2,eligibleWeeks:4,openWeeks:['2027-03-08','2027-03-22']});
+  const strong:Spot={...base,id:'strong',medium:'TV',station:'KYTV',program:'Saturday Today',approved:true,
+    days:[5],audience:20380,rate:22500,cpm:1104,onOrder:true,tvCoverage:coverage};
+  const cheap={...strong,id:'cheap',program:'Local news',station:'KOLR',audience:13490,rate:8500,cpm:630,
+    onOrder:false,tvCoverage:tvCoverage(period,[5],[])};
+  const mix=planMix([cheap,strong],period,policy).recommendations;
+  assert.deepEqual(mix.map(r=>[r.spotId,r.action]),[['strong','Consider'],['cheap','Compare']]);
+  assert.match(mix[0].reason,/2 of 4 eligible weeks/);
+  assert.match(mix[1].reason,/additional weeks on KYTV Saturday Today/);
+  assert.deepEqual(planMix([{...cheap,station:'KYTV'},strong],period,policy).recommendations.map(r=>r.action),['Consider','Hold']);
+  assert.equal(planMix([{...cheap,audience:strong.audience},strong],period,policy).recommendations[0].spotId,'strong');
+  assert.equal(planMix([cheap,{...strong,audience:cheap.audience,tvCoverage:cheap.tvCoverage}],period,policy).recommendations[0].spotId,'cheap');
+});
+
+test('TV counts only eligible weeks and does not infer bookings from a flight span',()=>{
+  const period={start:'2027-03-07',end:'2027-03-19'};
+  assert.deepEqual(tvCoverage(period,[5],[]),{activeWeeks:0,eligibleWeeks:1,openWeeks:['2027-03-08']});
+  assert.equal(tvCoverage(period,[5],[{quantity:1}]),undefined);
+  assert.equal(tvCoverage(period,[5],[{quantity:1,spotAssignments:{weekly:{},dated:{},pending:1}}]),undefined);
+  assert.equal(tvCoverage(period,[5],[{quantity:2,spotAssignments:{weekly:{'2027-03-08':1},dated:{}}}]),undefined);
 });
 
 test('a submitted TV price stays in verification until an agreed rate is recorded',()=>{

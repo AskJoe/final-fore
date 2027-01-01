@@ -5,6 +5,7 @@ import { publishedLibrary } from '../instruction-library/store';
 import { heatMapDataset } from '../orders/heat-map-dataset';
 import { readBroadcastSlotIdentities } from '../orders/broadcast-slot-store';
 import { marketOrderKey } from '../orders/market-order';
+import { weeklyAssignmentCounts } from '../orders/spot-assignments';
 import { reviewOrderNegotiations } from '../orders/negotiations';
 import { withBroadcastDelivery, orderLineCharges } from '../orders/metrics';
 import { loadBuyingPolicy } from '../orders/order-policy';
@@ -23,7 +24,7 @@ import type { CampaignScope } from './campaign-scope';
 import { canonicalDigest } from './digest';
 import { comparableCpm,compareSopPrice,expandedDaysCpm } from './sop-pricing';
 import {
-  campaignBuyingRules, coversFlight, intersectFlight, planMix, rankSpots,
+  campaignBuyingRules, coversFlight, intersectFlight, planMix, rankSpots, tvCoverage,
   type Flight, type MediaFilter, type RadioDaypartPlan, type RadioPattern, type RadioStrategy, type Spot,
 } from './campaign-planning';
 
@@ -231,6 +232,12 @@ export class CampaignPlanner {
       const linked = savedBroadcast.filter(line => identities&&saved
         ? !!card.slotId&&identities.order(line,{orderId:saved.id,revision:saved.revision})?.id===card.slotId
         : !!card.researchRowId&&line.source?.researchRowId===card.researchRowId);
+      // A placement can predate slot linking. Exact source matches count for
+      // coverage only and never supply proof of a negotiated rate.
+      const window = card.medium==='TV' && intersectFlight(flight,quoteStart,quoteEnd);
+      const coverage = window && tvCoverage(window,card.days,savedBroadcast.filter(line=>
+        line.media==='TV' && (linked.includes(line) ||
+          (!!card.researchRowId && line.source?.researchRowId===card.researchRowId))));
       const rateApproval = linked.find(line => {
         const approval = line.rateApproval;
         const proof = approval && approvedRates.get(approval.recordId);
@@ -254,6 +261,7 @@ export class CampaignPlanner {
       const comparable=compareSopPrice({rate,priorRate:card.priorRate??null,cpm:ratingVerified?cpm:null,priorCpm});
       return [{ id:card.id,slotId:card.slotId,quoteRowId:card.researchRowId,station:card.station,program:card.program || card.slot,genre:card.genre,medium:card.medium,slot:card.slot,
         format:card.format??'', days:card.days, start:card.start, end:card.end, audience,
+        ...(coverage && {tvCoverage:coverage}),
         rate,cpm, priorRate:card.priorRate??null, priorCpm,
         negotiationRate:null, needsNegotiation, approved:!!rateApproval, status,
         quoteStart,quoteEnd,source:card.sourceName??'Broadcast research',locator:card.locator??'',
@@ -274,6 +282,9 @@ export class CampaignPlanner {
     const savedLines = savedBroadcast.map(line => ({
       id:line.id,station:line.station,program:line.program,medium:line.media,days:line.days,start:line.start,end:line.end,
       quantity:line.quantity,rate:line.rate,impressions:line.impressions,cost:orderLineCharges(line).due,
+      ...(line.media==='TV' && line.spotAssignments && {
+        spotsByWeek:weeklyAssignmentCounts(line.spotAssignments),pendingSpots:line.spotAssignments.pending??0,
+      }),
     }));
     const {negotiations,needsVerification}=reviewOrderNegotiations(doc,
       history.records.map(row=>({...row.payload,source:row.source_ref})),
