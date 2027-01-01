@@ -32,6 +32,11 @@ export function radioLabels(line:Line,year:number,submitted:string){
     if(/^KOA(?:-AM)?$/i.test(call)&&/^News Talk$/i.test(genre))genre='News/Talk';
     if(/^KRFX(?:-FM)?$/i.test(call))genre=genre.replace(/\s+70s core$/i,'');
   }
+  if(year===2027&&line.marketId==='epic3-omaha'){
+    if(/^KXKT(?:-FM)?$/i.test(call))genre=genre.replace(/^Country\s*[-–]\s*Mainstream$/i,'Country');
+    if(/^KGOR(?:-FM)?$/i.test(call))genre=genre.replace(/\s+70s?[-–]80s$/i,'');
+    if(/^KFAB(?:-AM)?$/i.test(call))genre=genre.replace(/^Talk\s*[-–]\s*News\/Talk$/i,'News/Talk');
+  }
   // Some imports combine multiple blocks, repeating the call before each one.
   // Keep all the times together instead of selecting a single daypart.
   if(/^[WK][A-Z]{2,4}(?:-[AF]M)?$/.test(call)){

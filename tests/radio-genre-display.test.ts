@@ -32,6 +32,28 @@ test('Denver preview and print agree on client labels while retaining the review
     assert.deepEqual(line,before);
   }
 });
+test('Omaha client preview and PDF shorten only the three reviewed 2027 formats',()=>{
+  for(const [station,genre,display] of [
+    ['KXKT-FM','Country - Mainstream','Country'],
+    ['KGOR-FM','Adult Hits - Classic Hits 70-80s','Adult Hits - Classic Hits'],
+    ['KGOR-FM','Adult Hits - Classic Hits 70s–80s','Adult Hits - Classic Hits'],
+    ['KFAB-AM','Talk - News/Talk','News/Talk'],
+  ]){
+    const line=radio(station);
+    line.marketId='epic3-omaha';
+    line.source!.facts=[{label:'Genre',value:genre}];
+    const before=structuredClone(line);
+    const doc:PrintOrder={start:line.start,end:line.end,clientName:'Topco',number:'',date:'',buyer:'',
+      buyerEmail:'',terms:'',vendor:'',rep:'',billing:'',notes:'',lines:[line]};
+    const preview={...line,source:{...line.source!,facts:placement(line).printFacts}};
+    assert.equal(clientBroadcast(preview,doc).genre,display);
+    const html=orderPdfMarkup(doc,'',{'epic3-omaha':'Omaha'},true,true);
+    assert.ok(html.includes('<small>'+display+'</small>'));
+    assert.ok(!html.includes(genre));
+    assert.equal(clientBroadcast({...line,marketId:'epic3-lincoln'},doc).genre,genre);
+    assert.deepEqual(line,before);
+  }
+});
 test('keep explicit, embedded and unknown formats, and never borrow a genre from another file or medium',()=>{
   const explicit=radio('KOA-AM');
   explicit.source!.facts!.push({label:'Station format',value:'Confirmed'});
