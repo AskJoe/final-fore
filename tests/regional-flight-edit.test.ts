@@ -22,8 +22,18 @@ test('Colorado Springs two-week TV buy can be extended to six at the saved spot 
  assert.equal(saved?.workbook?.weekly,'1 1 1 1 1 1');
 });
 
-test('a selected price period constrains both dates, while ordinary avail dates do not',()=>{
- const period=pricePeriod([{label:'Selected period start',value:start},{label:'Selected period end',value:terms.quoteEnd}]);
+const selected=[{label:'Selected period start',value:start},{label:'Selected period end',value:terms.quoteEnd}];
+const savedRates=(...rates:number[])=>[...selected,{label:'All quoted periods',
+ value:JSON.stringify(rates.map((value,i)=>({rate:{value},cpm:{value:10+i}})))}];
+test('a dated availability or repeated flat price permits the full flight',()=>{
+ for(const facts of [selected,savedRates(100),savedRates(100,100),[...selected,{label:'Tiered pricing',value:'no'}]]){
+  assert.equal(pricePeriod(facts),undefined);
+  assert.equal(endForWeeks(start,6,'M-F','News',pricePeriod(facts)),'2027-05-30');
+ }
+});
+test('a change in price constrains both dates, while ordinary avail dates do not',()=>{
+ const period=pricePeriod(savedRates(100,125));
+ assert.deepEqual(period,pricePeriod([...selected,{label:'Tiered pricing',value:'yes'}]));
  assert.equal(pricePeriod([{label:'Flight end',value:terms.quoteEnd}]),undefined);
  assert.equal(flightError({start,end:terms.quoteEnd},period),'');
  assert.match(flightError({start:'2027-04-18',end:terms.quoteEnd},period),/pricing tier/);

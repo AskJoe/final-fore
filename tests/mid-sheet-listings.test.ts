@@ -7,6 +7,7 @@ import type {ResearchSheet} from '../lib/broadcast/workbook';
 import {initial} from '../lib/domain/directory';
 import {broadcastOrderResearch} from '../lib/orders/sources';
 import {publishedSpotRate} from '../lib/orders/quote-check';
+import {heatMapDataset} from '../lib/orders/heat-map-dataset';
 import {sheetFields,tvSheetAudience} from '../app/campaign/region/negotiation-fields';
 import type {RankedSlot} from '../app/campaign/workbook/regions-data';
 
@@ -88,7 +89,7 @@ test('Denver requires the worksheet-linked time-only renewal and the approved so
  assert.equal(data.rate,approved.rate);
  assert.equal(render('epic3-denver',[offer,{...other,source:'other'}],[approved]).visible.length,2);
 });
-test('Lexington accepts verified cross-year WLEX and WTVQ rates only on overlapping campaign weeks',async()=>{
+test('Lexington keeps the submitted WLEX and WTVQ dates but schedules flat rates through May 30',async()=>{
  const marketId='epic3-hill-lexington-ky',market='Lexington, KY';
  const source={id:'file',name:'Availability.xlsx',market,marketId,rep:'Rep',firm:'Firm'};
  const rate={value:150,unit:'USD',locator:'Sheet1!B55',raw:'150'};
@@ -97,9 +98,12 @@ test('Lexington accepts verified cross-year WLEX and WTVQ rates only on overlapp
   cells:[station,'News',rate],avail:true,pricePeriods:[{start:'2026-12-28',through:i===3?'2027-02-30':i===4?'2027-03-07':'2027-03-28',rate}]}));
  const sheet:ResearchSheet={columns:['Station','Program','Spot rate'].map(label=>({label,width:80})),rows,
   sources:{source:{files:[source]}},totals:{values:15,files:1,submissions:1}};
- const read=(campaignId:string)=>broadcastOrderResearch(initial(),{marketId,year:2027,clientId:'epic3',
+ const read=(campaignId:string,full=true)=>broadcastOrderResearch(initial(),{marketId,year:2027,clientId:'epic3',
   workflow:'broadcast',sheet:'tv',campaignFlight:{...flight,campaignId}},
-  async(name,query)=>({view:workbookView(name,sheet,[],query),reviews:[]}));
+  async(name,query)=>({view:workbookView(name,sheet,[],query),reviews:[]}),undefined,true,full);
+ const cards=(tv:Awaited<ReturnType<typeof read>>)=>heatMapDataset(
+  {number:'',date:'',clientName:'Weed Man',vendor:'',rep:'',buyer:'',buyerEmail:'',billing:'',terms:'',...flight,notes:'',lines:[]},
+  {market,marketId,orderId:'draft',campaign:campaign.id,revision:1,year:2027,budget:0,sheets:{TV:tv,Radio:null}}).cards;
  const result=await read(campaign.id);
  const lines=result.rows.flatMap(r=>r.periods?.map(p=>p.line)??[]);
  assert.equal(lines.length,2);
@@ -108,12 +112,22 @@ test('Lexington accepts verified cross-year WLEX and WTVQ rates only on overlapp
   assert.equal(line.start,flight.start);
   assert.equal(line.end,'2027-03-28');
   assert.equal(line.source?.locator,rate.locator);
-  const data=render(marketId,[{...base,station:line.station,rate:line.rate,quoteStart:line.start,quoteEnd:line.end}]);
-  assert.equal(data.weeks.join(','),'0,1,2');
+  const offer=cards(result).find(c=>c.researchRowId===line.source?.researchRowId);
+  assert.equal(offer?.tieredQuote,false);
+  const data=render(marketId,[{...base,station:line.station,rate:line.rate,quoteStart:line.start,quoteEnd:line.end,tieredQuote:offer.tieredQuote}]);
+  assert.equal(data.weeks.join(','),'0,1,2,3,4,5,6,7,8,9,10,11');
   assert.match(data.action,/Add to order/);
   assert.equal(data.initial.join(','),'0,0');
  }
  assert.ok((await read('another')).rows.every(r=>!r.periods?.length));
+ const wlex=async()=>cards(await read(campaign.id,false)).filter(c=>c.researchRowId==='tv-0');
+ rows[0].pricePeriods.push({start:'2027-03-29',through:flight.end,rate:{...rate}});
+ assert.deepEqual((await wlex()).map(c=>c.tieredQuote),[false,false]);
+ rows[0].pricePeriods[1].rate.value=175;
+ const tiers=await wlex();
+ assert.deepEqual(tiers.map(c=>c.tieredQuote),[true,true]);
+ assert.equal(render(marketId,[{...base,tieredQuote:tiers[0].tieredQuote,quoteStart:tiers[0].quoteStart,
+  quoteEnd:tiers[0].quoteEnd}]).weeks.join(','),'0,1,2');
 });
 
 test('KTVB keeps a worksheet note or open counter alongside unedited alternative audiences',()=>{

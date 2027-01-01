@@ -146,7 +146,7 @@ export async function change(ctx:OrderRuntime,o:RegionalOrder,raw:unknown,flight
     check(matches.length===1,'Choose a unique verified rate and flight.');
     const q=matches[0];
     key=quoteKey(e.media,e.source,q.start,q.end);
-    const tieredQuote=q.source?.facts?.some(f=>f.label==='Selected period start');
+    const tieredQuote=!!pricePeriod(q.source?.facts);
     const booking=quoteScheduleWindow(flight,{quoteStart:q.start,quoteEnd:q.end,tieredQuote});
     check(e.flightEdit||e.scheduleStart===undefined||booking.start===e.scheduleStart&&booking.end===e.scheduleEnd,'Reload to review the campaign flight.');
     line={...q,id:crypto.randomUUID(),...booking,

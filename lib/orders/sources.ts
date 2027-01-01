@@ -1,4 +1,5 @@
 import { CHANNEL_CATALOG, MARKETS, TEMPLATE } from '../domain/catalogs';
+import {hasTieredRates} from './quote-flight';
 import { channelPlan } from '../domain/campaigns';
 import type { Directory } from '../domain/directory';
 import { InputError } from '../domain/types';
@@ -778,7 +779,7 @@ export function orderResearch(archive: OrderArchive | null, directory: Directory
 
 type RatePeriod = { start: string; through: string; rate: {value: number | null; locator: string;raw?:string;unit?:string}; cpm?: CellValue };
 // A verified Lexington TV rate can start in the preceding December. Keep
-// the original period in source facts, and allow only the overlapping weeks.
+// the overlap for quote identity. The booking window depends on the rates.
 function lexingtonPeriod(query:ResearchQuery,station:string,period:RatePeriod){
   const flight=query.campaignFlight;
   if(flight?.campaignId!=='d4d1cf68-9534-4573-aa04-038badd64625'||query.clientId!=='epic3'||
@@ -1012,6 +1013,7 @@ function broadcastResearchRows(view: ResearchPage, reviews: Awaited<ReturnType<W
         cpm:cents(reported??calculated),reportedCpm:cents(reported),calculatedCpm:cents(calculated),
         source:{...lineSource(quoteSource,query.year),researchRowId:row.id,facts} };
       if (row.pricePeriods?.length) {
+        const tiered=hasTieredRates(row.pricePeriods);
         periods = row.pricePeriods.flatMap(period => {
           const rate = cents(period.rate.value);
           if (rate === null || !/^\d{4}-\d{2}-\d{2}$/.test(period.start) ||
@@ -1028,6 +1030,7 @@ function broadcastResearchRows(view: ResearchPage, reviews: Awaited<ReturnType<W
               calculatedCpm:cents(calculateRadioCpm(period.rate.value,draft.audience??null)),
               source:{...lineSource(periodSource,query.year),researchRowId:row.id,facts:[...facts,
                 {label:'Quote rate unit',value:period.rate.unit??null},
+                {label:'Tiered pricing',value:tiered?'yes':'no'},
                 {label:'Selected period start',value:period.start},{label:'Selected period end',value:period.through},
                 ...researchFacts([{label:'Selected period rate'},{label:'Selected period reported CPM'}],[{...period.rate,unit:period.rate.unit??'USD',raw:period.rate.raw??String(period.rate.value)},period.cpm??null])]} } }];
         });

@@ -17,7 +17,7 @@ export function groupScheduleTiers(offers) {
 
 export function scheduleTier(offer, date, weekday, groups, saved) {
   if (saved) return offer;
-  if (offer.quoteStart <= date && date <= offer.quoteEnd && offer.days.includes(weekday)) return offer;
+  if ((offer.tieredQuote === false || offer.quoteStart <= date && date <= offer.quoteEnd) && offer.days.includes(weekday)) return offer;
   const matches = (groups.get(windowKey(offer)) ?? []).filter(tier =>
     tier.quoteStart <= date && date <= tier.quoteEnd && tier.days.includes(weekday));
   const first = matches[0];

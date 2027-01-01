@@ -13,6 +13,20 @@ const line=cleanOrderDocument({lines:[{id:'source',media:'TV',marketId,station:'
   {marketIds:[marketId],workflow:'broadcast'}).lines[0];
 const row={id:'quote',marketId,line} as ResearchRow;
 
+test('a dated flat quote extends to the order end while a second price protects the cutoff',()=>{
+  const add=(rates:number[])=>{
+    const quote={...line,end:'2027-02-07',source:{...line.source!,facts:[...line.source!.facts!,
+      {label:'Selected period start',value:line.start},{label:'Selected period end',value:'2027-02-07'},
+      {label:'All quoted periods',value:JSON.stringify(rates.map(value=>({rate:{value}})))}]}};
+    const research:ResearchRow={...row,line:null,periods:[{label:'February',line:quote,
+      source:{kind:'broadcast-research',id:'source',title:'Availability',locator:'B3'}}]};
+    return buildOrderChanges(order,{sheet:'tv',add:[{rowId:'quote',quantity:3}],remove:[]},[research],()=> 'new').lines[0];
+  };
+  assert.equal(add([120]).end,'2027-02-28');
+  assert.equal(add([120,120]).end,'2027-02-28');
+  assert.equal(add([120,150]).end,'2027-02-07');
+});
+
 test('a verified quote supplies price while a requested quantity replaces any source quantity',()=>{
   const result=buildOrderChanges(order,{sheet:'tv',add:[{rowId:'quote',quantity:3}],remove:[]},[row],()=> 'new-line');
   assert.equal(result.lines[0].id,'new-line');

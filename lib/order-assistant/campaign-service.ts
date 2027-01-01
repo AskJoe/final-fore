@@ -215,6 +215,7 @@ export class CampaignPlanner {
     const load = marketQuoteLoader(supabase, AbortSignal.timeout(20000));
     const research = (medium: keyof typeof media) => broadcastOrderResearch(directory, {
       workflow:'broadcast', sheet:media[medium], ...scope, page:1, q:'',
+      campaignFlight:market.flight?{...market.flight,campaignId:campaign.id}:undefined,
     },load,undefined,true,false);
     const [saved, library, history, priorPlacements, approved, tv, radio, agreedRates] = await Promise.all([
       order(), publishedLibrary(admin,scope.clientId),

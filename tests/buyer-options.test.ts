@@ -53,6 +53,7 @@ test('Denver offers 80 + 16 across ten weeks at unchanged cost without mutating 
 });
 test('a real pricing tier prevents the extension, fixed dates and live games stay protected',()=>{
   const limited=review({...radio,source:{kind:'broadcast',id:'z',label:'Tier',facts:[
+    {label:'All quoted periods',value:JSON.stringify([{rate:{value:100}},{rate:{value:125}}])},
     {label:'Selected period start',value:week},{label:'Selected period end',value:radio.end}]}});
   assert.match(limited.alternatives[0],/16 spots.*\$1,600.00/);
   assert.doesNotMatch(limited.alternatives[0],/2027-05-10/);

@@ -244,8 +244,9 @@ function editFlight(r,{preferred,period=null,session=new Map()}={}){
  if(r.fixed||r.status==='Excluded')return detail(r);
  const reference=pick(r);
  const quoteCanSave=!reference&&Boolean(r.quoteStart&&r.quoteEnd&&r.rate!=null);
- const start=reference?.original.start|| (quoteCanSave?r.quoteStart:data.campaign.start);
- const end=reference?.original.end|| (quoteCanSave?r.quoteEnd:data.campaign.end);
+ const constrained=quoteCanSave&&r.tieredQuote!==false;
+ const start=reference?.original.start|| (constrained?r.quoteStart:data.campaign.start);
+ const end=reference?.original.end|| (constrained?r.quoteEnd:data.campaign.end);
  const current=session.get(r)??{...draft(r)};
  session.set(r,current);
  const scheduleChanges=()=>[...session].flatMap(([offer,assignments])=>{

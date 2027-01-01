@@ -8,6 +8,7 @@ import {orderLineCharges} from '@/lib/orders/metrics';
 import {weeklyAssignmentCounts,type SpotAssignments} from '@/lib/orders/spot-assignments';
 import {placementLabel} from '@/lib/orders/placement-label';
 import {deliveryBasis} from './broadcast-delivery';
+import {pricePeriod} from './quote-flight';
 import {withBroadcastDelivery} from './metrics';
 import {savedRadioSplit} from '@/lib/orders/client-radio';
 import type {broadcastOrderResearch} from '@/lib/orders/sources';
@@ -150,7 +151,7 @@ export function heatMapDataset(doc:OrderDocument,options:DatasetOptions){
       ...(medium==='Radio'&&{submittedBasis:text(value('Coverage')),radioDisplayGenre:row.radioDisplayGenre,
         ...(grossImpressions&&weeklySpots&&{quotedImpressionsPerSpot:grossImpressions/weeklySpots})}),
       invalidQuoteDates:!!statedDates&&!(line?.start&&line.end),
-      tieredQuote:!!row.periods?.length,
+      tieredQuote:!!pricePeriod(line?.source?.facts),
       publishedRate:!!line,
       priorRate:prior?.rate??null,priorCpm:prior?.cpm??null,priorRateSource:prior?.source,
       slotId:identity?.id,priorRateId:matched?.id,priorImpressionsPerSpot:prior?.impressionsPerSpot,

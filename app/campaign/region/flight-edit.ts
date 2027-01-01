@@ -6,13 +6,7 @@ type Period={quoteStart?:string|null;quoteEnd?:string|null;tieredQuote?:boolean}
 const plus=(date:string,n:number)=>new Date(Date.parse(date)+n*86400000).toISOString().slice(0,10);
 const monday=(date:string)=>plus(date,-((new Date(date).getUTCDay()+6)%7));
 
-// The saved spot dates and the rep's availability are defaults, not rate periods.
-export function pricePeriod(facts?:readonly {label:string;value:unknown}[]):Period|undefined{
- const field=(name:string)=>facts?.find(f=>f.label==='Selected period '+name)?.value;
- const start=field('start'),end=field('end');
- if(start===undefined&&end===undefined)return;
- return {tieredQuote:true,quoteStart:String(start??''),quoteEnd:String(end??'')};
-}
+export {pricePeriod} from '../../../lib/orders/quote-flight';
 export function flightError(flight:Flight,period?:Period){
  const {start,end}=flight;
  if(!validOrderDate(start)||!validOrderDate(end)||start>end)return 'Enter a start date and an end date on or after it.';

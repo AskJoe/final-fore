@@ -2,6 +2,7 @@ import { check,object } from '../domain/types';
 import type { ResearchRow } from '../orders/sources';
 import { cleanOrderDocument,type OrderDetail,type OrderDocument,type OrderLine } from '../orders/store';
 import {recount} from '../orders/broadcast-delivery';
+import {pricePeriod} from '../orders/quote-flight';
 import { spreadsheetScheduleChanges } from '../orders/metrics';
 import { canonicalDigest } from './digest';
 import { sectionForSheet, type OrderChanges, type OrderSection } from './types';
@@ -80,6 +81,13 @@ export function buildOrderChanges(order:OrderDetail,raw:unknown,rows:ResearchRow
     if(typeof unit!=='string'||!/^USD(?:\s*(?:\/|per)\s*spot)?$/i.test(unit))line.rate=null;
     // Unknown effective dates never become an assumed purchase price.
     if(!line.start||!line.end)line.rate=null;
+    // Keep a rep's schedule as the default for quantity-only additions. An
+    // explicit week request or a flat period may use the whole order flight.
+    else if(!keepQuote && (weeklyEdit || row.periods?.length) && !pricePeriod(quote.source?.facts) &&
+      document.start && document.end && line.end>=order.year+'-01-01' && line.start<=order.year+'-12-31'){
+      line.start=document.start;
+      line.end=document.end;
+    }
     else {
       check((!document.end || line.start <= document.end) && (!document.start || line.end >= document.start),
         'This quote is outside the order flight.');

@@ -1,5 +1,6 @@
 'use server';
 import {requireMember} from '@/lib/access';
+import {pricePeriod,quoteScheduleWindow} from '@/lib/orders/quote-flight';
 import {checkBuyingPolicy,publishedBroadcastQuotes,publishedSpotRate,verifyChangedOrderInputs} from '@/lib/orders/quote-check';
 import {Service} from '@/lib/service';
 import {SupabaseStore} from '@/lib/store';
@@ -96,11 +97,11 @@ export async function saveBroadcastChange(campaign:string,market:string,revision
   const matches=quotes.filter(quote=>quote.start===change.start&&quote.end===change.end&&publishedSpotRate(quote)===change.rate);
   if(matches.length!==1)return 'The database has no unambiguous per-spot quote for this rate and flight.';
   const quote=matches[0];
+  const {start,end}=quoteScheduleWindow({start:order.document.start||quote.start,end:order.document.end||quote.end},
+    {quoteStart:quote.start,quoteEnd:quote.end,tieredQuote:!!pricePeriod(quote.source?.facts)});
   if(order.document.lines.some(item=>item.source?.researchRowId===quote.source?.researchRowId&&
-     item.media===quote.media&&item.start<=quote.end&&item.end>=quote.start))
+     item.media===quote.media&&item.start<=end&&item.end>=start))
    return 'This quote period is already on the order. Edit its schedule there.';
-  const start=order.document.start>quote.start?order.document.start:quote.start;
-  const end=order.document.end&&order.document.end<quote.end?order.document.end:quote.end;
   if(start>end||change.spots.pending||!assignmentCount(change.spots))
    return 'Choose spots within the saved order and quote flight.';
   line={...quote,id:crypto.randomUUID(),start,end,amount:null,quantity:null,...recount(quote,null)};
