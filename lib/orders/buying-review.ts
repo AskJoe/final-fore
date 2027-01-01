@@ -4,6 +4,7 @@ import {airingReview} from './airing-review';
 import {orderLineCharges,withBroadcastDelivery} from './metrics';
 import {weeklyAssignmentCounts} from './spot-assignments';
 import {clientBroadcast} from './client-broadcast';
+import {withRadioGenre} from './radio-display';
 import {isLiveEvent} from './live-event';
 import {broadcastCallsign} from './broadcast-radio-evidence';
 
@@ -37,7 +38,7 @@ export function buyingReview(doc:Buy,scope:Scope,settings?:ClientSettings,budget
     const station=call(l.station);
     stations.set(station,(stations.get(station)??0)+(l.quantity??0));
     const event=isLiveEvent(l.program);
-    const schedule=clientBroadcast(l,doc);
+    const schedule=clientBroadcast(withRadioGenre(l),doc);
     const assigned=l.spotAssignments?weeklyAssignmentCounts(l.spotAssignments):null;
     const active=assigned?Object.values(assigned).filter(n=>n>0).length:
       l.workbook?.weekly?.trim().match(/^\d+(?:\s+\d+)*$/)?l.workbook.weekly.trim().split(/\s+/).filter(n=>+n>0).length:l.weeks??null;

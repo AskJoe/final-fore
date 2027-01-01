@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {buyingReview} from '../lib/orders/buying-review';
 import {placement} from '../app/campaign/region/data';
 import {withRadioGenre} from '../lib/orders/radio-display';
 import {clientBroadcast} from '../lib/orders/client-broadcast';
@@ -63,4 +64,13 @@ test('keep explicit, embedded and unknown formats, and never borrow a genre from
   tv.media='TV';
   for(const l of [explicit,other,tv,radio('KOA-AM Local talk'),radio('KALC-FM Modern Adult Contemporary'),
       radio('KKSE-FM Sports'),radio('KOA-FM')])assert.equal(withRadioGenre(l),l);
+});
+
+test('buyer review uses the same reviewed source formats as the client PDF without changing the order',()=>{
+  const line=radio('KRFX-FM'),original=structuredClone(line);
+  const scope={clientId:'epic3',year:2027,marketId:line.marketId};
+  const review=(l:OrderLine)=>buyingReview({start:l.start,end:l.end,lines:[l]},scope).notes.join();
+  assert.doesNotMatch(review(line),/has no station format/);
+  assert.match(review({...line,source:undefined}),/has no station format/);
+  assert.deepEqual(line,original);
 });
