@@ -32,7 +32,7 @@ function captureOrder(m){
  });
  return {lines,removed:pool(m).filter(r=>r.lineId&&!line(r).on).map(r=>r.lineId),header:m.changes};
 }
-function editHeader(m,official=false){
+function editHeader(m,official=false,review){
  const fields={base:'Order number',version:'Version'};
  if(!official)Object.assign(fields,{date:'Order date',buyer:'Buyer',buyerEmail:'Buyer email',billing:'Billing contact',terms:'Terms'});
  const current=scheduleLink.numberParts(orderNumber(m));
@@ -43,6 +43,7 @@ function editHeader(m,official=false){
  const types={version:'number',date:'date',buyerEmail:'email'};
  const title=official?'Finalize & Download':'Order details';
  dialog(title+' · '+m.title,'<form id="orderDetails">'+
+  (review?buyerReport(review):'')+
   (problems.length?'<div class="orderWarnings"><strong>Resolve before finalizing</strong><ul>'+problems.map(p=>'<li>'+esc(p)+'</li>').join('')+'</ul></div>':'')+
   Object.entries(fields).map(([key,label])=>
   '<label>'+label+'<input name="'+key+'" type="'+(types[key]||'text')+'" value="'+esc(header[key]??'')+'" '+
@@ -269,7 +270,7 @@ function orderControls(m){
    (locked?action('edit','Edit',false,'btn'):'')+action('details','Order details')+
    action('save','Save',locked,'btn')+
    (locked&&!m.sent?action('sent','Mark sent',false,'btn'):'')+
-   action('pdf','Preview',false,'btn')+action('official','Finalize &amp; Download',dirty,'primary')+
+   action('review',locked?'Review &amp; approval':'Review order',dirty,'btn')+action('pdf','Preview',false,'btn')+action('official','Finalize &amp; Download',dirty,'primary')+
    (m.issues.length?action('history',historyLabel):'')+'</div>';
  bar.onclick=e=>{
   const key=e.target.closest('[data-order-action]')?.dataset.orderAction;
@@ -288,7 +289,8 @@ function orderControls(m){
    };
    return;
   }
-  if(key==='details'||key==='official')return editHeader(m,key==='official');
+  if(key==='review'||key==='official')return void reviewOrderFile(m,key);
+  if(key==='details')return editHeader(m);
   if(key==='history'){
    dialog(historyLabel+' · '+m.title,m.issues.slice().sort((a,b)=>b.version-a.version).map((item,index)=>'<div class="bar"><div><b>'+esc(item.number)+'</b> '+(index===0?'Latest':'Archived')+'<br><small>'+new Date(item.at).toLocaleString('en-US')+'</small></div><button data-version="'+item.version+'">Download PDF</button></div>').join(''));
    for(const button of modal.querySelectorAll('[data-version]'))button.onclick=()=>performOrder(m,'pdf',m.issues.find(i=>i.version===Number(button.dataset.version)));
@@ -421,4 +423,84 @@ async function performOrder(m,action,issue,send){
   }
   if(feedback)message(feedback);
  }
+}
+
+// Check the exact saved revision. Internal buyer notes never enter the client template.
+function buyerReport(report){
+ const {totals,errors,notes,intelligence,packages,programs}=report;
+ const list=(heading,rows)=>rows.length?'<h3>'+heading+'</h3><ul>'+rows.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'';
+ return '<div class="buyerReport"><b>Media '+money(totals.media)+' · Fees '+money(totals.fee)+' · Total '+money(totals.due)+
+  (totals.budget!=null?' · Available '+money(totals.budget):'')+'</b>'+
+  list('Resolve before finalizing',errors)+list('Buyer review',notes)+
+  list('Station groups',packages.map(p=>p.group+' · '+p.stations.join(', ')+' · '+money(p.spend)+' scheduled'+
+   (p.prior!=null?' · '+money(p.prior)+' prior year':'')+(p.minimum!=null?' · '+money(p.minimum)+' minimum':' · No confirmed minimum')+
+   ' · '+p.detail+' ('+p.source+')'))+
+  list('Client buying intelligence',intelligence.map(n=>n.station+' · '+n.kind+' · '+n.detail+' ('+n.source+', '+n.recorded+')'))+
+  (programs.length?'<details><summary>Broadcast weeks, spots and CPM</summary>'+list('By program',programs.map(p=>
+   p.station+' · '+p.program+' · '+(p.active??'Unknown')+' active weeks · '+(p.spots??'Unknown')+' spots · '+money(p.cpm)+' CPM'+
+   (p.assigned?' · '+Object.entries(p.assigned).sort().map(([week,n])=>week.slice(5)+' × '+n).join(', '):'')))+'</details>':'')+
+  (!errors.length?'<p>No blocking issues found. Confirm inventory with the station.</p>':'')+'</div>';
+}
+async function reviewOrderFile(m,mode){
+ if(orderWorking||orderDirty(m)||saveJobs.has(scheduleKey(m)))return message('Save the order before review.');
+ const revision=m.revision,issueId=m.issueId;
+ const reviewUrl='/campaign/region?'+new URLSearchParams({campaignId:boot.id,buyingReview:1,market:m.id,id:m.orderId,revision});
+ const pdfUrl=(view,issueId)=>'/api/orders?'+new URLSearchParams({view,id:m.orderId,issueId});
+ const current=()=>m.revision===revision&&m.issueId===issueId&&!orderDirty(m)&&!saveJobs.has(scheduleKey(m));
+ dialog('Order review · '+m.title,'<p id="checkingOrder" role="status">Checking the saved order…</p>',true);
+ const pending=$('#checkingOrder');
+ try{
+  const [review,receipt]=await Promise.all([sendRequest(reviewUrl),m.issues.length?sendRequest(pdfUrl('approval','')):null]);
+  if(!pending.isConnected||!modal.open)return;
+  if(!current())throw Error('The order changed. Reopen the review.');
+  const approved=receipt?.approved;
+  const same=approved&&approved.issueId===issueId;
+  if(mode==='official'&&!review.errors.length){
+   modal.close();return editHeader(m,true,review);
+  }
+  pending.outerHTML=buyerReport(review)+(approved?'<div class="bar"><p><b>'+esc(approved.number)+'</b> · Approved '+esc(new Date(approved.at).toLocaleString())+
+   (same?'':' · Earlier revision')+'</p><button class="primary" id="approvedDownload">Download approved PDF</button></div>':'')+
+   (issueId&&!same?'<button class="primary" id="openForApproval">Review issued PDF for approval</button>':'')+
+   '<p id="reviewMessage" role="status"></p>';
+  const status=$('#reviewMessage');
+  if(approved)$('#approvedDownload').onclick=async()=>{
+   try{downloadOrderFile(await sendRequest(pdfUrl('approved-pdf',approved.issueId)),approved.number)}
+   catch(error){status.textContent=error.message}
+  };
+  if(issueId&&!same)$('#openForApproval').onclick=async e=>{
+   const button=e.currentTarget;
+   button.disabled=true;
+   try{
+    const file=await sendRequest(pdfUrl('issued-pdf',issueId));
+    if(!(file instanceof Blob)||file.type!=='application/pdf')throw Error('The issued PDF is unavailable.');
+    const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+    const sha256=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
+    if(!button.isConnected||!modal.open)return;
+    const url=URL.createObjectURL(file);
+    modal.addEventListener('close',()=>URL.revokeObjectURL(url),{once:true});
+    button.outerHTML='<p>Review the issued file below. Approval preserves this exact copy, even if the preview later changes.</p>'+
+      '<iframe title="Issued client order" class="issuedReview" src="'+url+'"></iframe>'+
+      '<div class="bar"><a target="_blank" rel="noopener" href="'+url+'">Open issued PDF</a>'+
+      '<button class="primary" id="approveExact" '+(review.errors.length?'disabled':'')+'>Approve this PDF</button></div>';
+    $('#approveExact').onclick=async event=>{
+     const confirm=event.currentTarget;
+     if(!current())return void(status.textContent='The order changed. Reopen the review.');
+     confirm.disabled=true;
+     try{
+      const result=await orderCommand(m,'approvePdf',{issueId,sha256});
+      if(result.approved?.sha256!==sha256||result.approved.issueId!==issueId)throw Error('Approval could not be confirmed.');
+      if(!confirm.isConnected)return;
+      confirm.textContent='Download approved PDF';
+      confirm.onclick=async()=>{
+       try{downloadOrderFile(await sendRequest(pdfUrl('approved-pdf',issueId)),result.approved.number)}
+       catch(error){status.textContent=error.message}
+      };
+      status.textContent=result.approved.number+' approved. No email was sent.';
+     }catch(error){status.textContent=error.message}
+     finally{confirm.disabled=false}
+    };
+    $('#approveExact').scrollIntoView({block:'nearest'});
+   }catch(error){status.textContent=error.message;button.disabled=false}
+  };
+ }catch(error){pending.textContent=error.message}
 }

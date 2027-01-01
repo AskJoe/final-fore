@@ -18,24 +18,54 @@ const options={enabled:true,sarahScheduling:true,flags:{},radioBudget:null,radio
   radioStrategy:'standard',minRadioMinutes:120,minRadioSpots:6} as const;
 
 test('Frankie applies Krista’s weekday caps in the live scheduling mode by offer',()=>{
-  const midday={...quote,id:'midday',slot:'M-F 10a-3p',start:600,end:900};
+  const midday={...quote,station:'WMMM-FM',id:'midday',slot:'M-F 10a-3p',start:600,end:900};
   const leaders=planMix([quote,midday],flight,{
     ...options,radioDayparts:{morning:{pattern:'dominant',strategy:'standard'},midday:{pattern:'dominant',strategy:'standard'}},
   });
   const byOffer=Object.fromEntries(leaders.recommendations.map(({spotId,days,perDay,total})=>[spotId,[days,perDay,total]]));
-  assert.deepEqual(byOffer,{morning:[weekdays,2,10],midday:[weekdays,3,15]});
+  assert.deepEqual(byOffer,{morning:[weekdays,2,10],midday:[weekdays,2,10]});
 });
 
 test('the fragmented and presence patterns allow Krista’s four- and five-spot exceptions',()=>{
   const secondary={...quote,id:'second',station:'WKRK-FM',cpm:500};
   const mix=planMix([quote,secondary],flight,{...options,radioPattern:'fragmented'});
   assert.deepEqual(mix.recommendations.map(({days,perDay,total})=>[days,perDay,total]),[
-    [[0,2,4],2,6],[[1,3],2,4],
+    [[0,2,4],2,6],[[0,1,3,4],1,4],
   ]);
   assert.equal(planMix([quote],flight,{...options,radioStrategy:'presence'}).recommendations[0].total,5);
   assert.equal(planMix([quote],flight,{...options,radioPattern:'dominant',radioBudget:16000}).recommendations[0].total,5);
   const split={...quote,slot:'M-F 6a-7a / 9a-10a'};
   assert.equal(planMix([split],flight,{...options,radioPattern:'dominant'}).recommendations[0].action,'Review');
+});
+
+test('the planner prices only supported patterns within the exact flight, budget and quote',()=>{
+  const dominant={...options,radioPattern:'dominant' as const,minRadioSpots:0};
+  for(const [n,perDay,days] of [[4,1,[0,1,3,4]],[5,1,weekdays],[6,2,[0,2,4]],[8,2,[0,1,3,4]],[10,2,weekdays]] as const){
+    const [rotation]=planMix([{...quote,quotedSpotsPerWeek:n}],flight,dominant).recommendations;
+    assert.deepEqual([rotation.total,rotation.perDay,rotation.days],[n,perDay,days]);
+    assert.equal(planMix([quote],flight,{...dominant,radioBudget:n*3200}).radioCost,n*3200);
+  }
+  assert.equal(planMix([{...quote,approved:false}],flight,dominant).recommendations[0].action,'Verify');
+  assert.equal(planMix([{...quote,priceConflict:true}],flight,dominant).recommendations[0].action,'Review');
+  assert.equal(planMix([{...quote,savedSevenMWF:true}],flight,dominant).recommendations[0].action,'Keep');
+  const game={...quote,program:'Colorado Rockies Games',buyerNotes:['Weed Man reports leads.']};
+  const [event]=planMix([game],flight,dominant).recommendations;
+  assert.equal(event.perDay,undefined);
+  assert.match(event.reason,/confirmed game.*reports leads/);
+});
+
+test('a higher-audience TV extension uses whole spots at equal spend, subject to availability',()=>{
+  const period={start:'2027-03-08',end:'2027-04-04'};
+  const tv={...quote,medium:'TV' as const,quoteEnd:period.end,days:[5],program:'News',rate:20000,
+    station:'KABC',audience:10000,cpm:2000,priorCpm:2000,tvCoverage:{activeWeeks:1,eligibleWeeks:4,openWeeks:['2027-03-15','2027-03-22','2027-03-29']}};
+  const weaker={...tv,id:'other',station:'KXYZ',audience:7000,rate:10000,cpm:1429,savedSpots:4};
+  const result=planMix([weaker,tv],period,options);
+  assert.match(result.recommendations[0].reason,/historical price/);
+  const [trade]=result.tvTrades;
+  assert.deepEqual([trade.cost,trade.removed,trade.added,trade.activeWeeksAfter,trade.impressionsDelta],[40000,4,2,3,-8000]);
+  assert.equal(planMix([{...weaker,savedSpots:1},tv],period,options).tvTrades.length,0);
+  assert.equal(planMix([weaker,{...tv,approved:false}],period,options).tvTrades.length,0);
+  assert.match(planMix([{...weaker,oneOffStation:true,savedSpots:1}],period,options).recommendations[0].reason,/single spot/);
 });
 
 test('a quote’s recovered News/Talk format drives its rank and negotiations flag',()=>{

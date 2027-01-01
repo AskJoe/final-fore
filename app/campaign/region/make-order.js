@@ -107,7 +107,9 @@ function mountOrder(m){
   const rows=[...sheet.querySelectorAll('table.buy tbody tr:not(.subtotal,.broadcastComment)')];
   if(rows.length!==printed.length)throw new Error('Workbook placement count changed');
   rows.forEach((row,i)=>{
-   const l=printed[i],r=byId.get(l.id),cells=row.cells;
+   // A grouped TV row keeps the original placement index for edits and removal.
+   const l=row.dataset.sourceIndex==null?printed[i]:orderLines.filter(x=>x.media==='TV')[Number(row.dataset.sourceIndex)];
+   const r=byId.get(l.id),cells=row.cells;
    row.dataset.lineId=l.id;
    function editable(index,key,title){
     const cell=cells[index],button=document.createElement('button');

@@ -28,6 +28,7 @@ test('client TV previews and PDFs group interleaved stations without reordering 
     const html=orderPdfMarkup(doc,'',{},draft,true);
     assert.equal(html.match(/>KYTV-NBC</g)?.length,1);
     assert.equal(html.match(/>KOLR-CBS</g)?.length,1);
+    assert.deepEqual(Array.from(html.matchAll(/data-source-index="(\d+)"/g),m=>lines[Number(m[1])].id),['evening','sunday']);
     assert.match(html,/>KYTV-NBC<.*?\$225\.00.*?\$345\.00.*?>KOLR-CBS<.*?\$125\.00.*?TV TOTAL.*?\$695\.00/s);
     assert.deepEqual(doc,before);
   }

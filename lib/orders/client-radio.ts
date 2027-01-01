@@ -97,16 +97,18 @@ export function midRadioRotation(line:Line,year:number,days:number[],shortDays:s
   if(!split?.balanced||split.groups.length||balancedRotation(line)?.balanced?.join()!==split.balanced.join())return;
   const weekdayOffer=split.weekdayOffer||orderTime('',line.program).days.join()==='0,1,2,3,4';
   const rotations=new Map<number,string>();
+  const daysByWeekCount=new Map<number,number[]>();
   const runDays=new Set<number>();
   for(const n of split.balanced){
     const pattern=midDays.get(n);
     if(!pattern||(!weekdayOffer&&pattern.some(d=>!days.includes(d))))return;
     if(n>pattern.length&&start!=null&&end!=null&&end-start<=60)return;
     pattern.forEach(d=>runDays.add(d));
+    daysByWeekCount.set(n,[...pattern]);
     rotations.set(n,n/pattern.length+'/day '+pattern.map(d=>shortDays[d]).join('/'));
   }
   const run=runDays.size===5?'M-F':[...runDays].sort().map(d=>shortDays[d]).join('/');
-  return {rotations,run};
+  return {rotations,run,daysByWeekCount};
 }
 
 function dailyRange(count:number,days:number[],shortDays:string[]){

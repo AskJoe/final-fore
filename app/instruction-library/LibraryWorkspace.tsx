@@ -6,7 +6,7 @@ import {emptyClientSettings,emptyInstruction,type ClientSettings,type Instructio
 import ClientFields from './ClientFields';
 
 type Content=Instruction|ClientSettings;
-type Client={id:string;name:string};
+type Client={id:string;name:string;markets:{id:string;name:string}[]};
 type Index={canEdit:boolean;records:RecordSummary[];clients:Client[]};
 type Detail={canEdit:boolean;record:LibraryRecord<Content>|null};
 const endpoint='/api/instruction-library';
@@ -179,7 +179,7 @@ export default function LibraryWorkspace({initialClient}:{initialClient?:string}
         </div>
         {loading?<p role="status">Loading library record…</p>:content?
           <form onSubmit={(event:FormEvent)=>{event.preventDefault();void mutate('save');}}>
-            {isClient&&'extraFields' in content?<ClientFields value={content} onChange={update} readOnly={readOnly}/>:
+            {isClient&&'extraFields' in content?<ClientFields markets={client?.markets??[]} value={content} onChange={update} readOnly={readOnly}/>:
               'title' in content?<><div className="il-fields">
                 <label>Title<input required maxLength={120} readOnly={readOnly} value={content.title} onChange={e=>update({...content,title:e.target.value})}/></label>
                 <label>Record type<select disabled={readOnly} value={content.type} onChange={e=>update({...content,type:e.target.value as Instruction['type']})}>
@@ -203,7 +203,7 @@ export default function LibraryWorkspace({initialClient}:{initialClient?:string}
         {preview&&<section className="il-preview il-panel" aria-label={preview.title}>
           <div className="il-heading"><h3>{preview.title}</h3><button type="button" className="il-link" onClick={()=>setPreview(null)}>Close preview</button></div>
           {'title' in preview.content?<><strong>{preview.content.title}</strong><p className="il-instruction-text">{preview.content.body}</p></>:
-            <ClientFields value={preview.content} onChange={()=>{}} readOnly/>}
+            <ClientFields markets={client?.markets??[]} value={preview.content} onChange={()=>{}} readOnly/>}
         </section>}
         {!!record?.history.length&&<details className="il-history">
           <summary>Version history</summary>

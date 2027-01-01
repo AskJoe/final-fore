@@ -39,6 +39,7 @@ export type MarketProposal = {
   id:string;contextId:string;orderId:string;userId:string;stamp:RevisionStamp;changes:OrderChanges;
   before:OrderDocument;after:OrderDocument;hash:string;status:'pending'|'applied';operationId:string;
   resultRevision?:number;createdAt:string;
+  buyingReview?:ReturnType<typeof import('../orders/buying-review').buyingReview>;
   undoOf?:string;
 };
 

@@ -1,3 +1,5 @@
+import {approvedPdf, recordPdfApproval, reviewTarget, verifyIssuedFile} from '@/lib/orders/approved-pdf';
+import {assertBuyingReview} from '@/lib/orders/review-runtime';
 import {loadBuyingPolicy} from '@/lib/orders/order-policy';
 import { createHash } from 'node:crypto';
 import type {BroadcastEvidence} from '@/lib/orders/broadcast-comparison';
@@ -117,6 +119,12 @@ export async function GET(request: Request) {
     const params = new URL(request.url).searchParams;
     const get = (key: string) => params.get(key) ?? '';
     const view = get('view') || (get('id') ? 'order' : 'workspace');
+    if (view === 'approval') {
+      const id=get('id');
+      requireId(id);
+      return json({approved:await approvedPdf(ctx.admin,id)});
+    }
+    if (view === 'approved-pdf') return await serveIssuedPdf(ctx,{id:get('id'),issueId:get('issueId')},false,true);
     if (view === 'issued-pdf') return await serveIssuedPdf(ctx, {id: get('id'), issueId: get('issueId')});
     if (view === 'saved-pdf') {
       const id=get('id'),revision=Number(get('revision'));
@@ -259,6 +267,7 @@ async function issuePdf(ctx: OrderContext, input: Data, regional: boolean) {
   // The PDF date belongs to the archived version. Leave the order's saved fields intact.
   const printable=clientOrder&&!document.date?{...document,date:today()}:document;
   validateOrderForIssue(printable, clientOrder);
+  if(clientOrder)await assertBuyingReview(ctx,draft);
   if (input.newVersionFrom) {
     check(clientOrder && previous && previous.id===input.newVersionFrom,'Reopen the current order to create a new version.');
   }
@@ -297,7 +306,22 @@ async function issuePdf(ctx: OrderContext, input: Data, regional: boolean) {
   })));
 }
 
-async function serveIssuedPdf(ctx: OrderContext, input: Data, download = false) {
+async function approveIssuedPdf(ctx:OrderContext,input:Data) {
+  requireId(input.id);
+  requireId(input.issueId);
+  requireId(input.operationId);
+  check(Number.isSafeInteger(input.expectedRevision)&&typeof input.sha256==='string'&&/^[a-f0-9]{64}$/.test(input.sha256),
+    'Review the issued PDF before approving.');
+  const order=await ctx.orders.readRegionalOrder(input.id);
+  if(!order)throw new AccessError('Order not found.',404);
+  const issue=reviewTarget(order,{issueId:input.issueId,expectedRevision:input.expectedRevision,sha256:input.sha256});
+  if(!issue.storageKey)throw new StorageError('The issued PDF is unavailable. Try again.');
+  verifyIssuedFile(issue,await pdfBytes(ctx,issue.storageKey));
+  await assertBuyingReview(ctx,order);
+  return json({approved:await recordPdfApproval(ctx,order.id,issue)});
+}
+
+async function serveIssuedPdf(ctx: OrderContext, input: Data, download = false, requireApproval = false) {
   requireId(input.id);
   requireId(input.issueId);
   const order = await ctx.orders.readRegionalOrder(input.id);
@@ -305,11 +329,11 @@ async function serveIssuedPdf(ctx: OrderContext, input: Data, download = false) 
   if (!order || !issue) throw new AccessError('Issued order not found.',404);
   if (!issue.storageKey) throw new StorageError('The issued PDF is unavailable. Try again.');
   const bytes = await pdfBytes(ctx,issue.storageKey);
-  if (bytes.byteLength !== issue.bytes || hash(bytes) !== issue.sha256) throw new StorageError('The issued PDF failed its integrity check.');
+  verifyIssuedFile(issue,bytes,requireApproval?await approvedPdf(ctx.admin,order.id,issue.id):undefined);
   if (download) await ctx.orders.regionalCommand(ctx.user.id,'recordDownload',{id:order.id,issueId:issue.id,operationId:input.operationId});
   const name = (issue.number || 'Media-Order').replace(/[^a-z0-9._-]+/gi,'-').slice(0,100);
   return new Response(bytes.buffer as ArrayBuffer,{headers:{...privateHeaders,'Content-Type':'application/pdf',
-    'Content-Disposition':(download ? 'attachment' : 'inline') + '; filename="' +
+    'Content-Disposition':(download || requireApproval ? 'attachment' : 'inline') + '; filename="' +
       (isMarketOrder(order)?clientPdfFilename(name):name+'-v'+issue.revision+'.pdf')+'"'}});
 }
 
@@ -359,6 +383,8 @@ export async function POST(request: Request) {
         clientId: params.get('clientId') ?? '', marketId: params.get('marketId') ?? '', year: yearNumber(params.get('year')),
       }, filters);
     }
+    if (params.get('view')==='regional' && object(input) && input.action==='approvePdf')
+      return await approveIssuedPdf(ctx,input);
     check(object(input) && commands.has(input.action),'Unknown Orders action.');
     requireId(input.operationId);
     const action = input.action;

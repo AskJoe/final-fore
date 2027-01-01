@@ -12,6 +12,18 @@ const extraField = z.discriminatedUnion('type', [
   z.strictObject({ ...fieldBase, type: z.literal('choice'), value: option.nullable(), choices: z.array(z.string().trim().max(120)).max(20).transform(choices=>choices.filter(Boolean)).pipe(z.array(option).min(1)) }),
 ]);
 const unique = (values: string[]) => new Set(values).size === values.length;
+const market=z.string().trim().min(1).max(160);
+const season=z.number().int().min(2000).max(2100);
+const dollars=z.number().int().nonnegative().max(100000000000).nullable();
+const intelligence=z.strictObject({
+  marketId:market, station:label, kind:z.enum(['history','preference','exception','review']),
+  detail:z.string().trim().min(1).max(600), source:label, recorded:z.iso.date(), year:season.nullable(),
+});
+const groupTerms=z.strictObject({
+  marketId:market, group:label, stations:z.string().trim().max(300).regex(/^[a-z0-9-]+(?:[ ,]+[a-z0-9-]+)*$/i,'Enter call signs separated by commas.'),
+  year:season, medium:z.enum(['TV','Radio']), prior:dollars, minimum:dollars,
+  source:label, detail:z.string().trim().max(600),
+});
 export const clientSettingsSchema = z.strictObject({
   audience: z.string().trim().max(250),
   ratingProvider: z.string().trim().max(250),
@@ -22,6 +34,8 @@ export const clientSettingsSchema = z.strictObject({
   buyingPreferences: z.string().trim().max(4000),
   approvalNotes: z.string().trim().max(4000),
   broadcastPlanning: z.boolean().optional(),
+  intelligence:z.array(intelligence).max(120).optional(),
+  packages:z.array(groupTerms).max(60).optional(),
   extraFields: z.array(extraField).max(25),
 }).superRefine(({extraFields}, ctx) => {
   if (!unique(extraFields.map(field => field.id)) || !unique(extraFields.map(field => field.label.toLowerCase()))) {

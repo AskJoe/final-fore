@@ -1,3 +1,4 @@
+import {reviewSavedBuy} from '@/lib/orders/review-runtime';
 import {AccessError} from '@/lib/access';
 import {loginPath} from '@/lib/login-errors';
 import {orderRuntime} from '@/lib/orders/runtime';
@@ -28,8 +29,18 @@ export async function GET(request:Request){
   const query=new URL(request.url).searchParams;
   const feeReview=query.get('feeReview')==='1';
   const bundle=query.get('bundle');
-  const scheduling=bundle?bundle!=='offers':query.get('schedule')==='1';
+  const review=query.get('buyingReview')==='1';
+  const scheduling=review||(bundle?bundle!=='offers':query.get('schedule')==='1');
   const ctx=await orderRuntime(),c=await campaign(ctx,query.get('campaignId'),scheduling||feeReview);
+  if(review){
+   const market=marketFor(c,query.get('market')??'');
+   const order=await readMarket(ctx,c,market.id);
+   check(order.id===query.get('id')&&order.revision===Number(query.get('revision')),'The order changed. Refresh before reviewing.');
+   const report=await reviewSavedBuy(ctx,order,market.available);
+   if(order.currentIssue&&report.totals.fee&&/^ffm-media-order-v(?:[1-9]|1\d)$/.test(order.currentIssue.templateVersion))
+    report.notes.unshift('This older issued PDF may include fees in MEDIA. Compare the exact file with the reviewed copy before approving.');
+   return json(report);
+  }
   if(feeReview)return json(await reviewBudgetFees(ctx,c));
   if(bundle)return json(await loadMarkets(ctx,c,query,request.signal));
   const id=query.get('market');
@@ -54,7 +65,7 @@ export async function GET(request:Request){
   const nonce=crypto.randomUUID();
   const html=template.replace('<script>','<script nonce="'+nonce+'">').replace('/*BOOT*/null',()=>boot);
   return new Response(html,{headers:{...privateHeaders,'Content-Type':'text/html; charset=utf-8',
-   'Content-Security-Policy':"default-src 'self'; script-src 'nonce-"+nonce+"'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'"}});
+   'Content-Security-Policy':"default-src 'self'; script-src 'nonce-"+nonce+"'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'"}});
  }catch(e){
   if(e instanceof AccessError&&e.status===401&&request.headers.get('accept')?.includes('text/html'))
    return new Response(null,{status:303,headers:{...privateHeaders,Location:loginPath(e)}});

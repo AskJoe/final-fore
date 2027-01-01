@@ -15,7 +15,7 @@ const count=(n:number|null)=>n==null?'TBD':n.toLocaleString('en-US');
 const date=(s:string)=>esc(s.replace(/^\d\d(\d\d)-(\d\d)-(\d\d)$/,'$2/$3/$1'));
 const sum=(a:Line[],k:'media'|'fee'|'due'='due')=>a.reduce((n,l)=>n+(orderLineCharges(l)[k]??0),0);
 const imp=(a:Line[])=>count(a.reduce((n,l)=>n+(l.impressions??0),0))+(a.some(l=>l.impressions==null)?' + TBD':'');
-const row=(a:(number|string)[],cls='')=>'<tr class="'+cls+'">'+a.map(x=>'<td>'+x+'</td>').join('')+'</tr>';
+const row=(a:(number|string)[],cls='',origin?:number)=>'<tr class="'+cls+'"'+(origin==null?'':' data-source-index="'+origin+'"')+'>'+a.map(x=>'<td>'+x+'</td>').join('')+'</tr>';
 // Keep a single editable placement and a single set of totals for a TV package.
 // Match the approved rate order by time slot, retaining the saved client titles.
 function packageShows(line:Line,doc:PrintOrder,rates:ReturnType<typeof programRates>){
@@ -133,9 +133,9 @@ export function topcoPrint(doc:PrintOrder,logo:string,market:string,draft:boolea
   const isTV=lines===tv,kind=isTV?'TV':'Radio';
   html+='<h2 data-media="'+kind+'">Broadcast '+kind+'</h2><h3>Gross</h3>';
   const widths=[10.6,19.6,6.8,4.6,6.8,4,13.6,4.4,6.2,5.1,9.5,8.8];
-  const placements=lines.map(l=>{
+  const placements=lines.map((l,origin)=>{
    const item=clientBroadcast(l,doc);
-   return {l,item,stationKey:JSON.stringify([l.marketId,item.station,isTV?'':item.genre])};
+   return {l,item,origin,stationKey:JSON.stringify([l.marketId,item.station,isTV?'':item.genre])};
   });
   // Later additions can be interleaved. Keep first appearance and program order within each station.
   if(isTV){
@@ -144,7 +144,7 @@ export function topcoPrint(doc:PrintOrder,logo:string,market:string,draft:boolea
    placements.sort((a,b)=>stationOrder.get(a.stationKey)!-stationOrder.get(b.stationKey)!);
   }
   let previousStation='';
-  html+=table(widths,[isTV?'Station':'Station/genre','Program / time',':30 rate','Run<br>days','Spots<br>/ wk','Sched.<br>wks','Start / end','Total<br>spots','CPM','Aud.<br>(000s)','Total $','TOTAL IMPs'],placements.map(({l,item,stationKey})=>{
+  html+=table(widths,[isTV?'Station':'Station/genre','Program / time',':30 rate','Run<br>days','Spots<br>/ wk','Sched.<br>wks','Start / end','Total<br>spots','CPM','Aud.<br>(000s)','Total $','TOTAL IMPs'],placements.map(({l,item,stationKey,origin},printedIndex)=>{
    const repeat=stationKey===previousStation;
    previousStation=stationKey;
    const programs=l.rate==null?programRates(l.workbook?.approved?.schedule,l.quantity,sum([l])):[];
@@ -165,7 +165,7 @@ export function topcoPrint(doc:PrintOrder,logo:string,market:string,draft:boolea
     split?rates.map(([q,p])=>q+' × '+money(p*100)).join('<br>'):spotPrice,shows.length?stack(shows.map(s=>esc(s.run))):esc(item.run),
     split?1:item.frequency,item.weeks!==''?item.weeks:split?l.quantity!:'',
     date(item.start)+'<br>'+date(item.end),l.quantity??'',l.impressions?money(sum([l])*1000/l.impressions):'TBD',
-    l.audience?(l.audience/1000).toFixed(1):l.quantity&&l.impressions?(l.impressions/l.quantity/1000).toFixed(1):'',money(sum([l])),count(l.impressions)],shows.length?'package':'');
+    l.audience?(l.audience/1000).toFixed(1):l.quantity&&l.impressions?(l.impressions/l.quantity/1000).toFixed(1):'',money(sum([l])),count(l.impressions)],shows.length?'package':'',isTV&&origin!==printedIndex?origin:undefined);
   }).join('')+broadcastComment(widths.length)+subtotal(lines,widths.length,kind.toUpperCase()+' TOTAL'),'air buy');
  }
  if(digital.length)html+='<section class="next"><h2 data-media="Digital">Digital buys</h2>';

@@ -3,6 +3,7 @@ import test from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { planMix, rankSpots, tvCoverage, type Spot } from '../lib/order-assistant/campaign-planning';
+import { campaignPrice } from '../lib/order-assistant/campaign-service';
 import { priorPlacementMatcher, priorRateMatcher } from '../lib/orders/prior-broadcast';
 import { heatMapDataset } from '../lib/orders/heat-map-dataset';
 import { quotedOrderFlight } from '../lib/orders/dates';
@@ -17,6 +18,15 @@ const base:Spot={id:'A',station:'KAAA-FM',program:'Morning drive',medium:'Radio'
   quality:2,onOrder:false,ratingVerified:true,quotedSpotsPerWeek:null};
 const policy={enabled:true,radioPattern:'dominant',radioStrategy:'standard',radioBudget:150_000,minRadioMinutes:120,flags:{}} as const;
 
+test('Negotiations authorizes only the exact source and time tier and conflicting approvals require review',()=>{
+  const quote={medium:'TV' as const,researchRowId:'program',quoteStart:'2027-03-01',quoteEnd:'2027-03-31',rate:50000};
+  const approvals=new Map([[JSON.stringify(['TV','program','2027-03-01','2027-03-31']),46500]]);
+  assert.deepEqual(campaignPrice(quote,approvals),{rate:46500,approved:true,priceConflict:false});
+  for(const other of [{quoteStart:'2027-03-15'},{researchRowId:'next'},{medium:'Radio' as const}])
+    assert.deepEqual(campaignPrice({...quote,...other},approvals),{rate:50000,approved:false,priceConflict:false});
+  assert.deepEqual(campaignPrice(quote,approvals,46000),{rate:null,approved:false,priceConflict:true});
+});
+
 test('top offers are ranked by audience, including higher-priced options',()=>{
   const expensive={...base,id:'B',station:'KBBB-FM',audience:5200,rate:12000,cpm:2308};
   const repeat={...expensive,id:'C',rate:8000};
@@ -24,20 +34,21 @@ test('top offers are ranked by audience, including higher-priced options',()=>{
 });
 
 test('dominant 3- and 5-hour options stay inside their daily limits and only use flight dates',()=>{
-  const five={...base,id:'B',start:660,end:960,program:'Midday'};
+  const five={...base,id:'B',station:'KBBB-FM',start:660,end:960,program:'Midday'};
   const overlap={...base,id:'C',start:480,end:660,program:'Overlapping morning'};
   const result=planMix([base,five,overlap],flight,policy);
-  assert.deepEqual(result.recommendations.map(row=>[row.action,row.perDay,row.total]),[
-    ['Consider',2,10],['Consider',3,15],['Hold',undefined,undefined],
-  ]);
-  assert.equal(planMix([base,five,overlap],flight,{...policy,radioBudget:125_000}).radioCost,125_000);
+  assert.deepEqual(Object.fromEntries(result.recommendations.map(row=>[row.spotId,[row.action,row.perDay,row.total]])),{
+    A:['Consider',2,10],B:['Consider',2,10],C:['Hold',undefined,undefined],
+  });
+  assert.equal(planMix([base,five,overlap],flight,{...policy,radioBudget:125_000}).radioCost,100_000);
+  assert.equal(planMix([base,{...five,station:base.station}],flight,policy).recommendations[1].action,'Hold');
 });
 
-test('fragmented radio fills weekday gaps and budget pressure falls back to one per day',()=>{
+test('fragmented radio uses one per day across four days for secondary coverage and budget pressure falls back to one per day',()=>{
   const other={...base,id:'B',station:'KBBB-FM'};
   const fragmented={...policy,radioPattern:'fragmented'} as const;
   const recommendations=planMix([base,other],flight,fragmented).recommendations;
-  assert.deepEqual(recommendations.map(row=>[row.days,row.perDay,row.total]),[[[0,2,4],2,6],[[1,3],2,4]]);
+  assert.deepEqual(recommendations.map(row=>[row.days,row.perDay,row.total]),[[[0,2,4],2,6],[[0,1,3,4],1,4]]);
   assert.equal(planMix([base],flight,{...policy,radioBudget:25000}).recommendations[0].perDay,1);
   assert.equal(planMix([base],flight,{...fragmented,radioStrategy:'stronger'}).recommendations[0].total,8);
 });

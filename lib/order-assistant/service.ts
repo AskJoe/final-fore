@@ -5,6 +5,7 @@ import {verifiedInputs} from "../orders/verified-inputs";
 import {checkBuyingPolicy} from '../orders/quote-check';
 import {followUp,type Offer} from '../orders/radio-market';
 import {stationBooks} from '../orders/station-books';
+import {buyingReview} from '../orders/buying-review';
 import {ratingReview} from '../orders/ratings-review';
 import { loadBuyPerformance, loadDigitalPerformance, type PerformancePeriod } from '../orders/digital-performance';
 import { createHmac,randomUUID } from 'node:crypto';
@@ -37,7 +38,7 @@ function storage(error:{code?:string}|null,message:string){
 export function proposalSummary(proposal:MarketProposal) {
   return {id:proposal.id,contextId:proposal.contextId,hash:proposal.hash,status:proposal.status,orderId:proposal.orderId,
     section:sectionForSheet(proposal.changes.sheet),
-    undoOf:proposal.undoOf,
+    undoOf:proposal.undoOf,buyingReview:proposal.buyingReview,
     beforeTotal:orderTotal(proposal.before),afterTotal:orderTotal(proposal.after),
     before:proposal.before.lines.map(projectLine),after:proposal.after.lines.map(projectLine),stamp:proposal.stamp,
     note:'Unknown prices or quantities remain incomplete. Apply this reviewed batch to save the draft.'};
@@ -113,7 +114,8 @@ export class MarketOrderAssistant {
     if(broadcast.length&&order.clientId==='epic3'&&(await this.runtime.orders.readOrder(order.id))?.revision!==order.revision)
       throw new Conflict('Order changed during ratings review. Refresh the order.');
     // Do not expose storage paths, PDF artifacts, historical attachments, or other markets to the model.
-    return {context, instructionLibrary:library,
+    const review=buyingReview(order.document,context,library.client?.content);
+    return {context, instructionLibrary:library,buyingReview:review,
       broadcastPlanningRules:library.client?.content.broadcastPlanning?campaignBuyingRules:[],
       effectiveBuyingPolicy:policy.effective,buyingPolicySources:policy.sources,
       buyingPolicy:policy.market.records[0]??null,
@@ -251,6 +253,8 @@ export class MarketOrderAssistant {
     }
     const rows=changes.add.length?await this.rows(contextId,changes.sheet,[...new Set(changes.add.map(item=>item.rowId))]):[];
     const after=buildOrderChanges(order,changes,rows,randomUUID);
+    const review=buyingReview(after,current.context,current.instructionLibrary.client?.content);
+    check(!review.errors.length,review.errors.join(' '));
     const savedIds=new Set(order.document.lines.map(line=>line.id));
     for(const line of after.lines){
       if(savedIds.has(line.id))continue;
@@ -260,7 +264,7 @@ export class MarketOrderAssistant {
     }
     if(digest(await this.versions(current.context.marketId))!==digest(stamp.sources))throw new Conflict('Research changed. Review again.');
     const proposal:MarketProposal={id:randomUUID(),contextId,orderId:order.id,userId:this.runtime.user.id,stamp,changes,
-      before:order.document,after,hash:'',status:'pending',operationId,createdAt:new Date().toISOString()};
+      before:order.document,after,buyingReview:review,hash:'',status:'pending',operationId,createdAt:new Date().toISOString()};
     proposal.hash=digest({contextId,stamp,changes,before:proposal.before,after:proposal.after});
     const {error}=await this.runtime.admin.from('ff_order_assistant_proposals').insert({id:proposal.id,context_id:contextId,
       order_id:order.id,user_id:this.runtime.user.id,operation_id:operationId,proposal});
@@ -325,6 +329,8 @@ export class MarketOrderAssistant {
           [...new Set(proposal.changes.add.map(item=>item.rowId))]):[];
         const added=proposal.after.lines.filter(line=>!proposal.before.lines.some(prior=>prior.id===line.id)).map(line=>line.id);
         const after=buildOrderChanges(order,proposal.changes,rows,()=>added.shift()!);
+        const review=buyingReview(after,context,current.instructionLibrary.client?.content);
+        check(!review.errors.length,review.errors.join(' '));
         check(digest(after)===digest(proposal.after),'The applicable quote or schedule changed. Review an updated proposal.');
       }
     }

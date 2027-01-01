@@ -1,3 +1,4 @@
+import {isLiveEvent} from './live-event';
 import type {PrintOrder} from './print-markup';
 import {orderTime} from './order-time';
 import {midRadioRotation,radioDaily,radioLabels} from './client-radio';
@@ -33,7 +34,7 @@ function weekRanges(indices:number[]){
 
 // Week 1 belongs to the campaign. A placement can start later or skip weeks.
 // Keep the stored flight and spot assignments intact. Only the printed span changes.
-function schedule(line:Line,doc:PrintOrder,days:number[]){
+function schedule(line:Line,doc:Pick<PrintOrder,'start'|'end'>,days:number[]){
   const start=line.start||doc.start,end=line.end||doc.end;
   const pending=line.pendingSpots??line.spotAssignments?.pending??0;
   const fallback={start,end,frequency:line.spotsPerWeek??'',weeks:line.weeks??'',weekGroups:undefined,
@@ -91,7 +92,7 @@ function clientTime(days:string,...slots:string[]){
   return orderTime(days,...slots.map(s=>s.replace(/(\d\s*[ap])\.?m\./gi,'$1m')));
 }
 
-export function clientBroadcast(line:Line,doc:PrintOrder){
+export function clientBroadcast(line:Line,doc:Pick<PrintOrder,'start'|'end'>){
   const year=Number((line.start||doc.start).slice(0,4));
   const radio=line.media==='Radio';
   const [call]=line.station.trim().split(/\s+/);
@@ -111,9 +112,8 @@ export function clientBroadcast(line:Line,doc:PrintOrder){
   const {days,start,end}=clientTime(line.days,line.days,...parts,program,slot);
   const {weekGroups,...flight}=schedule(line,doc,days);
   const labels=days.map(i=>shortDays[i]).join('/');
-  // The KOA game buy lists eligible days. It has no daily airings to infer.
-  const gameBuy=radio&&line.marketId==='epic3-denver'&&/^KOA(?:-AM)?$/i.test(call)&&
-    /^Colorado Rockies Games$/i.test(program.trim());
+  // Eligible game days do not establish a daily rotation.
+  const gameBuy=radio&&(isLiveEvent(line.program)||isLiveEvent(program));
   const rotation=gameBuy?undefined:midRadioRotation(line,year,days,shortDays,start,end);
   const run=rotation?.run??(labels==='M/Tu/W/Th/F'?'M-F':labels==='M/Tu/W/Th/F/Sa/Su'?'M-Su':labels||line.days);
   const day=days.length===1?dayNames[days[0]]:run;

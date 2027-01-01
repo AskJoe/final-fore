@@ -6,6 +6,8 @@ import { heatMapDataset } from '../orders/heat-map-dataset';
 import { readBroadcastSlotIdentities } from '../orders/broadcast-slot-store';
 import { marketOrderKey } from '../orders/market-order';
 import { weeklyAssignmentCounts } from '../orders/spot-assignments';
+import { buyingReview } from '../orders/buying-review';
+import { orderTime } from '../orders/order-time';
 import { reviewOrderNegotiations } from '../orders/negotiations';
 import { withBroadcastDelivery, orderLineCharges } from '../orders/metrics';
 import { loadBuyingPolicy } from '../orders/order-policy';
@@ -84,6 +86,37 @@ function choose<T extends { id: string; name: string }>(rows: T[], values: strin
     const matches = rows.filter(row => normalize(row.id) === key || normalize(row.name) === key);
     return matches.length === 1 ? [matches[0].id] : [];
   });
+}
+
+// Use the same exact quote key as the regional Negotiations tab. A pending
+// counter or a different period for the same show cannot authorize a buy.
+export function campaignPrice(card:{medium:'TV'|'Radio';researchRowId?:string;quoteStart?:string;quoteEnd?:string;rate:number|null},
+  approvals:ReadonlyMap<string,number>,linked?:number){
+  const key=JSON.stringify([card.medium,card.researchRowId,card.quoteStart||'',card.quoteEnd||'']);
+  const agreed=card.researchRowId?approvals.get(key):undefined;
+  const priceConflict=agreed!=null&&linked!=null&&agreed!==linked;
+  const rate=priceConflict?null:agreed??linked??card.rate;
+  return {rate,priceConflict,approved:!priceConflict&&(agreed!=null||linked!=null)};
+}
+
+async function approvedOffers(admin:OrderRuntime['admin'],campaign:Campaign,market:Market){
+  const approvals=new Map<string,number>();
+  for(let offset=0;;offset+=500){
+    const {data,error}=await admin.from('ff_campaign_negotiations').select('quote_key,approved_rate,media')
+      .match({campaign_id:campaign.id,client_id:campaign.clientId,year:campaign.year,market_id:market.id})
+      .in('media',['TV','Radio']).not('approved_rate','is',null).order('id').range(offset,offset+499);
+    if(error||!data)throw new StorageError('Could not verify negotiated broadcast rates.');
+    for(const row of data){
+      if(Number.isSafeInteger(row.approved_rate)&&row.approved_rate>0&&row.quote_key.startsWith('["'+row.media+'",'))
+        approvals.set(row.quote_key,row.approved_rate);
+    }
+    if(data.length<500)return approvals;
+  }
+}
+
+function matchesStation(station:string,configured:string){
+  const call=callsign(station),target=callsign(configured);
+  return !!call&&!!target&&(call===target||call.replace(/-(AM|FM)$/,'')===target);
 }
 
 export class CampaignPlanner {
@@ -182,17 +215,18 @@ export class CampaignPlanner {
     const research = (medium: keyof typeof media) => broadcastOrderResearch(directory, {
       workflow:'broadcast', sheet:media[medium], ...scope, page:1, q:'',
     },load,undefined,true,false);
-    const [saved, library, history, priorPlacements, approved, tv, radio] = await Promise.all([
+    const [saved, library, history, priorPlacements, approved, tv, radio, agreedRates] = await Promise.all([
       order(), publishedLibrary(admin,scope.clientId),
       verifiedInputs(admin,{...scope,year:scope.year-1},'past-broadcast'),
       verifiedInputs(admin,{...scope,year:scope.year-1},'past-broadcast-placement'),
       verifiedInputs(admin,scope,'broadcast-rate'),
-      research('TV'), research('Radio'),
+      research('TV'), research('Radio'), approvedOffers(admin,campaign,market),
     ]);
     const policy = await loadBuyingPolicy(admin,scope,library.client);
     const identities=await readBroadcastSlotIdentities(admin,scope,history.records,priorPlacements.records);
     const approvedRates = new Map(approved.records.map(row => [row.id,row.payload]));
     const doc = (saved?.document as OrderDocument | undefined) ?? empty;
+    const review=buyingReview(doc,scope,library.client?.content);
     const flight = market.flight ?? flightDates(doc.start,doc.end);
     const enabled = library.client?.content.broadcastPlanning === true;
     const allowed = policy.effective.allowedMedia;
@@ -245,15 +279,31 @@ export class CampaignPlanner {
           proof && proof.lineId === line.id && proof.rate === approval?.rate && coversFlight(flight, proof.start, proof.end);
       })?.rateApproval;
       const priorCpm = card.priorCpm ?? null;
-      const rate = rateApproval?.rate ?? card.rate;
+      const {rate,priceConflict,approved:agreed}=campaignPrice(card,agreedRates,rateApproval?.rate);
       const station=callsign(card.station);
+      const buyerNotes=review.intelligence.filter(row=>matchesStation(station,row.station))
+        .map(row=>row.kind+' · '+row.detail+' ('+row.source+')');
+      for(const group of review.packages.filter(p=>p.medium===card.medium&&p.stations.some(s=>matchesStation(station,s)))){
+        buyerNotes.push(group.group+' · '+(group.minimum===null?'Check package terms. Historical spend is not a minimum.':
+          'Confirm the group stays at or above $'+(group.minimum/100).toFixed(2)+' across all stations.')+' '+group.detail);
+      }
+      const sameStation=savedBroadcast.filter(l=>l.media===card.medium&&station&&callsign(l.station)===station);
+      const oneOffStation=linked.length===1&&sameStation.length===1&&linked[0].quantity===1;
+      const savedSpots=linked.length&&linked.every(l=>l.media===card.medium&&l.quantity&&l.rate===rate&&
+        rate&&orderLineCharges(l).due===l.quantity*rate)?linked.reduce((n,l)=>n+(l.quantity??0),0):undefined;
+      const savedSevenMWF=card.medium==='Radio'&&linked.some(line=>{
+        if(orderTime(line.days).days.join()!=='0,2,4')return false;
+        if(!line.spotAssignments)return line.spotsPerWeek===7;
+        const counts=Object.values(weeklyAssignmentCounts(line.spotAssignments)).filter(Boolean);
+        return !line.spotAssignments.pending&&counts.length>0&&counts.every(n=>n===7)&&counts.length*7===line.quantity;
+      });
       const book=radioBooks.get(station)??[];
       const radio=card.medium==='Radio'?matchedRadioWindow(radioBooks,scope.year,{...card,rate}):null;
       const tvBook = priorMarch&&matchesPriorMarchTvEvidence(card.ratingDemo,card.book,policy.effective.audience,scope.year);
       const ratingVerified = card.medium==='TV' ? tvBook : Boolean(radio && radio.imps);
       const audience = radio && radio.imps ? radio.imps : card.audience;
       if(!audience)return [];
-      const needsNegotiation = !rateApproval && isNewsOrSports(card);
+      const needsNegotiation = !agreed && isNewsOrSports(card);
       const status = card.days.length&&rate!=null&&coversFlight(flight,quoteStart,quoteEnd)?'Eligible':'Review';
       const cpm=rate===null?null:Math.round(rate*1000/audience);
       const pool=history.records.filter(row=>row.payload.media===card.medium&&row.payload.format===card.format).map(row=>row.payload);
@@ -263,7 +313,9 @@ export class CampaignPlanner {
         format:card.format??'', days:card.days, start:card.start, end:card.end, audience,
         ...(coverage && {tvCoverage:coverage}),
         rate,cpm, priorRate:card.priorRate??null, priorCpm,
-        negotiationRate:null, needsNegotiation, approved:!!rateApproval, status,
+        negotiationRate:null, needsNegotiation, approved:agreed,status,priceConflict,
+        ...(savedSpots&&{savedSpots}),...(oneOffStation&&{oneOffStation}),...(savedSevenMWF&&{savedSevenMWF}),
+        ...(buyerNotes.length&&{buyerNotes}),
         quoteStart,quoteEnd,source:card.sourceName??'Broadcast research',locator:card.locator??'',
         book:radio && radio.imps?radio.basis:card.book,quality:2,onOrder:!!linked.length,ratingVerified,
         sourceType:card.sourceType,ratingsEvidence:ratingVerified?'Matched':(book.length||card.ratingDemo||card.book)?'Submitted, unsuitable':'No matching submission',
@@ -291,7 +343,7 @@ export class CampaignPlanner {
       identities&&saved?{catalog:identities,version:{orderId:saved.id,revision:saved.revision}}:undefined);
     return {
       market:{...market,flight,orderRevision:saved?.revision??null}, campaign:{id:campaign.id,revision:campaign.revision,name:campaign.name,year:scope.year},
-      media:input.media, offers, tvNegotiation, savedLines,
+      media:input.media, offers, tvNegotiation, savedLines, buyingReview:review, weedMan:scope.clientId==='epic3',
       hourlyRadio,
       radioSubmissions:flight&&input.media!=='TV'?radioSubmissions(cards,flight,new Set(offers.map(offer=>offer.id))):[],
       previousBuys:priorPlacements.records.filter(row=>input.media==='Both'||row.payload.media===input.media).map(row=>({
@@ -332,14 +384,26 @@ export class CampaignPlanner {
           expandedCpm:compare.cpmCents,expandedImpressions:Math.round(compare.average)}]:[];
       });
     });
-    return {
-      market:result.market, campaign:result.campaign, publishedRulesRevision:result.libraryRevision, flight:result.market.flight, negotiationTargets:flags,
-      rules:result.rules, savedLines:result.savedLines, selected,expandedTv,
-      ...planMix(selected,result.market.flight,{
+    const mix=planMix(selected,result.market.flight,{
+        weedMan:result.weedMan,
         enabled:result.enabled,radioPattern:input.radioPattern,radioStrategy:input.radioStrategy,radioDayparts:input.radioDayparts,flags,
         radioBudget:result.market.radioBudget, minRadioMinutes:Math.max(120,result.policy.minimumRadioMinutes??0),
         minRadioSpots:result.policy.minimumRadioSpotsPerWeek,sarahScheduling:result.enabled,
-      }),
+    });
+    // A selected mix can be a subset of the order. Show both amounts, never assume they add.
+    const selectedPackages=result.buyingReview.packages.filter(group=>group.medium==='Radio').map(group=>{
+      const selectedSpend=mix.recommendations.reduce((sum,recommendation)=>{
+        const spot=visible.get(recommendation.spotId);
+        if(!spot||spot.medium!=='Radio'||!group.stations.some(s=>matchesStation(spot.station,s)))return sum;
+        const retained=recommendation.action==='Keep'&&spot.savedSpots&&spot.rate?spot.savedSpots*spot.rate:0;
+        return sum+(recommendation.cost??retained);
+      },0);
+      return {group:group.group,savedSpend:group.spend,selectedSpend,minimum:group.minimum,
+        selectedShortfall:group.minimum===null?null:Math.max(0,group.minimum-selectedSpend)};
+    });
+    return {
+      market:result.market, campaign:result.campaign, publishedRulesRevision:result.libraryRevision, flight:result.market.flight, negotiationTargets:flags,
+      rules:result.rules, savedLines:result.savedLines, selected,expandedTv,buyingReview:result.buyingReview,selectedPackages,...mix,
     };
   }
 }

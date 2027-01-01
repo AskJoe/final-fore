@@ -125,3 +125,10 @@
 .home{min-width:0;max-width:100%}
 .home a,#region{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:680px){.campaignLinks{gap:2px}.home{max-width:65%}}
+.buyerReport{font-size:13px;line-height:1.45;overflow-wrap:anywhere;text-align:left;max-height:40vh;overflow:auto;padding:8px 4px}
+.buyerReport h3{font-size:13px;margin:10px 0 2px}
+.buyerReport ul{margin:4px 0;padding-left:20px}
+.buyerReport li{margin:4px 0}
+.buyerReport summary{cursor:pointer;font-weight:600}
+.issuedReview{width:100%;height:52vh;border:1px solid var(--line)}
+#reviewMessage{overflow-wrap:anywhere}

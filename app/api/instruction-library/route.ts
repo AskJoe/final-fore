@@ -1,6 +1,7 @@
 import {requireMember,AccessError} from '@/lib/access';
 import {check} from '@/lib/domain/types';
 import {failure,json,sameOrigin} from '@/lib/http';
+import {MARKETS} from '@/lib/domain/catalogs';
 import {commandSchema,recordId} from '@/lib/instruction-library/model';
 import {instructionLibrary} from '@/lib/instruction-library/store';
 import {orderRuntime} from '@/lib/orders/runtime';
@@ -28,7 +29,8 @@ export async function GET(request:Request) {
       return json(await library.read(id,revision));
     }
     const [index,{data:directory}]=await Promise.all([library.list(),runtime.share.directory()]);
-    return json({...index,clients:directory.clients.map(client=>({id:String(client.id),name:String(client.name)}))});
+    return json({...index,clients:directory.clients.map(client=>({id:String(client.id),name:String(client.name),
+      markets:(client.marketIds??[]).map((id:string)=>({id,name:String(MARKETS[id]?.name??id)}))}))});
   } catch(error) { return failure(error); }
 }
 
