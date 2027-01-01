@@ -16,6 +16,22 @@ function broadcast(weekly:string,changes:Partial<Line>={}):Line{
     days:'Sun 8:00a-9:00a',noCharge:false,notes:'',format:':30',rate:18500,amount:null,quantity,
     impressions:quantity*15800,workbook:{weekly,vendor:'',fixedCPM:null,internalNotes:'',terms:''},...changes};
 }
+test('client TV previews and PDFs group interleaved stations without reordering the saved buy',()=>{
+  const springfield={marketId:'epic3-springfield-ozarks',station:'KYTV-NBC'};
+  const lines=[
+    broadcast('1',{...springfield,id:'morning',program:'SATURDAY TODAY',days:'Sat 8a-9a',rate:22500}),
+    broadcast('1',{...springfield,id:'sunday',station:'KOLR-CBS',program:'OZARK FIRST NEWS',days:'Sun 10p-10:30p',rate:12500}),
+    broadcast('1',{...springfield,id:'evening',program:'KY3 NEWS',days:'Sat 6p-6:30p',rate:34500}),
+  ];
+  const doc={...order,lines},before=structuredClone(doc);
+  for(const draft of [true,false]){
+    const html=orderPdfMarkup(doc,'',{},draft,true);
+    assert.equal(html.match(/>KYTV-NBC</g)?.length,1);
+    assert.equal(html.match(/>KOLR-CBS</g)?.length,1);
+    assert.match(html,/>KYTV-NBC<.*?\$225\.00.*?\$345\.00.*?>KOLR-CBS<.*?\$125\.00.*?TV TOTAL.*?\$695\.00/s);
+    assert.deepEqual(doc,before);
+  }
+});
 test('KOA Rockies games keep their weekly flight without inventing daily placements',()=>{
   const game=broadcast('0 0 0 6 6 0 6 6 0 6 6 0',{marketId:'epic3-denver',media:'Radio',
     station:'KOA News Talk',program:'Colorado Rockies Games',days:'M-SU',weeks:6,
@@ -258,13 +274,13 @@ test('legacy formats stay market and year specific, retaining every bundled time
   assert.equal(wls.genre,'Classic Hits');
   assert.equal(wls.title,'6a-10a / 3p-7p');
 });
-test('draft and final group consecutive stations only, preserve data, escape titles, and hide empty sections',()=>{
+test('draft and final group each TV station once, preserve data, escape titles, and hide empty sections',()=>{
   const a=broadcast('1 0 1'),b={...a,id:'b',station:'OTHER',program:'<script>Example</script>'};
   const doc={...order,lines:[a,{...a,id:'c'},b,{...a,id:'d'}]};
   const original=structuredClone(doc);
   for(const draft of [true,false]){
     const html=orderPdfMarkup(doc,'',{[marketId]:'Iowa City / Cedar Rapids'},draft,true);
-    assert.equal(html.match(/KCRG-ABC/g)?.length,2);
+    assert.equal(html.match(/KCRG-ABC/g)?.length,1);
     assert.doesNotMatch(html,/Var\.|Weekly 1 \/|Broadcast Radio|Digital buys|<script>/);
     assert.match(html,/\$1,480\.00/);
     assert.doesNotMatch(html,/Draft for client review/);

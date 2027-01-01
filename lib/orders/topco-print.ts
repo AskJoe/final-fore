@@ -133,10 +133,18 @@ export function topcoPrint(doc:PrintOrder,logo:string,market:string,draft:boolea
   const isTV=lines===tv,kind=isTV?'TV':'Radio';
   html+='<h2 data-media="'+kind+'">Broadcast '+kind+'</h2><h3>Gross</h3>';
   const widths=[10.6,19.6,6.8,4.6,6.8,4,13.6,4.4,6.2,5.1,9.5,8.8];
-  let previousStation='';
-  html+=table(widths,[isTV?'Station':'Station/genre','Program / time',':30 rate','Run<br>days','Spots<br>/ wk','Sched.<br>wks','Start / end','Total<br>spots','CPM','Aud.<br>(000s)','Total $','TOTAL IMPs'],lines.map(l=>{
+  const placements=lines.map(l=>{
    const item=clientBroadcast(l,doc);
-   const stationKey=JSON.stringify([l.marketId,item.station,item.genre]);
+   return {l,item,stationKey:JSON.stringify([l.marketId,item.station,isTV?'':item.genre])};
+  });
+  // Later additions can be interleaved. Keep first appearance and program order within each station.
+  if(isTV){
+   const stationOrder=new Map<string,number>();
+   for(const {stationKey} of placements)if(!stationOrder.has(stationKey))stationOrder.set(stationKey,stationOrder.size);
+   placements.sort((a,b)=>stationOrder.get(a.stationKey)!-stationOrder.get(b.stationKey)!);
+  }
+  let previousStation='';
+  html+=table(widths,[isTV?'Station':'Station/genre','Program / time',':30 rate','Run<br>days','Spots<br>/ wk','Sched.<br>wks','Start / end','Total<br>spots','CPM','Aud.<br>(000s)','Total $','TOTAL IMPs'],placements.map(({l,item,stationKey})=>{
    const repeat=stationKey===previousStation;
    previousStation=stationKey;
    const programs=l.rate==null?programRates(l.workbook?.approved?.schedule,l.quantity,sum([l])):[];
