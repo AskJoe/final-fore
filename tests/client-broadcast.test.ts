@@ -335,9 +335,9 @@ test('proposal labels survive and event ranges follow the YouTube TV placement o
   assert.ok(html.includes('<td>MEDIA:</td><td>$0.00</td><td>0.00%</td>'));
 });
 
-test('non-South balanced radio ranges retain exact weekly totals in the app and print',()=>{
-  for(const [days,weekly,expected] of [['M/W/F','7 7','2–3/day M/W/F'],['M/T/TH','8 8','2–3/day M/Tu/Th'],
-    ['M-F','8 8 8 8 8 8 5','1–2/day M/Tu/W/Th/F (8/wk) · 1/day M/Tu/W/Th/F (5/wk)'],
+test('Mid radio uses the weekday rotation for each active week in the app and print',()=>{
+  for(const [days,weekly,expected] of [['M/W/F','7 7','2–3/day M/W/F'],['M/T/TH','8 8','2/day M/Tu/Th/F'],
+    ['M-F','8 8 8 8 8 8 5','2/day M/Tu/Th/F (wks 1–6) · 1/day M/Tu/W/Th/F (wk 7)'],
     ['M/W/F','1 1','1/day on 1 of M/W/F']] as const){
     const line=broadcast(weekly,{media:'Radio',marketId:'epic3-colorado-springs',station:'KKFM-FM',days,
       program:'M-F 6-10A',weeks:weekly.split(' ').length});
@@ -350,6 +350,61 @@ test('non-South balanced radio ranges retain exact weekly totals in the app and 
     assert.equal(clientBroadcast({...line,marketId:'epic3-austin'},order).daily,'');
     assert.deepEqual(line,original);
   }
+});
+
+test('Mid weekday rotations agree with Run Days and preserve buyer assignments and non-Mid orders',()=>{
+  for(const [n,daily,run] of [[4,'1/day M/Tu/Th/F','M/Tu/Th/F'],[5,'1/day M/Tu/W/Th/F','M-F'],
+    [6,'2/day M/W/F','M/W/F'],[8,'2/day M/Tu/Th/F','M/Tu/Th/F']] as const){
+    const line=broadcast(n+' '+n,{marketId:'epic3-omaha',station:'KXKT-FM',media:'Radio',program:'M-F 10a-3p',
+      days:'M-F',spotsPerWeek:n,weeks:2});
+    const before=structuredClone(line);
+    for(const input of [line,{...line,radioSplit:savedRadioSplit(line)??null}]){
+      const row=clientBroadcast(input,order);
+      assert.equal(row.detail,daily);
+      assert.equal(row.run,run);
+      assert.equal(row.frequency,String(n));
+      for(const draft of [true,false]){
+        const html=orderPdfMarkup({...order,lines:[input]},'',{},draft,true);
+        assert.ok(html.includes('<small>'+daily+'</small>'));
+        assert.ok(html.includes('<td>'+run+'</td><td>'+n+'</td>'));
+      }
+    }
+    assert.deepEqual(line,before);
+  }
+  const six=broadcast('6 6',{media:'Radio',marketId:'epic3-omaha',station:'KEZO-FM',
+    program:'M-F 6a-10a',days:'M-F',spotsPerWeek:6,weeks:2});
+  for(const change of [{marketId:'epic3-madison'},{start:'2026-03-08'}])
+    assert.equal(clientBroadcast({...six,...change},order).detail,'1–2/day M/Tu/W/Th/F');
+  assert.equal(clientBroadcast({...six,program:'M-F 6a-7a'},order).detail,'1–2/day M/Tu/W/Th/F');
+  assert.equal(clientBroadcast({...six,notes:'2 each Tue and 1 each Mon, Wed, Thu and Fri.'},order).daily,
+    '2/day Tu, 1/day M/W/Th/F');
+  for(const change of [{quantity:13},{pendingSpots:1},{radioSplit:null},
+    {spotAssignments:{dated:{'2027-03-08':1},weekly:{}}}])
+    assert.equal(clientBroadcast({...six,...change},order).daily,'');
+});
+
+test('Colorado Springs keeps KKFM morning intact and prints the distinct KVOR week 8 rotation',()=>{
+  const radio={marketId:'epic3-colorado-springs',media:'Radio',station:'KKFM-FM Classic Rock',weeks:7,
+    start:'2027-03-15',end:'2027-05-02'};
+  const morning=broadcast('7 7 7 7 7 7 7',{...radio,program:'M-F 6-10A',days:'M/W/F',spotsPerWeek:7,rate:4000});
+  const midday=broadcast('8 8 8 8 8 8 8',{...radio,program:'M-F 10A-3P',days:'M/T/TH',spotsPerWeek:8});
+  const kvor=broadcast('8 8 8 8 8 8 5',{...radio,station:'KVOR-AM News Talk',program:'M-F 6-9A',days:'M-F'});
+  for(const [line,run,daily] of [[morning,'M/W/F','2–3/day M/W/F'],[midday,'M/Tu/Th/F','2/day M/Tu/Th/F'],
+    [kvor,'M-F','2/day M/Tu/Th/F (wks 2–7) · 1/day M/Tu/W/Th/F (wk 8)']] as const){
+    const row=clientBroadcast(line,order);
+    assert.equal(row.run,run);
+    assert.equal(row.detail,daily);
+    assert.equal(row.note,'');
+  }
+  assert.equal(morning.quantity,49);
+  assert.equal(kvor.quantity,53);
+  const limited={...midday,program:'10A-3P'};
+  assert.equal(clientBroadcast(limited,order).detail,'2–3/day M/Tu/Th');
+  const offered={...limited,days:'Mon/Wed/Fri',marketId:'epic3-hill-cincinnati',
+    workbook:{...limited.workbook!,internalNotes:'Offer M-F 10a-3p at $38.00'}};
+  const preview={...offered,radioSplit:savedRadioSplit(offered),workbook:{...offered.workbook,internalNotes:''}};
+  assert.equal(clientBroadcast(preview,order).detail,'2/day M/Tu/Th/F');
+  assert.equal(clientBroadcast(preview,order).run,'M/Tu/Th/F');
 });
 
 test('a package daily label requires the matching station, spot counts and spend',()=>{

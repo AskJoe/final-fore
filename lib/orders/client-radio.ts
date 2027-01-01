@@ -41,7 +41,18 @@ export function radioLabels(line:Line,year:number,submitted:string){
 const weekdays=['mon','tue','wed','thu','fri','sat','sun'];
 const day='(?:mon|tue|wed|thu|fri|sat|sun)';
 const group=new RegExp('^(one|two|[1-9]\\d?) each ('+day+'(?:(?:, | and |/)'+day+')*)$','i');
-export type RadioSplit={groups:{count:number;days:number[]}[];balanced?:number[]};
+export type RadioSplit={groups:{count:number;days:number[]}[];balanced?:number[];weekdayOffer?:boolean};
+
+// Weed Man 2027 Mid markets. The print input has the market ID but no region.
+const midMarkets=new Set([
+  'epic3-boise','epic3-hill-cincinnati','epic3-cleveland','epic3-colorado-springs','epic3-davenport',
+  'epic3-denver','epic3-des-moines','epic3-fort-wayne','epic3-hill-fresno-ca','epic3-iowa-city-cedar-rapids',
+  'epic3-kansas-city','epic3-hill-knoxville','epic3-hill-lexington-ky','epic3-lincoln','epic3-hill-memphis',
+  'epic3-hill-nashville','epic3-omaha','epic3-springfield-ozarks',
+]);
+const midDays=new Map([
+  [4,[0,1,3,4]], [5,[0,1,2,3,4]], [6,[0,2,4]], [8,[0,1,3,4]],
+]);
 
 // The seven approved South orders retain their existing rotation wording.
 const approvedSouth=new Set(['epic3-arkansas-nwa','epic3-austin','epic3-dallas-fort-worth-weatherford',
@@ -62,7 +73,30 @@ function balancedRotation(line:Line):RadioSplit|undefined{
   }else if(line.spotsPerWeek&&line.weeks&&line.spotsPerWeek*line.weeks===line.quantity){
     active.push(line.spotsPerWeek);
   }else return;
-  return {groups:[],balanced:[...new Set(active)].sort((a,b)=>b-a)};
+  // Pass only availability to the browser, never the private offer text.
+  const weekdayOffer=/^Offer M[-–]F\s+\d/im.test(line.workbook?.internalNotes||'');
+  return {groups:[],balanced:[...new Set(active)].sort((a,b)=>b-a),...(weekdayOffer&&{weekdayOffer})};
+}
+
+// Only replace the generic range. Explicit splits, dated spots and other
+// frequencies (including seven on M/W/F) keep the saved instructions.
+export function midRadioRotation(line:Line,year:number,days:number[],shortDays:string[],start:number|null,end:number|null){
+  if(year!==2027||line.media!=='Radio'||!midMarkets.has(line.marketId)||line.spotsPerDay!=null||
+    line.pendingSpots||line.spotAssignments?.pending||!days.length||days.some(d=>d>4))return;
+  const split=line.radioSplit===undefined?savedRadioSplit(line):line.radioSplit;
+  if(!split?.balanced||split.groups.length||balancedRotation(line)?.balanced?.join()!==split.balanced.join())return;
+  const weekdayOffer=split.weekdayOffer||orderTime('',line.program).days.join()==='0,1,2,3,4';
+  const rotations=new Map<number,string>();
+  const runDays=new Set<number>();
+  for(const n of split.balanced){
+    const pattern=midDays.get(n);
+    if(!pattern||(!weekdayOffer&&pattern.some(d=>!days.includes(d))))return;
+    if(n>pattern.length&&start!=null&&end!=null&&end-start<=60)return;
+    pattern.forEach(d=>runDays.add(d));
+    rotations.set(n,n/pattern.length+'/day '+pattern.map(d=>shortDays[d]).join('/'));
+  }
+  const run=runDays.size===5?'M-F':[...runDays].sort().map(d=>shortDays[d]).join('/');
+  return {rotations,run};
 }
 
 function dailyRange(count:number,days:number[],shortDays:string[]){

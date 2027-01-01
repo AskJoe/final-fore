@@ -1,6 +1,6 @@
 import type {PrintOrder} from './print-markup';
 import {orderTime} from './order-time';
-import {radioDaily,radioLabels} from './client-radio';
+import {midRadioRotation,radioDaily,radioLabels} from './client-radio';
 import {clientProgram,radioDaypart,midProgramTitle} from './client-programs';
 import {clientStation,placementLabel} from './placement-label';
 
@@ -36,7 +36,7 @@ function weekRanges(indices:number[]){
 function schedule(line:Line,doc:PrintOrder,days:number[]){
   const start=line.start||doc.start,end=line.end||doc.end;
   const pending=line.pendingSpots??line.spotAssignments?.pending??0;
-  const fallback={start,end,frequency:line.spotsPerWeek??'',weeks:line.weeks??'',
+  const fallback={start,end,frequency:line.spotsPerWeek??'',weeks:line.weeks??'',weekGroups:undefined,
     note:pending?pending+' pending':''};
   const raw=line.workbook?.weekly?.trim();
   if(!raw || !/^\d+(?:\s+\d+)*$/.test(raw))return fallback;
@@ -72,7 +72,8 @@ function schedule(line:Line,doc:PrintOrder,days:number[]){
       note='Weeks '+weekRanges(weeks.map(week));
     }
   }
-  return {start:from,end:to,frequency,weeks:weeks.length,note:[note,fallback.note].filter(Boolean).join(' · ')};
+  const weekGroups=valid&&values.length>1?new Map(values.map(n=>[n,weeks.filter(i=>counts[i]===n).map(week)])):undefined;
+  return {start:from,end:to,frequency,weeks:weeks.length,note:[note,fallback.note].filter(Boolean).join(' · '),weekGroups};
 }
 
 function titleCase(show:string,call:string){
@@ -108,11 +109,23 @@ export function clientBroadcast(line:Line,doc:PrintOrder){
   const submitted=fact(/^(?:show|program)(?: name| title)?$/i);
   const slot=fact(/^(?:schedule|daypart)$/i);
   const {days,start,end}=clientTime(line.days,line.days,...parts,program,slot);
-  const flight=schedule(line,doc,days);
+  const {weekGroups,...flight}=schedule(line,doc,days);
   const labels=days.map(i=>shortDays[i]).join('/');
-  const run=labels==='M/Tu/W/Th/F'?'M-F':labels==='M/Tu/W/Th/F/Sa/Su'?'M-Su':labels||line.days;
+  const rotation=midRadioRotation(line,year,days,shortDays,start,end);
+  const run=rotation?.run??(labels==='M/Tu/W/Th/F'?'M-F':labels==='M/Tu/W/Th/F/Sa/Su'?'M-Su':labels||line.days);
   const day=days.length===1?dayNames[days[0]]:run;
-  const daily=radio?radioDaily(line,days,Number(flight.frequency),shortDays):'';
+  let daily='';
+  if(rotation?.rotations.size===1){
+    daily=rotation.rotations.get(Number(flight.frequency))??'';
+  }else if(rotation&&weekGroups){
+    // Pair the rotation with its campaign weeks once, in airing order.
+    daily=[...weekGroups].sort((a,b)=>a[1][0]-b[1][0]).map(([n,weeks])=>{
+      const range=weeks.length>2&&weeks.at(-1)!-weeks[0]+1===weeks.length?weeks[0]+'–'+weeks.at(-1):weekRanges(weeks);
+      return rotation.rotations.get(n)+' ('+(weeks.length===1?'wk ':'wks ')+range+')';
+    }).join(' · ');
+    flight.note='';
+  }
+  if(radio&&!daily)daily=radioDaily(line,days,Number(flight.frequency),shortDays);
   if(daily&&flight.note.includes(' in weeks ')){
     // Compact a variable flight without losing the campaign week numbers.
     flight.note=flight.note.replace(/(\d+) in weeks (\d+(?:, \d+)*)/g,(_,count,list)=>{
