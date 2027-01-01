@@ -16,6 +16,27 @@ function broadcast(weekly:string,changes:Partial<Line>={}):Line{
     days:'Sun 8:00a-9:00a',noCharge:false,notes:'',format:':30',rate:18500,amount:null,quantity,
     impressions:quantity*15800,workbook:{weekly,vendor:'',fixedCPM:null,internalNotes:'',terms:''},...changes};
 }
+test('KOA Rockies games keep their weekly flight without inventing daily placements',()=>{
+  const game=broadcast('0 0 0 6 6 0 6 6 0 6 6 0',{marketId:'epic3-denver',media:'Radio',
+    station:'KOA News Talk',program:'Colorado Rockies Games',days:'M-SU',weeks:6,
+    rate:10000,amount:360000,impressions:36000});
+  for(const line of [game,{...game,radioSplit:savedRadioSplit(game)}]){
+    const doc={...order,lines:[line]},before=structuredClone(doc);
+    const row=clientBroadcast(line,doc);
+    assert.equal(row.title,'Colorado Rockies Games');
+    assert.equal(row.daily,'');
+    assert.equal(row.detail,'Weeks 4, 5, 7, 8, 10, 11');
+    assert.deepEqual([row.run,row.frequency,row.weeks,row.start,row.end],['M-Su','6',6,'2027-03-29','2027-05-23']);
+    for(const draft of [false,true]){
+      const html=orderPdfMarkup(doc,'',{},draft,true);
+      assert.match(html,/Colorado Rockies Games<\/strong><br><small>Weeks 4, 5, 7, 8, 10, 11<\/small>/);
+      assert.doesNotMatch(html,/\/day/);
+      assert.match(html,/\$100\.00.*M-Su.*>36<.*\$3,600\.00/);
+    }
+    assert.deepEqual(doc,before);
+  }
+  assert.equal(clientBroadcast({...game,program:'Morning drive · 6–10A'},order).daily,'1/day on 6 of M/Tu/W/Th/F/Sa/Su');
+});
 test('a fixed TV package keeps all shows aligned with their own prices in one order row',()=>{
   const a='GREAT DAY 7-9A · M-F/7a-9a',b='GREAT DAY 9-10A · M-F/9a-10a',c="10 O'CLOCK NEWS HOUR · M-Su/10p-11p";
   const line=broadcast('22 21 21 22 21 21',{marketId:'epic3-hill-fresno-ca',station:'KMPH',days:'By program',

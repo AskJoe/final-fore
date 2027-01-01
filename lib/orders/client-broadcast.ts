@@ -111,7 +111,10 @@ export function clientBroadcast(line:Line,doc:PrintOrder){
   const {days,start,end}=clientTime(line.days,line.days,...parts,program,slot);
   const {weekGroups,...flight}=schedule(line,doc,days);
   const labels=days.map(i=>shortDays[i]).join('/');
-  const rotation=midRadioRotation(line,year,days,shortDays,start,end);
+  // The KOA game buy lists eligible days. It has no daily airings to infer.
+  const gameBuy=radio&&line.marketId==='epic3-denver'&&/^KOA(?:-AM)?$/i.test(call)&&
+    /^Colorado Rockies Games$/i.test(program.trim());
+  const rotation=gameBuy?undefined:midRadioRotation(line,year,days,shortDays,start,end);
   const run=rotation?.run??(labels==='M/Tu/W/Th/F'?'M-F':labels==='M/Tu/W/Th/F/Sa/Su'?'M-Su':labels||line.days);
   const day=days.length===1?dayNames[days[0]]:run;
   let daily='';
@@ -125,7 +128,7 @@ export function clientBroadcast(line:Line,doc:PrintOrder){
     }).join(' · ');
     flight.note='';
   }
-  if(radio&&!daily)daily=radioDaily(line,days,Number(flight.frequency),shortDays);
+  if(radio&&!gameBuy&&!daily)daily=radioDaily(line,days,Number(flight.frequency),shortDays);
   if(daily&&flight.note.includes(' in weeks ')){
     // Compact a variable flight without losing the campaign week numbers.
     flight.note=flight.note.replace(/(\d+) in weeks (\d+(?:, \d+)*)/g,(_,count,list)=>{
