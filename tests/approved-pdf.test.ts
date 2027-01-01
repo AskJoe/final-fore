@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import {test} from 'node:test';
 import {Conflict,InputError} from '../lib/domain/types';
 import {StorageError} from '../lib/store';
-import {approvedPdf,recordPdfApproval,reviewTarget,verifyIssuedFile} from '../lib/orders/approved-pdf';
+import {approvedPdf,downloadTarget,importedIssue,recordPdfApproval,reviewTarget,verifyIssuedFile} from '../lib/orders/approved-pdf';
 import type {OrderRuntime} from '../lib/orders/runtime';
 
 const bytes=Buffer.from('%PDF-reviewed');
@@ -66,4 +66,41 @@ test('the approval read stays pinned to a previously approved issue through late
   assert.deepEqual(await approvedPdf(admin,'order'),summary);
   assert.equal(await approvedPdf(admin,'order','unapproved'),null);
   assert.deepEqual(await approvedPdf(admin,'order',issue.id),summary);
+});
+
+const corrected=Buffer.from('%PDF-verified-review-copy');
+const correctedHash=createHash('sha256').update(corrected).digest('hex');
+const manifest={issued_sha256:issue.sha256,sha256:correctedHash,bytes:corrected.length};
+const approvedCopy={...summary,sha256:correctedHash};
+function importStore(entry:typeof manifest|null){
+  const filters:Record<string,string>={};
+  return {from(table:string){
+    assert.equal(table,'ff_order_pdf_imports');
+    return {select(){return this},eq(k:string,v:string){filters[k]=v;return this},
+      async maybeSingle(){return {data:filters.order_id==='order'&&filters.issue_id===issue.id?entry:null}}};
+  }} as unknown as OrderRuntime['admin'];
+}
+test('history, preview and approved download use the exact reviewed bytes without changing issuance',async()=>{
+  const before=structuredClone(issue);
+  for(const requireApproval of [true,false]){
+    const target=await downloadTarget(importStore(manifest),'order',issue,approvedCopy,requireApproval);
+    assert.equal(target.storageKey,'order/approved/current/'+correctedHash+'.pdf');
+    assert.equal(target.number,issue.number);
+    assert.equal(target.revision,issue.revision);
+    verifyIssuedFile(target,corrected,approvedCopy);
+    assert.throws(()=>verifyIssuedFile(target,bytes,approvedCopy),StorageError);
+    assert.throws(()=>verifyIssuedFile(target,Buffer.alloc(corrected.length),approvedCopy),StorageError);
+    assert.deepEqual(issue,before);
+  }
+});
+test('an authorized upload alone is not approval and a wrong file cannot replace an issued PDF',async()=>{
+  const admin=importStore(manifest);
+  assert.equal(await downloadTarget(admin,'order',issue,null,false),issue);
+  assert.equal(await downloadTarget(admin,'order',issue,summary,true),issue);
+  await assert.rejects(downloadTarget(admin,'order',issue,null,true),Conflict);
+  await assert.rejects(downloadTarget(admin,'other',issue,approvedCopy,true),Conflict);
+  await assert.rejects(downloadTarget(importStore(null),'order',issue,approvedCopy,false),Conflict);
+  await assert.rejects(downloadTarget(admin,'order',{...issue,revision:10},approvedCopy,false),Conflict);
+  assert.throws(()=>importedIssue('order',issue,manifest,issue.sha256),Conflict);
+  assert.throws(()=>importedIssue('order',issue,{...manifest,issued_sha256:correctedHash},correctedHash),Conflict);
 });

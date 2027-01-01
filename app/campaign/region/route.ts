@@ -1,3 +1,4 @@
+import {approvedPdf} from '@/lib/orders/approved-pdf';
 import {reviewSavedBuy} from '@/lib/orders/review-runtime';
 import {AccessError} from '@/lib/access';
 import {loginPath} from '@/lib/login-errors';
@@ -37,8 +38,10 @@ export async function GET(request:Request){
    const order=await readMarket(ctx,c,market.id);
    check(order.id===query.get('id')&&order.revision===Number(query.get('revision')),'The order changed. Refresh before reviewing.');
    const report=await reviewSavedBuy(ctx,order,market.available);
-   if(order.currentIssue&&report.totals.fee&&/^ffm-media-order-v(?:[1-9]|1\d)$/.test(order.currentIssue.templateVersion))
-    report.notes.unshift('This older issued PDF may include fees in MEDIA. Compare the exact file with the reviewed copy before approving.');
+   if(order.currentIssue&&report.totals.fee&&/^ffm-media-order-v(?:[1-9]|1\d)$/.test(order.currentIssue.templateVersion)){
+    const receipt=await approvedPdf(ctx.admin,order.id,order.currentIssue.id);
+    if(!receipt||receipt.sha256===order.currentIssue.sha256)report.notes.unshift('This older issued PDF may include fees in MEDIA. Compare the exact file with the reviewed copy before approving.');
+   }
    return json(report);
   }
   if(feeReview)return json(await reviewBudgetFees(ctx,c));

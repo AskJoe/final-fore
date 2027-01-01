@@ -1,4 +1,4 @@
-import {approvedPdf, recordPdfApproval, reviewTarget, verifyIssuedFile} from '@/lib/orders/approved-pdf';
+import {approvedPdf, authorizedImport, downloadTarget, recordPdfApproval, reviewTarget, verifyIssuedFile} from '@/lib/orders/approved-pdf';
 import {assertBuyingReview} from '@/lib/orders/review-runtime';
 import {loadBuyingPolicy} from '@/lib/orders/order-policy';
 import { createHash } from 'node:crypto';
@@ -16,7 +16,7 @@ import {officialClientDocument} from '@/lib/orders/client-issue';
 import { orderMediaTotals } from '@/lib/orders/metrics';
 import { verifyDraftSources } from '@/lib/orders/provenance';
 import { archiveOrderSeed, loadOrderArchive, marketBroadcastHistory, orderOpportunities, searchOrderArchive, type ResearchQuery } from '@/lib/orders/sources';
-import { cleanOrderDocument, orderStore, orderTotal, validateOrderForIssue, type OrderAction, type OrderDocument, type OrderLine } from '@/lib/orders/store';
+import { cleanOrderDocument, orderStore, orderTotal, validateOrderForIssue, type OrderAction, type OrderDocument, type OrderLine, type OrderIssue, type RegionalOrder } from '@/lib/orders/store';
 import { campaignKey, orderKey, Service } from '@/lib/service';
 import { StorageError } from '@/lib/store';
 import { orderRuntime as context, ordersSecret } from '@/lib/orders/runtime';
@@ -122,7 +122,17 @@ export async function GET(request: Request) {
     if (view === 'approval') {
       const id=get('id');
       requireId(id);
-      return json({approved:await approvedPdf(ctx.admin,id)});
+      const issueId=get('issueId');
+      if(issueId)requireId(issueId);
+      const approved=await approvedPdf(ctx.admin,id,issueId||undefined);
+      if(!approved&&issueId&&get('sha256')){
+        const order=await ctx.orders.readRegionalOrder(id);
+        if(!order?.currentIssue)throw new Conflict('Review the current issued PDF first.');
+        const issue=reviewTarget(order,{issueId,expectedRevision:Number(get('revision')),sha256:order.currentIssue.sha256});
+        const file=await authorizedImport(ctx.admin,id,issue,get('sha256'));
+        return json({approved,authorized:{number:file.number,sha256:file.sha256,bytes:file.bytes}});
+      }
+      return json({approved});
     }
     if (view === 'approved-pdf') return await serveIssuedPdf(ctx,{id:get('id'),issueId:get('issueId')},false,true);
     if (view === 'issued-pdf') return await serveIssuedPdf(ctx, {id: get('id'), issueId: get('issueId')});
@@ -135,8 +145,12 @@ export async function GET(request: Request) {
       if(order.revision!==revision)throw new Conflict('The order changed. Reload to download the current saved revision.');
       const market=isMarketOrder(order);
       const issue=order.currentIssue;
-      // Preview uses the current layout without writing a revision or replacing the archived PDF.
-      if(issue&&!market)return await serveIssuedPdf(ctx,{id,issueId:issue.id});
+      // Preserve the approved file for the exact current revision. Working drafts
+      // and unapproved market previews continue to render their current layout.
+      if(issue){
+        const receipt=market?await approvedPdf(ctx.admin,id,issue.id):null;
+        if(!market||receipt)return await issuedResponse(ctx,order,issue,receipt,false);
+      }
       const document=market?{...order.document,...clientPreviewHeader(order)}:order.document;
       const bytes=await renderOrderPdf(document,marketNames,market,!issue);
       const filename=market?clientPdfFilename((document.number||'Media-Order')+'-preview'):'Media-Order-draft-v'+revision+'.pdf';
@@ -327,19 +341,56 @@ async function serveIssuedPdf(ctx: OrderContext, input: Data, download = false, 
   const order = await ctx.orders.readRegionalOrder(input.id);
   const issue = order?.issues.find(issue => issue.id === input.issueId);
   if (!order || !issue) throw new AccessError('Issued order not found.',404);
-  if (!issue.storageKey) throw new StorageError('The issued PDF is unavailable. Try again.');
-  const bytes = await pdfBytes(ctx,issue.storageKey);
-  verifyIssuedFile(issue,bytes,requireApproval?await approvedPdf(ctx.admin,order.id,issue.id):undefined);
+  const receipt=isMarketOrder(order)?await approvedPdf(ctx.admin,order.id,issue.id):null;
+  const response=await issuedResponse(ctx,order,issue,receipt,download||requireApproval,requireApproval);
   if (download) await ctx.orders.regionalCommand(ctx.user.id,'recordDownload',{id:order.id,issueId:issue.id,operationId:input.operationId});
+  return response;
+}
+
+async function issuedResponse(ctx:OrderContext,order:RegionalOrder,issue:OrderIssue,
+  receipt:Awaited<ReturnType<typeof approvedPdf>>,attachment:boolean,requireApproval=false){
+  const source=await downloadTarget(ctx.admin,order.id,issue,receipt,requireApproval);
+  if(!source.storageKey)throw new StorageError('The issued PDF is unavailable. Try again.');
+  const bytes=await pdfBytes(ctx,source.storageKey);
+  verifyIssuedFile(source,bytes,receipt??undefined);
   const name = (issue.number || 'Media-Order').replace(/[^a-z0-9._-]+/gi,'-').slice(0,100);
   return new Response(bytes.buffer as ArrayBuffer,{headers:{...privateHeaders,'Content-Type':'application/pdf',
-    'Content-Disposition':(download || requireApproval ? 'attachment' : 'inline') + '; filename="' +
+    'Content-Disposition':(attachment ? 'attachment' : 'inline') + '; filename="' +
       (isMarketOrder(order)?clientPdfFilename(name):name+'-v'+issue.revision+'.pdf')+'"'}});
+}
+
+// Import an already-reviewed, pre-authorized copy without saving or reissuing.
+async function importApprovedPdf(request:Request,params:URLSearchParams){
+  const id=params.get('id'),issueId=params.get('issueId'),revision=Number(params.get('revision'));
+  requireId(id);
+  requireId(issueId);
+  const ctx=await context();
+  const order=await ctx.orders.readRegionalOrder(id);
+  if(!order?.currentIssue)throw new Conflict('Review the current issued PDF first.');
+  const issue=reviewTarget(order,{issueId,expectedRevision:revision,sha256:order.currentIssue.sha256});
+  const digest=params.get('sha256')??'';
+  const source=await authorizedImport(ctx.admin,id,issue,digest);
+  const existing=await approvedPdf(ctx.admin,id,issueId);
+  if(existing&&existing.sha256!==digest)throw new Conflict('A different PDF is already approved.');
+  if(request.headers.get('content-type')!=='application/pdf'||Number(request.headers.get('content-length'))!==source.bytes)
+    return json({error:'Choose the exact approved PDF.'},400);
+  const bytes=new Uint8Array(await request.arrayBuffer());
+  check(bytes.length===source.bytes&&hash(bytes)===digest&&Buffer.from(bytes.subarray(0,5)).toString()==='%PDF-',
+    'The file differs from the approved PDF.');
+  await assertBuyingReview(ctx,order);
+  if(!existing){
+    const {error}=await ctx.admin.storage.from(bucket).upload(source.storageKey,bytes,{contentType:'application/pdf',upsert:false});
+    if(error&&String(error.statusCode)!=='409')throw new StorageError('Could not store the approved PDF.');
+  }
+  verifyIssuedFile(source,await pdfBytes(ctx,source.storageKey),existing??undefined);
+  return json({approved:existing??await recordPdfApproval(ctx,id,source)});
 }
 
 export async function POST(request: Request) {
   try {
     if (!sameOrigin(request)) throw new AccessError('This action must come from Final Fore.',403);
+    const importParams=new URL(request.url).searchParams;
+    if(importParams.get('view')==='import-approved-pdf')return await importApprovedPdf(request,importParams);
     if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') {
       return json({error:'Expected JSON.'},415);
     }
