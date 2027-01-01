@@ -411,7 +411,15 @@ export function orderStore(db: Pick<SupabaseClient, 'rpc'>) {
     if (error) rpcFailure(error);
     return data as Result;
   }
+  // The regional editor consumes the current document and issue summaries.
+  // Keep full event snapshots out of both sides of its revision and PDF calls.
+  function regionalCommand(actorId:string, action:'saveOrder'|'createRevision'|'finalizeOrder'|'recordDownload'|'recordSend', input:Record<string, unknown>) {
+    return rpc<RegionalOrder>('ff_orders_command', {
+      p_actor_id:actorId, p_action:action, p_input:input, p_regional:true,
+    });
+  }
   return {
+    regionalCommand,
     readWorkspace(clientId: string, year: number) {
       return rpc<OrderWorkspace>('ff_orders_workspace', { p_client_id: clientId, p_year: year });
     },
@@ -430,9 +438,7 @@ export function orderStore(db: Pick<SupabaseClient, 'rpc'>) {
     saveRegionalOrder(actorId: string, input: {
       operationId: string; id: string; expectedRevision: number; document: OrderDocument;
     }) {
-      return rpc<RegionalOrder>('ff_orders_command', {
-        p_actor_id: actorId, p_action: 'saveOrder', p_input: input, p_regional: true,
-      });
+      return regionalCommand(actorId,'saveOrder',input);
     },
   };
 }

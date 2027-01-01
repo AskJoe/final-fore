@@ -122,7 +122,7 @@ export async function GET(request: Request) {
       const id=get('id'),revision=Number(get('revision'));
       requireId(id);
       check(Number.isSafeInteger(revision)&&revision>0,'Choose a saved revision.');
-      const order=await ctx.orders.readOrder(id);
+      const order=await ctx.orders.readRegionalOrder(id);
       if(!order)throw new AccessError('Order not found.',404);
       if(order.revision!==revision)throw new Conflict('The order changed. Reload to download the current saved revision.');
       const market=isMarketOrder(order);
@@ -243,9 +243,10 @@ async function pdfBytes(ctx: OrderContext, storageKey: string) {
   return new Uint8Array(await data.arrayBuffer());
 }
 
-async function issuePdf(ctx: OrderContext, input: Data) {
+async function issuePdf(ctx: OrderContext, input: Data, regional: boolean) {
   requireId(input.id);
-  let draft = await ctx.orders.readOrder(input.id);
+  const read = regional ? ctx.orders.readRegionalOrder : ctx.orders.readOrder;
+  let draft = await read(input.id);
   if (!draft) throw new AccessError('Order not found.',404);
   check(Number.isSafeInteger(input.expectedRevision),'Reload the saved revision before finalizing.');
   if (draft.revision !== input.expectedRevision) throw new Conflict('This order changed. Reopen it before finalizing.');
@@ -274,22 +275,23 @@ async function issuePdf(ctx: OrderContext, input: Data) {
   check(Buffer.from(persisted.subarray(0,5)).toString('ascii') === '%PDF-','The order PDF could not be verified.');
   // Send events can change while the PDF renders without advancing the draft revision.
   if(clientOrder && object(input.versionDetails) && input.versionDetails.reissueId!==undefined){
-    const current=await ctx.orders.readOrder(input.id);
+    const current=await ctx.orders.readRegionalOrder(input.id);
     if(!current||current.revision!==draft.revision)throw new Conflict('The order changed. Reload before finalizing.');
     officialClientDocument(current,input.versionDetails);
   }
   if (input.newVersionFrom) {
-    draft=await ctx.orders.command(ctx.user.id,'createRevision',{
+    draft=await ctx.orders.regionalCommand(ctx.user.id,'createRevision',{
       id:draft.id,expectedRevision:draft.revision,operationId:crypto.randomUUID(),
     });
   }
   if (clientOrder && document!==draft.document) {
     // The number and external-version acknowledgement are server-generated.
-    draft=await ctx.orders.command(ctx.user.id,'saveOrder',{
+    draft=await ctx.orders.regionalCommand(ctx.user.id,'saveOrder',{
       id:draft.id,expectedRevision:draft.revision,operationId:crypto.randomUUID(),document,
     });
   }
-  return json(stripPrivate(await ctx.orders.command(ctx.user.id,'finalizeOrder',{
+  const finalize = regional ? ctx.orders.regionalCommand : ctx.orders.command;
+  return json(stripPrivate(await finalize(ctx.user.id,'finalizeOrder',{
     id:draft.id,expectedRevision:draft.revision,operationId:input.operationId,
     artifact:{storageKey,sha256:hash(persisted),bytes:persisted.byteLength,templateVersion:ORDER_PDF_VERSION},
   })));
@@ -298,13 +300,13 @@ async function issuePdf(ctx: OrderContext, input: Data) {
 async function serveIssuedPdf(ctx: OrderContext, input: Data, download = false) {
   requireId(input.id);
   requireId(input.issueId);
-  const order = await ctx.orders.readOrder(input.id);
+  const order = await ctx.orders.readRegionalOrder(input.id);
   const issue = order?.issues.find(issue => issue.id === input.issueId);
   if (!order || !issue) throw new AccessError('Issued order not found.',404);
   if (!issue.storageKey) throw new StorageError('The issued PDF is unavailable. Try again.');
   const bytes = await pdfBytes(ctx,issue.storageKey);
   if (bytes.byteLength !== issue.bytes || hash(bytes) !== issue.sha256) throw new StorageError('The issued PDF failed its integrity check.');
-  if (download) await ctx.orders.command(ctx.user.id,'recordDownload',{id:order.id,issueId:issue.id,operationId:input.operationId});
+  if (download) await ctx.orders.regionalCommand(ctx.user.id,'recordDownload',{id:order.id,issueId:issue.id,operationId:input.operationId});
   const name = (issue.number || 'Media-Order').replace(/[^a-z0-9._-]+/gi,'-').slice(0,100);
   return new Response(bytes.buffer as ArrayBuffer,{headers:{...privateHeaders,'Content-Type':'application/pdf',
     'Content-Disposition':(download ? 'attachment' : 'inline') + '; filename="' +
@@ -360,7 +362,8 @@ export async function POST(request: Request) {
     check(object(input) && commands.has(input.action),'Unknown Orders action.');
     requireId(input.operationId);
     const action = input.action;
-    if (action === 'finalizeOrder') return await issuePdf(ctx,input);
+    const regional = params.get('view') === 'regional';
+    if (action === 'finalizeOrder') return await issuePdf(ctx,input,regional);
     if (action === 'recordDownload') return await serveIssuedPdf(ctx,input,true);
     if (action === 'saveOrder') {
       let scope;
@@ -382,6 +385,13 @@ export async function POST(request: Request) {
       }
       await verifyChangedOrderInputs(ctx.admin,ctx.supabase,(await ctx.share.directory()).data,scope,input.document,
         input.id ? scope.document : undefined,market=>loadBuyingPolicy(ctx.admin,market).then(result=>result.effective));
+    }
+    if (regional && (action === 'createRevision' || action === 'recordSend')) {
+      requireId(input.id);
+      const draft = await ctx.orders.readRegionalOrder(input.id);
+      if (!draft) throw new AccessError('Order not found.',404);
+      check(draft.workflow !== 'digital', 'Open the shared market order to edit Digital placements.');
+      return json(stripPrivate(await ctx.orders.regionalCommand(ctx.user.id,action,input)));
     }
     if (action === 'createRevision' || action === 'reviseOrder' || action === 'restoreRevision') {
       requireId(input.id);

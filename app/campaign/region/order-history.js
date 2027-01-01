@@ -20,7 +20,7 @@ async function sendRequest(url,payload){
 function requestChange(m,payload){
  return sendRequest('/campaign/region?campaignId='+encodeURIComponent(boot.id),{...payload,market:m.id,id:m.orderId,revision:m.revision});
 }
-const orderCommand=(m,action,extra={})=>sendRequest('/api/orders',{action,id:m.orderId,expectedRevision:m.revision,operationId:crypto.randomUUID(),...extra});
+const orderCommand=(m,action,extra={})=>sendRequest('/api/orders?view=regional',{action,id:m.orderId,expectedRevision:m.revision,operationId:crypto.randomUUID(),...extra});
 function captureOrder(m){
  const lines=scheduleRows(m).map(r=>{
   const s=line(r),f=facts(r);

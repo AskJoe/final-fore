@@ -3,7 +3,7 @@ import type {OrderDetail} from './store';
 import {clientVersionNumber,unsentCopy} from './client-version';
 
 // A client PDF versions the saved order. Only Details can edit its contents.
-export function officialClientDocument(order:OrderDetail,fields:unknown) {
+export function officialClientDocument(order:Pick<OrderDetail,'document'|'issues'|'currentIssue'|'revision'>,fields:unknown) {
   check(object(fields)&&typeof fields.base==='string','Enter the order number and version.');
   const externalFirst=fields.externalFirst===true;
   if(externalFirst){
