@@ -25,8 +25,13 @@ export function radioLabels(line:Line,year:number,submitted:string){
   let program=misplaced&&!line.program.trim()?suffix:line.program;
   const prefix=program.match(/^(Country|Classic Hits|Classic Rock|News Talk|Adult Contemporary|Sports) · (?=(?:Morning drive|Midday|Afternoon drive|Evening)\b)/i);
   if(prefix)program=program.slice(prefix[0].length);
-  const genre=submitted||(!misplaced&&suffix)||prefix?.[1]||
+  let genre=submitted||(!misplaced&&suffix)||prefix?.[1]||
     (year===2027?formats[line.marketId]?.[call]:'')||'';
+  // Keep the original station and rep format intact in Negotiations.
+  if(year===2027&&line.marketId==='epic3-denver'){
+    if(/^KOA(?:-AM)?$/i.test(call)&&/^News Talk$/i.test(genre))genre='News/Talk';
+    if(/^KRFX(?:-FM)?$/i.test(call))genre=genre.replace(/\s+70s core$/i,'');
+  }
   // Some imports combine multiple blocks, repeating the call before each one.
   // Keep all the times together instead of selecting a single daypart.
   if(/^[WK][A-Z]{2,4}(?:-[AF]M)?$/.test(call)){

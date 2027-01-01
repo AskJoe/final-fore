@@ -24,11 +24,13 @@ test('KOA Rockies games keep their weekly flight without inventing daily placeme
     const doc={...order,lines:[line]},before=structuredClone(doc);
     const row=clientBroadcast(line,doc);
     assert.equal(row.title,'Colorado Rockies Games');
+    assert.equal(row.genre,'News/Talk');
     assert.equal(row.daily,'');
     assert.equal(row.detail,'Weeks 4, 5, 7, 8, 10, 11');
     assert.deepEqual([row.run,row.frequency,row.weeks,row.start,row.end],['M-Su','6',6,'2027-03-29','2027-05-23']);
     for(const draft of [false,true]){
       const html=orderPdfMarkup(doc,'',{},draft,true);
+      assert.ok(html.includes('<strong>KOA</strong><br><small>News/Talk</small>'));
       assert.match(html,/Colorado Rockies Games<\/strong><br><small>Weeks 4, 5, 7, 8, 10, 11<\/small>/);
       assert.doesNotMatch(html,/\/day/);
       assert.match(html,/\$100\.00.*M-Su.*>36<.*\$3,600\.00/);
@@ -36,6 +38,20 @@ test('KOA Rockies games keep their weekly flight without inventing daily placeme
     assert.deepEqual(doc,before);
   }
   assert.equal(clientBroadcast({...game,program:'Morning drive · 6–10A'},order).daily,'1/day on 6 of M/Tu/W/Th/F/Sa/Su');
+});
+test('Denver KRFX shortens its client genre without editing the submitted format or other stations',()=>{
+  const source={kind:'broadcast' as const,id:'row',label:'Radio',facts:[{label:'Genre',value:'Rock - Classic Rock 70s core'}]};
+  const line=broadcast('6 6',{marketId:'epic3-denver',media:'Radio',station:'KRFX-FM',
+    program:'M-F 10a-3p',days:'M-F',weeks:2,source});
+  const doc={...order,lines:[line]},before=structuredClone(doc);
+  assert.equal(clientBroadcast(line,doc).genre,'Rock - Classic Rock');
+  for(const draft of [false,true]){
+    const html=orderPdfMarkup(doc,'',{},draft,true);
+    assert.ok(html.includes('<strong>KRFX-FM</strong><br><small>Rock - Classic Rock</small>'));
+    assert.doesNotMatch(html,/70s core/);
+  }
+  assert.deepEqual(doc,before);
+  assert.equal(clientBroadcast({...line,station:'KXYZ-FM'},doc).genre,source.facts[0].value);
 });
 test('a fixed TV package keeps all shows aligned with their own prices in one order row',()=>{
   const a='GREAT DAY 7-9A · M-F/7a-9a',b='GREAT DAY 9-10A · M-F/9a-10a',c="10 O'CLOCK NEWS HOUR · M-Su/10p-11p";

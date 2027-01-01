@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {placement} from '../app/campaign/region/data';
 import {withRadioGenre} from '../lib/orders/radio-display';
+import {clientBroadcast} from '../lib/orders/client-broadcast';
 import {orderPdfMarkup,type PrintOrder} from '../lib/orders/print-markup';
 import type {OrderLine} from '../lib/orders/store';
 
@@ -13,15 +14,20 @@ function radio(station:string):OrderLine {
     source:{kind:'broadcast',id:'denver',label:'DENVER-CO.xlsx',facts:[
       {label:'Daypart',value:'M-F 6a-10a'},{label:'Source content hashes',value:hash}]}};
 }
-test('Denver Make Order and client print show the same reviewed format without changing order terms',()=>{
-  for(const [station,genre] of [['KOA-AM','Talk - News/Talk'],['KRFX-FM','Rock - Classic Rock 70s core']]){
+test('Denver preview and print agree on client labels while retaining the reviewed source and terms',()=>{
+  for(const [station,genre,display] of [
+    ['KOA-AM','Talk - News/Talk','Talk - News/Talk'],
+    ['KRFX-FM','Rock - Classic Rock 70s core','Rock - Classic Rock'],
+  ]){
     const line=radio(station),before=structuredClone(line),view=placement(line);
     assert.deepEqual(view.printFacts,[{label:'Daypart',value:line.program},{label:'Genre',value:genre}]);
     assert.equal(view.total,600000);
     const doc:PrintOrder={start:line.start,end:line.end,clientName:'Topco',number:'',date:'',buyer:'',
       buyerEmail:'',terms:'',vendor:'',rep:'',billing:'',notes:'',lines:[withRadioGenre(line)]};
     const html=orderPdfMarkup(doc,'',{'epic3-denver':'Denver'},true,true);
-    assert.ok(html.includes('<small>'+genre+'</small>'));
+    const preview={...line,source:{...line.source!,facts:view.printFacts}};
+    assert.equal(clientBroadcast(preview,doc).genre,display);
+    assert.ok(html.includes('<small>'+display+'</small>'));
     assert.ok(!html.includes(hash));
     assert.deepEqual(line,before);
   }
